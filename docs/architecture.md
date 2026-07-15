@@ -1,0 +1,64 @@
+# 当前架构
+
+本文描述 `med-evidence-agent` 当前已经实现的结构，以及后续演进边界。它不是一次性设计稿，应随真实代码变化更新。
+
+## 当前最小闭环
+
+```text
+.env 配置
+   ↓
+labs/sprint_01/first_api_call.py
+   ↓ HTTPS /chat/completions
+DeepSeek API
+   ↓ JSON 响应
+终端结果 + labs/sprint_01/runs.jsonl
+```
+
+当前阶段还是一次模型 API 调用练习，不是完整 Agent：没有工具循环、检索、记忆、工作流或多 Agent 协作。
+
+## 代码职责
+
+- `src/med_evidence_agent/settings.py`：项目级配置入口。
+- `src/med_evidence_agent/__main__.py`：当前包启动与环境自检入口。
+- `labs/sprint_01/first_api_call.py`：首次真实 API 调用实验，暂时包含配置读取、HTTP 请求、响应解析和调用记录。
+- `labs/sprint_01/runs.jsonl`：本地 JSON Lines 调用账本，已被 Git 忽略。
+- `tests/`：主项目自动化测试。
+- `projects/med_evidence_agent/`：主项目范围和阶段说明；可复用实现仍统一放在根目录 `src/` 中。
+
+## 计划中的演进
+
+```text
+用户公开医学问题
+   ↓
+输入与安全校验
+   ↓
+问题结构化 / 检索规划
+   ↓
+公开资料工具（指南、论文、试验登记）
+   ↓
+来源白名单与证据提取
+   ↓
+证据综合 + 安全审查
+   ↓
+带引用回答 / 证据不足或医疗安全拒答
+   ↓
+脱敏 trace、usage、eval 与回归
+```
+
+这些模块按 Sprint 逐步加入；当前 Sprint 未要求的模块不提前搭建。
+
+## 稳定边界
+
+- 主语言：Python 3.12。
+- 环境和依赖：`uv` + 根目录 `pyproject.toml`。
+- 模型接入：通过配置选择模型，不在业务代码中写死 API Key。
+- 数据：只允许公开、授权或模拟医学资料。
+- 输出：证据整理而非医疗诊断；重要结论必须可追溯到来源。
+- 测试：默认 mock 外部 API，只有明确的手工实验才调用真实服务。
+
+## 何时更新本文
+
+- 新增或拆分核心模块。
+- 更改请求流程、状态流或持久化方式。
+- 引入新的公开数据源、Agent 框架、RAG、MCP 或部署结构。
+- 安全边界发生变化。

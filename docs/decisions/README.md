@@ -1,0 +1,16 @@
+# 技术决策记录
+
+这里保存对后续 Sprint 有持续影响的技术取舍。普通代码细节留在代码和 Git 提交中，不需要都写成决策文档。
+
+## 命名方式
+
+```text
+NNNN-short-title.md
+```
+
+每条记录至少包含：状态、日期、背景、决定、影响。
+
+## 当前记录
+
+- [0001：选择公开医学证据整理作为主线](0001-public-medical-evidence-domain.md)
+- [0002：用仓库文档承载跨会话上下文](0002-repository-docs-as-memory.md)
