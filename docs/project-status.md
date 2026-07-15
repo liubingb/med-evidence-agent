@@ -18,6 +18,7 @@
 - `labs/sprint_01/first_api_call.py` 已能调用模型并要求返回公开医学检索主题的 JSON。
 - 已记录 request ID、延迟、模型和 Token `usage` 到本地 `runs.jsonl`。
 - 已成功完成至少 1 次真实 API 调用。
+- 已读完 DeepSeek First API Call、JSON Output、Token usage 和错误码，并将总结写入 `docs/learning-log.md`。
 - 已建立公开医学资料与医疗输出的安全边界。
 - 已建立 `AGENTS.md`、当前架构、项目状态和技术决策记录，用于跨会话接续开发。
 - 已将完整 24 周执行摘要写入 `docs/roadmap.md`，新会话无需依赖 Word 或旧聊天即可了解后续路线。
