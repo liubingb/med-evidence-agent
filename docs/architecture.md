@@ -18,7 +18,7 @@ EvidenceQueryResult → RunRecorder → labs/sprint_01/runs.jsonl
 
 ## 代码职责
 
-- `src/med_evidence_agent/settings.py`：项目级配置入口，读取密钥、模型、超时和单次输出上限。
+- `src/med_evidence_agent/settings.py`：项目级配置入口，读取密钥、模型、超时、单次输出上限、每日 Token 预算和账本路径。
 - `src/med_evidence_agent/analyzer.py`：在请求前检查 UTC 当日 Token 预算，并统一记录成功与错误。
 - `src/med_evidence_agent/api.py`：最小 FastAPI `POST /analyze`，使用明确的请求/响应模型和安全错误映射。
 - `src/med_evidence_agent/models.py`：`EvidenceQuery`、Token usage 和成功结果模型及 JSON Schema。

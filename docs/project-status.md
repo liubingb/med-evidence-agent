@@ -42,6 +42,8 @@
 - 已使用故意伪造的 API Key 完成一次真实 401 验收；运行账本不含该 Key，也不持久化上游错误消息。
 - 已通过真实 FastAPI `/analyze` 验证 5 个固定公开医学主题，5/5 成功，共消耗 3060 Token。
 - `validate_public_topics.py` 作为可重复验收的学习样例保留，不迁入主项目业务包。
+- 默认每日 Token 预算已从 10000 提升为 50000，仍可通过 `DEEPSEEK_DAILY_TOKEN_BUDGET` 覆盖。
+- 已删除不再使用且与当前 `src/med_evidence_agent/` 架构重复的 `projects/` 占位目录。
 - 新增 mock 测试覆盖成功、HTTP 错误、超时、空输出、非法 JSON、Schema 不匹配、预算拦截和 FastAPI；当前项目测试为 25 passed。
 - 已记录 request ID、延迟、模型和 Token `usage` 到本地 `runs.jsonl`。
 - 已成功完成至少 1 次真实 API 调用。
@@ -67,6 +69,7 @@
 
 - `runs.jsonl` 只适合作为本地学习期调用账本，不是正式可观测性系统。
 - 当前预算按 UTC 日期和已完成调用的实际 `usage` 统计；并发请求可能竞态，且预算下方的最后一次调用可能使实际值超过上限，正式系统需要原子预留。
+- 默认预算提高到 50000 后，单日潜在用量也随之提高；需要时通过环境变量主动调低。
 
 ## 更新规则
 

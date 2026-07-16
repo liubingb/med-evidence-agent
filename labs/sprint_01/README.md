@@ -23,7 +23,7 @@ EvidenceQuery（Pydantic 校验）
 - 使用 HTTPX 调用 DeepSeek，设置超时和 `max_tokens`，记录 request ID、延迟与 Token `usage`。
 - 使用 Pydantic 限制 `research_topic`、`question_type` 和 `search_keywords`，并生成 JSON Schema。
 - 统一处理 HTTP、网络、超时、空输出、非法 JSON 和 Schema 不匹配。
-- 按 UTC 当天累计成功调用的 `total_tokens`；达到默认 10000 Token 预算后，在请求前拒绝调用。
+- 按 UTC 当天累计成功调用的 `total_tokens`；达到默认 50000 Token 预算后，在请求前拒绝调用。
 - 使用故意错误的 API Key 完成真实 HTTP 401 验收，确认日志不保存密钥或上游错误消息。
 - 建立最小 FastAPI `POST /analyze`，复用同一套预算、DeepSeek 调用、校验和日志逻辑。
 - 通过真实 HTTP 接口验证 5 个固定公开医学主题，结果 5/5 成功，共消耗 3060 Token。
@@ -57,7 +57,7 @@ DEEPSEEK_BASE_URL=https://api.deepseek.com
 DEEPSEEK_MODEL=deepseek-v4-flash
 DEEPSEEK_TIMEOUT_SECONDS=30
 DEEPSEEK_MAX_TOKENS=512
-DEEPSEEK_DAILY_TOKEN_BUDGET=10000
+DEEPSEEK_DAILY_TOKEN_BUDGET=50000
 DEEPSEEK_RUN_LOG_PATH=labs/sprint_01/runs.jsonl
 ```
 
