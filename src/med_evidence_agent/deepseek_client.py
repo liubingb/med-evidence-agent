@@ -164,21 +164,17 @@ class DeepSeekClient:
         latency_ms: int,
     ) -> DeepSeekHTTPError:
         provider_error_code: str | None = None
-        provider_message = "DeepSeek 返回 HTTP 错误"
         try:
             body = response.json()
             error_data = body.get("error", {}) if isinstance(body, dict) else {}
             if isinstance(error_data, dict):
                 code = error_data.get("code")
-                message = error_data.get("message")
                 provider_error_code = str(code) if code is not None else None
-                if isinstance(message, str) and message:
-                    provider_message = message
         except json.JSONDecodeError:
             pass
 
         return DeepSeekHTTPError(
-            provider_message,
+            f"DeepSeek 返回 HTTP {response.status_code}",
             status_code=response.status_code,
             provider_error_code=provider_error_code,
             request_id=request_id,

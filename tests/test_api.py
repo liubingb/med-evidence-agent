@@ -1,0 +1,93 @@
+import httpx
+import pytest
+
+from med_evidence_agent.api import app, get_analyzer
+from med_evidence_agent.errors import DailyTokenBudgetExceeded
+from med_evidence_agent.models import EvidenceQuery, EvidenceQueryResult, TokenUsage
+
+
+class StubAnalyzer:
+    def analyze(self, topic: str) -> EvidenceQueryResult:
+        return EvidenceQueryResult(
+            query=EvidenceQuery(
+                research_topic=topic,
+                question_type="paper_search",
+                search_keywords=["public evidence"],
+            ),
+            request_id="req-api-test",
+            model="test-model",
+            latency_ms=3,
+            usage=TokenUsage(total_tokens=12),
+        )
+
+
+class BlockedAnalyzer:
+    def analyze(self, topic: str) -> EvidenceQueryResult:
+        raise DailyTokenBudgetExceeded(token_budget=100, tokens_used=100)
+
+
+@pytest.mark.asyncio
+async def test_analyze_returns_structured_result() -> None:
+    app.dependency_overrides[get_analyzer] = lambda: StubAnalyzer()
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://test",
+        ) as client:
+            response = await client.post("/analyze", json={"topic": "公开糖尿病运动证据"})
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json()["query"]["research_topic"] == "公开糖尿病运动证据"
+    assert response.json()["usage"]["total_tokens"] == 12
+
+
+@pytest.mark.asyncio
+async def test_analyze_rejects_invalid_input_without_calling_analyzer() -> None:
+    app.dependency_overrides[get_analyzer] = lambda: StubAnalyzer()
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://test",
+        ) as client:
+            response = await client.post("/analyze", json={"topic": " "})
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_analyze_rejects_private_or_personal_medical_input() -> None:
+    app.dependency_overrides[get_analyzer] = lambda: StubAnalyzer()
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://test",
+        ) as client:
+            response = await client.post("/analyze", json={"topic": "患者姓名张三的真实病历"})
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_analyze_maps_budget_exhaustion_to_429() -> None:
+    app.dependency_overrides[get_analyzer] = lambda: BlockedAnalyzer()
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://test",
+        ) as client:
+            response = await client.post("/analyze", json={"topic": "公开医学证据"})
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 429
+    assert response.json()["detail"]["tokens_used"] == 100

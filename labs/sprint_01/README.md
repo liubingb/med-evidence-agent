@@ -28,6 +28,22 @@ DEEPSEEK_BASE_URL=https://api.deepseek.com
 DEEPSEEK_MODEL=deepseek-v4-flash
 DEEPSEEK_TIMEOUT_SECONDS=30
 DEEPSEEK_MAX_TOKENS=512
+DEEPSEEK_DAILY_TOKEN_BUDGET=10000
+DEEPSEEK_RUN_LOG_PATH=labs/sprint_01/runs.jsonl
+```
+
+启动最小 FastAPI 接口：
+
+```bash
+uv run uvicorn med_evidence_agent.api:app --reload
+```
+
+`POST /analyze` 请求体为 `{"topic": "公开医学检索主题"}`，响应是经过 Pydantic 校验的 `EvidenceQueryResult`。API 在真实请求前读取 UTC 当天成功记录的 `usage.total_tokens`；累计值达到 `DEEPSEEK_DAILY_TOKEN_BUDGET` 时返回 HTTP 429，且不会调用 DeepSeek。
+
+服务启动后，运行固定的 5 主题真实验收：
+
+```bash
+uv run python labs/sprint_01/validate_public_topics.py
 ```
 
 ## 你会看到什么
@@ -66,32 +82,50 @@ DEEPSEEK_MAX_TOKENS=512
 - 输出中有 `usage` 与 `latency_ms`。
 - `runs.jsonl` 新增一条 `status: success` 的记录。
 - 离线 Demo 能看到 429、超时和 Schema 校验错误，不消耗真实 Token。
-- 故意把 `.env` 中的 Key 临时改错一次，确认会记录 `http_error`，且不会泄漏密钥。
-- 输入真实患者信息、症状、用药或公司资料时，不运行请求；改用公开、授权或模拟资料。
+- [x] 使用环境变量临时覆盖为错误 Key，确认会记录 `http_error`，且不会泄漏密钥。
+- [x] 达到 UTC 每日 Token 预算时，在外部请求前拒绝调用。
+- [x] `POST /analyze` 能返回结构化结果，并将预算耗尽映射为 HTTP 429。
+- [x] 输入明显的真实患者资料、个体化诊疗请求或公司资料时，不运行请求；改用公开、授权或模拟资料。
+- [x] 5 个公开医学主题都能通过 `/analyze` 解析。
+
+5 主题真实验收结果（2026-07-16）：
+
+| 公开医学主题 | 解析类型 | 关键词数 | Total Tokens |
+| --- | --- | ---: | ---: |
+| 2 型糖尿病运动干预的公开临床指南 | `guideline_search` | 3 | 495 |
+| 成人高血压限盐干预的公开系统综述与随机对照研究 | `paper_search` | 6 | 787 |
+| 老年人流感疫苗有效性的公开随机对照研究 | `trial_search` | 5 | 692 |
+| 阿尔茨海默病预防干预的公开临床试验登记 | `trial_search` | 4 | 549 |
+| 哮喘吸入装置依从性的公开研究 | `paper_search` | 5 | 537 |
+
+结果：5/5 通过，共消耗 3060 Token；每次响应都有 request ID、延迟、usage，并通过 `EvidenceQueryResult` 校验。
 
 通过后，对实验产物执行第 1 周主项目提炼评审；可复用能力重构到 `src/med_evidence_agent/`，实验脚本改为调用主项目模块。
 
 ## 第 1 周主项目提炼评审
 
-当前结论：**进行中，尚未完成周验收，不能进入第 2 周。**
+当前结论：**已完成。第 1 周可复用能力已迁入主项目，固定验收主题保留为学习样例。**
 
 | 实验产物 | 评审结论 | 当前状态 |
 | --- | --- | --- |
 | 环境配置读取 | 迁入主项目 | 已迁入 `settings.py`，统一读取 `.env`、超时和 `max_tokens` |
 | DeepSeek HTTP 调用 | 迁入主项目 | 已迁入 `deepseek_client.py`，支持注入 Mock Client |
+| 每日 Token 预算 | 迁入主项目 | 已迁入 `analyzer.py`，按 UTC 当天账本在请求前检查 |
+| FastAPI `/analyze` | 迁入主项目 | 已迁入 `api.py`，复用应用服务和 Pydantic 模型 |
 | 结构化输出模型 | 迁入主项目 | 已迁入 `models.py`，JSON Schema 保留为实验产物 |
 | 错误分类 | 迁入主项目 | 已迁入 `errors.py`，统一 HTTP、超时、网络和响应错误 |
 | `runs.jsonl` 调用账本 | 迁入主项目接口、保留实验期本地文件 | 已迁入 `run_log.py`；本地日志继续忽略提交 |
 | 固定公开医学问题 | 保留为学习样例 | 仅用于演示，不写入主项目业务逻辑 |
+| 5 主题验收脚本 | 保留为学习样例 | 保留在 `validate_public_topics.py`，通过 HTTP 验收主项目接口，不迁入 `src/` |
 
 第 1 周关闭清单：
 
-- [ ] 实验验收项全部通过。
+- [x] 实验验收项全部通过。
 - [x] 可复用代码进入 `src/med_evidence_agent/`。
 - [x] `first_api_call.py` 改为调用主项目模块，不保留重复核心逻辑。
 - [x] `tests/` 覆盖结构化输出、HTTP 错误、网络超时、空输出和非法 JSON。
-- [ ] `docs/project-status.md` 标记第 1 周验收完成并写明第 2 周唯一下一步。
-- [ ] 形成第 1 周收口 Git 提交。
+- [x] `docs/project-status.md` 标记第 1 周验收完成并写明第 2 周唯一下一步。
+- [x] 形成第 1 周收口 Git 提交。
 
 以后每周都沿用这套规则：实验通过后必须做提炼评审；没有代码迁入时也要记录原因。
 
@@ -100,5 +134,8 @@ DEEPSEEK_MAX_TOKENS=512
 - 已完成首次真实调用，并在本地留下 1 条 `success` 运行记录。
 - 已实现 JSON 模式请求、request ID、延迟和 Token `usage` 记录。
 - 已完成 Pydantic 输出校验、JSON Schema、超时/错误码归一化及 mock 自动化测试。
-- 尚未完成每日 Token 预算保护和错误 Key 人工验收，因此第 1 周仍未关闭。
+- 已完成每日 Token 预算保护、错误 Key 人工验收和最小 FastAPI `/analyze` 接口。
+- 错误 Key 人工验收得到 HTTP 401；日志未包含本次伪造 Key，且不持久化上游错误消息。
+- 5 个固定公开医学主题已通过真实 `/analyze` 解析，5/5 成功，共消耗 3060 Token。
+- Ruff、格式检查和 25 个自动化测试全部通过；第 1 周已关闭，第 2 周尚未开始实现。
 - 当前 Sprint 完整状态与下一步见 [`docs/project-status.md`](../../docs/project-status.md)。

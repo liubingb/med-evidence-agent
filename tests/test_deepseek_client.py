@@ -88,7 +88,12 @@ def test_http_error_keeps_status_provider_code_and_request_id() -> None:
         return httpx.Response(
             401,
             headers={"x-request-id": "req-test-401"},
-            json={"error": {"code": "invalid_api_key", "message": "Authentication failed"}},
+            json={
+                "error": {
+                    "code": "invalid_api_key",
+                    "message": "Authentication failed for test-key",
+                }
+            },
             request=request,
         )
 

@@ -2,7 +2,7 @@
 
 import json
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -30,13 +30,47 @@ class RunRecorder:
         return record
 
     def record_error(self, error: DeepSeekClientError) -> dict[str, Any]:
+        error_fields = error.to_record()
+        error_fields.pop("error_message", None)
         record = {
             "started_at": datetime.now(UTC).isoformat(),
-            **error.to_record(),
+            **error_fields,
             "schema_name": "EvidenceQuery",
         }
         self._append(record)
         return record
+
+    def total_tokens_for_date(self, target_date: date | None = None) -> int:
+        """统计 UTC 日期内成功调用的总 Token；日志损坏时安全地阻止调用。"""
+        if not self.path.exists():
+            return 0
+
+        expected_date = target_date or datetime.now(UTC).date()
+        total = 0
+        for line_number, line in enumerate(
+            self.path.read_text(encoding="utf-8").splitlines(),
+            start=1,
+        ):
+            if not line.strip():
+                continue
+            try:
+                record = json.loads(line)
+                started_at = datetime.fromisoformat(record["started_at"])
+                usage = record.get("usage", {})
+                total_tokens = usage.get("total_tokens", 0)
+            except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
+                raise ValueError(f"运行日志第 {line_number} 行无法用于预算统计") from error
+
+            if started_at.tzinfo is None:
+                started_at = started_at.replace(tzinfo=UTC)
+            if (
+                record.get("status") == "success"
+                and started_at.astimezone(UTC).date() == expected_date
+            ):
+                if not isinstance(total_tokens, int) or isinstance(total_tokens, bool):
+                    raise ValueError(f"运行日志第 {line_number} 行的 total_tokens 非法")
+                total += total_tokens
+        return total
 
     def _append(self, record: dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

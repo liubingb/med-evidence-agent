@@ -5,24 +5,26 @@
 ## 当前最小闭环
 
 ```text
-.env 配置
+CLI / FastAPI POST /analyze
    ↓
-Settings → DeepSeekClient → EvidenceQuery(Pydantic)
-   ↓ HTTPS /chat/completions        ↓ JSON Schema 校验
-DeepSeek API
-   ↓ JSON 响应                      ↓
-终端结果 ← EvidenceQueryResult → RunRecorder → labs/sprint_01/runs.jsonl
+EvidenceAnalyzer → DailyTokenBudget → RunRecorder（读取 UTC 当日 usage）
+   ↓ 预算可用
+DeepSeekClient → DeepSeek API → EvidenceQuery（Pydantic 校验）
+   ↓
+EvidenceQueryResult → RunRecorder → labs/sprint_01/runs.jsonl
 ```
 
-当前阶段还是一次模型 API 调用练习，不是完整 Agent：没有工具循环、检索、记忆、工作流或多 Agent 协作。
+当前阶段是带本地预算保护的一次模型 API 调用，以及该能力的最小 HTTP 入口；不是完整 Agent：没有工具循环、检索、记忆、工作流或多 Agent 协作。
 
 ## 代码职责
 
 - `src/med_evidence_agent/settings.py`：项目级配置入口，读取密钥、模型、超时和单次输出上限。
+- `src/med_evidence_agent/analyzer.py`：在请求前检查 UTC 当日 Token 预算，并统一记录成功与错误。
+- `src/med_evidence_agent/api.py`：最小 FastAPI `POST /analyze`，使用明确的请求/响应模型和安全错误映射。
 - `src/med_evidence_agent/models.py`：`EvidenceQuery`、Token usage 和成功结果模型及 JSON Schema。
 - `src/med_evidence_agent/deepseek_client.py`：DeepSeek 请求、响应提取和 Pydantic 校验。
 - `src/med_evidence_agent/errors.py`：HTTP、超时、网络和响应错误的统一分类。
-- `src/med_evidence_agent/run_log.py`：不记录密钥和完整 Prompt 的本地 JSONL 记录器。
+- `src/med_evidence_agent/run_log.py`：不记录密钥、上游错误消息和完整 Prompt 的本地 JSONL 记录器，并统计 UTC 每日 Token。
 - `src/med_evidence_agent/__main__.py`：当前包启动与环境自检入口。
 - `labs/sprint_01/first_api_call.py`：首次真实 API 调用实验，复用主项目模块。
 - `labs/sprint_01/pydantic_schema_demo.py`：离线 Schema 生成和合法/非法输出校验。

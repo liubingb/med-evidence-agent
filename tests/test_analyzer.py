@@ -1,0 +1,82 @@
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+import pytest
+
+from med_evidence_agent.analyzer import DailyTokenBudget, EvidenceAnalyzer
+from med_evidence_agent.deepseek_client import DeepSeekClient
+from med_evidence_agent.errors import DailyTokenBudgetExceeded
+from med_evidence_agent.run_log import RunRecorder
+from med_evidence_agent.settings import Settings
+
+
+def write_success(path: Path, total_tokens: int) -> None:
+    path.write_text(
+        json.dumps(
+            {
+                "started_at": datetime.now(UTC).isoformat(),
+                "status": "success",
+                "usage": {"total_tokens": total_tokens},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+
+def test_daily_budget_allows_request_below_limit(tmp_path: Path) -> None:
+    path = tmp_path / "runs.jsonl"
+    write_success(path, 99)
+
+    assert DailyTokenBudget(RunRecorder(path), token_budget=100).ensure_available() == 99
+
+
+def test_daily_budget_blocks_before_http_request_and_records_error(tmp_path: Path) -> None:
+    path = tmp_path / "runs.jsonl"
+    write_success(path, 100)
+    request_count = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal request_count
+        request_count += 1
+        return httpx.Response(500, request=request)
+
+    settings = Settings(
+        _env_file=None,
+        deepseek_api_key="test-key",
+        deepseek_base_url="https://example.test",
+    )
+    recorder = RunRecorder(path)
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
+        analyzer = EvidenceAnalyzer(
+            client=DeepSeekClient(settings, http_client=http_client),
+            recorder=recorder,
+            budget=DailyTokenBudget(recorder, token_budget=100),
+        )
+        with pytest.raises(DailyTokenBudgetExceeded) as caught:
+            analyzer.analyze("公开医学证据主题")
+
+    assert request_count == 0
+    assert caught.value.tokens_used == 100
+    assert json.loads(path.read_text(encoding="utf-8").splitlines()[-1])["status"] == (
+        "budget_exceeded"
+    )
+
+
+def test_daily_budget_ignores_previous_utc_day(tmp_path: Path) -> None:
+    path = tmp_path / "runs.jsonl"
+    path.write_text(
+        json.dumps(
+            {
+                "started_at": "2020-01-01T00:00:00+00:00",
+                "status": "success",
+                "usage": {"total_tokens": 500},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    assert RunRecorder(path).total_tokens_for_date() == 0

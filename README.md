@@ -65,6 +65,24 @@ uv run python labs/sprint_01/mock_error_demo.py
 uv run python labs/sprint_01/first_api_call.py
 ```
 
+启动第 1 周最小 API（真实调用会先检查本地每日 Token 预算）：
+
+```bash
+uv run uvicorn med_evidence_agent.api:app --reload
+```
+
+向 `POST /analyze` 发送一个公开医学检索主题：
+
+```json
+{"topic": "2 型糖尿病运动干预的公开证据"}
+```
+
+服务启动后，可以重复执行第 1 周的 5 主题真实验收：
+
+```bash
+uv run python labs/sprint_01/validate_public_topics.py
+```
+
 ## 推荐练习顺序
 
 1. `exercises/01_syntax`

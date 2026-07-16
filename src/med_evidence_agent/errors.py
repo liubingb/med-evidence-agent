@@ -98,3 +98,21 @@ class DeepSeekResponseError(DeepSeekClientError):
 
     def to_record(self) -> dict[str, Any]:
         return {**super().to_record(), "response_error_code": self.response_error_code}
+
+
+class DailyTokenBudgetExceeded(DeepSeekClientError):
+    """当天成功调用的累计 Token 已达到本地预算。"""
+
+    status = "budget_exceeded"
+
+    def __init__(self, *, token_budget: int, tokens_used: int) -> None:
+        super().__init__("今日 DeepSeek Token 预算已用完")
+        self.token_budget = token_budget
+        self.tokens_used = tokens_used
+
+    def to_record(self) -> dict[str, Any]:
+        return {
+            **super().to_record(),
+            "token_budget": self.token_budget,
+            "tokens_used": self.tokens_used,
+        }

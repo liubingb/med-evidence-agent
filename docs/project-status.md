@@ -1,28 +1,30 @@
 # 项目状态
 
-最后更新：2026-07-15
+最后更新：2026-07-16
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
 ## 当前阶段
 
 - 24 周计划：第 1 阶段，Sprint 01。
-- 当前周：第 1 周。
+- 当前周：第 2 周（尚未开始实现）。
 - 主项目：`med-evidence-agent`。
-- 当前目标：完成 DeepSeek 首次 API 调用、Pydantic 结构化输出、请求元数据记录和基本异常验证。
-- 实验状态：进行中。
-- 主项目提炼评审：本次能力已完成提炼；配置、Client、数据模型、错误类型和运行记录器已进入 `src/`，实验脚本已复用主项目模块。
-- 本周验收：未通过，不能进入第 2 周。
+- 当前目标：阅读 DeepSeek Tool Calls、strict mode 和 `tool_choice`，完成一个不执行外部工具的最小离线请求结构实验。
+- 实验状态：第 1 周已完成；第 2 周未开始。
+- 主项目提炼评审：第 1 周已完成；配置、Client、数据模型、预算、错误类型、运行记录和 FastAPI 已进入 `src/`，固定主题验收脚本保留为学习样例。
+- 本周验收：第 1 周已通过，可以开始第 2 周；尚未实现任何第 2 周能力。
 
-## 第 1 周结束门槛
+## 第 1 周收口结果
 
 - [x] 阅读 DeepSeek First API Call、JSON Output、Token usage 和错误码。
 - [x] 完成一次真实 API 调用并记录 request ID、延迟和 usage。
-- [ ] 完成预算保护和错误 Key 人工验收。
+- [x] 完成预算保护和错误 Key 人工验收。
+- [x] 建立复用主项目能力的最小 FastAPI `POST /analyze` 接口。
+- [x] 验证 5 个公开医学主题都能通过结构化解析。
 - [x] 对本周当前产物完成“迁入主项目 / 保留样例 / 废弃重做”分类。
 - [x] 将配置、Client、数据模型、错误类型和运行记录能力提炼到 `src/med_evidence_agent/`。
 - [x] 让实验脚本调用主项目模块，并完成相应主项目测试。
-- [ ] 更新 Sprint README、项目状态并形成第 1 周 Git 提交。
+- [x] 更新 Sprint README、项目状态并形成第 1 周 Git 提交。
 
 第 1 周只有以上门槛全部关闭后才能进入第 2 周；如果某项不迁入主项目，必须在 Sprint README 记录原因。
 
@@ -35,37 +37,36 @@
 - 已将 HTTP 状态码、DeepSeek 业务错误码、本地响应错误码和超时秒数统一为安全日志字段。
 - 已增加离线 Schema Demo 和错误处理 Demo，不调用真实 API 即可练习 429、超时和非法 JSON。
 - 配置、Client、模型、错误和记录器已提炼到主项目，真实实验不再重复核心实现。
-- 新增 mock 测试覆盖成功、HTTP 错误、超时、空输出、非法 JSON 和 Schema 不匹配；当前项目测试为 18 passed。
+- 新增应用服务统一执行预算检查、DeepSeek 调用与安全记录；UTC 当日成功 Token 达到预算时不发起外部请求。
+- 已建立最小 FastAPI `POST /analyze`，使用明确的 Pydantic 请求/响应模型，并安全映射预算、超时和上游错误。
+- 已使用故意伪造的 API Key 完成一次真实 401 验收；运行账本不含该 Key，也不持久化上游错误消息。
+- 已通过真实 FastAPI `/analyze` 验证 5 个固定公开医学主题，5/5 成功，共消耗 3060 Token。
+- `validate_public_topics.py` 作为可重复验收的学习样例保留，不迁入主项目业务包。
+- 新增 mock 测试覆盖成功、HTTP 错误、超时、空输出、非法 JSON、Schema 不匹配、预算拦截和 FastAPI；当前项目测试为 25 passed。
 - 已记录 request ID、延迟、模型和 Token `usage` 到本地 `runs.jsonl`。
 - 已成功完成至少 1 次真实 API 调用。
 - 已读完 DeepSeek First API Call、JSON Output、Token usage 和错误码，并将总结写入 [DeepSeek 主题笔记](learning-log/2026-07/2026-07-15-deepseek-api.md)。
-- 已将 Pydantic v2 第 1 周所需核心知识整理进 [Pydantic 主题笔记](learning-log/2026-07/2026-07-15-pydantic-v2.md)；代码接入和测试仍未完成。
+- 已将 Pydantic v2 第 1 周所需核心知识整理进 [Pydantic 主题笔记](learning-log/2026-07/2026-07-15-pydantic-v2.md)，并完成代码接入和测试。
 - 已补齐 [10 组 Python 单项练习](../exercises/README.md)：语法、容器、函数、OOP、异常/JSON、asyncio、HTTPX、Pydantic、FastAPI 和 pytest；这些是可选学习材料，不代表本人已完成练习验收。
 - 已建立公开医学资料与医疗输出的安全边界。
 - 已建立 `AGENTS.md`、当前架构、项目状态和技术决策记录，用于跨会话接续开发。
 - 已将完整 24 周执行摘要写入 `docs/roadmap.md`，新会话无需依赖 Word 或旧聊天即可了解后续路线。
-- 当前完整检查通过：练习目录 Ruff/格式检查通过，01-09 示例全部可运行，pytest 专项 11 passed，主项目 `uv run pytest` 为 1 passed。
+- 当前主项目检查通过：Ruff 无问题，`uv run pytest` 为 25 passed。
 - 已创建不含 `.env` 和运行日志的首次 Git 基线提交。
 
 ## 尚未完成
 
-- 已为单次输出增加 `max_tokens=512` 默认限制，但还未实现本地每日 Token 预算保护。
-- 人工执行一次错误 Key 验证，确认错误日志不泄露密钥。
-- 完成 Sprint 01 全部验收后再进入下一 Sprint。
+- 第 2 周 Tool Calls、strict schema、`tool_choice` 的阅读和最小实验尚未开始。
+- `search_pubmed`、`search_trials` 和 `get_source_metadata` 等第 2 周工具尚未实现。
 
 ## 下一次会话建议
 
-优先完成“每日 Token 预算保护”，范围控制为：
-
-1. 在请求前读取当天 `runs.jsonl` 的累计 `total_tokens`。
-2. 达到本地预算时拒绝真实请求，并给出可理解的错误。
-3. 添加不调用真实 API 的预算单元测试。
-4. 人工使用错误 Key 验证一次安全错误日志。
+唯一下一步：阅读 DeepSeek Tool Calls、strict mode 和 `tool_choice` 官方资料，并完成一个只构造和校验请求结构、不执行真实外部工具的最小离线实验。
 
 ## 已知风险与阻塞
 
 - `runs.jsonl` 只适合作为本地学习期调用账本，不是正式可观测性系统。
-- 当前 API 调用尚无应用级每日预算硬限制。
+- 当前预算按 UTC 日期和已完成调用的实际 `usage` 统计；并发请求可能竞态，且预算下方的最后一次调用可能使实际值超过上限，正式系统需要原子预留。
 
 ## 更新规则
 

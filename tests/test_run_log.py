@@ -50,4 +50,5 @@ def test_run_recorder_records_http_error_without_secret(tmp_path: Path) -> None:
 
     assert record["status_code"] == 401
     assert record["provider_error_code"] == "invalid_api_key"
+    assert "error_message" not in record
     assert "api_key" not in json.dumps(record).lower().replace("invalid_api_key", "")
