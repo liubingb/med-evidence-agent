@@ -2,6 +2,35 @@
 
 这个练习完成一次真实的 DeepSeek 调用：让模型把一个公开医学资料检索主题解析为固定 JSON，通过 Pydantic `EvidenceQuery` 校验，并记录本次调用的模型、Schema 名称、请求标识、耗时、`usage` 和错误码。
 
+## 第 1 周快速回顾
+
+第 1 周完成了“公开医学主题 → DeepSeek → Pydantic 结构化结果 → FastAPI HTTP 接口 → 安全日志与 Token 预算”的最小闭环：
+
+```text
+POST /analyze 或命令行
+        ↓
+输入与每日 Token 预算检查
+        ↓
+DeepSeek JSON Output
+        ↓
+EvidenceQuery（Pydantic 校验）
+        ↓
+结构化响应 + runs.jsonl 安全元数据
+```
+
+主要成果：
+
+- 使用 HTTPX 调用 DeepSeek，设置超时和 `max_tokens`，记录 request ID、延迟与 Token `usage`。
+- 使用 Pydantic 限制 `research_topic`、`question_type` 和 `search_keywords`，并生成 JSON Schema。
+- 统一处理 HTTP、网络、超时、空输出、非法 JSON 和 Schema 不匹配。
+- 按 UTC 当天累计成功调用的 `total_tokens`；达到默认 10000 Token 预算后，在请求前拒绝调用。
+- 使用故意错误的 API Key 完成真实 HTTP 401 验收，确认日志不保存密钥或上游错误消息。
+- 建立最小 FastAPI `POST /analyze`，复用同一套预算、DeepSeek 调用、校验和日志逻辑。
+- 通过真实 HTTP 接口验证 5 个固定公开医学主题，结果 5/5 成功，共消耗 3060 Token。
+- Ruff、格式检查和 25 个自动化测试全部通过；可复用能力已迁入 `src/med_evidence_agent/`。
+
+当前产物仍是一次模型调用的结构化分析服务，不包含 Tool Calling、检索工具、RAG、记忆或 Agent Loop；这些能力按后续周次逐步加入。
+
 ## 运行
 
 先运行两个不联网、不消耗 Token 的 Demo：
