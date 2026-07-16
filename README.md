@@ -6,7 +6,7 @@
 
 - 用独立小练习补齐 Python、异步、类型与测试。
 - 每两周完成一个可以单独验收的 Sprint Demo。
-- 在 `projects/med_evidence_agent` 中持续演进同一个 Agent 主项目。
+- 在 `src/med_evidence_agent` 中持续演进同一个 Agent 主项目。
 - 逐步加入模型 API、tool calling、RAG、workflow、evaluation 和 MCP。
 - 真实 API Token 永不提交到 Git。
 - 只使用公开、授权或自行编写的模拟资料；不接入患者数据、公司知识库或内部文档。
@@ -20,8 +20,7 @@ AiAgent/
 ├── exercises/                  # Python 单项练习
 ├── labs/module_00_python/      # Python 基础综合验收 Demo
 ├── labs/sprint_01/             # 两周 Sprint 独立验收 Demo
-├── projects/med_evidence_agent/# 24 周持续演进的 Python 主项目
-├── src/med_evidence_agent/     # 可复用 Python 包代码
+├── src/med_evidence_agent/     # 24 周持续演进的 Python 主项目与可复用包
 ├── tests/                      # Python 自动化测试
 ├── scripts/                    # 辅助脚本
 ├── docs/                       # 状态、架构、安全、决策与学习记录
@@ -53,6 +52,19 @@ make format    # 格式化代码
 make check     # lint + test
 ```
 
+Sprint 01 的三个学习入口：
+
+```bash
+# 1. 离线查看 Pydantic 校验，并生成 EvidenceQuery JSON Schema
+uv run python labs/sprint_01/pydantic_schema_demo.py
+
+# 2. 离线观察 HTTP 429、超时和非法 JSON；不消耗 Token
+uv run python labs/sprint_01/mock_error_demo.py
+
+# 3. 使用 .env 中的配置调用一次真实 DeepSeek
+uv run python labs/sprint_01/first_api_call.py
+```
+
 ## 推荐练习顺序
 
 1. `exercises/01_syntax`
@@ -66,7 +78,7 @@ make check     # lint + test
 9. `exercises/09_fastapi`
 10. `exercises/10_pytest`
 
-练习只验证单项知识；通过后，把可复用代码迁入 `src/` 或 `projects/med_evidence_agent`，不要把每周 Demo 发展成新的主项目。
+练习只验证单项知识；通过每周提炼评审后，把可复用代码迁入 `src/med_evidence_agent`，不要把每周 Demo 发展成新的主项目。
 
 ## 多会话协作
 
@@ -86,7 +98,7 @@ make check     # lint + test
 - 密钥只写入 `.env`。
 - 每个练习保留固定输入输出。
 - 每个 Sprint Demo 至少覆盖正常、非法输入和超时路径。
-- 主项目始终放在 `projects/med_evidence_agent`。
+- 主项目始终放在 `src/med_evidence_agent`。
 - 数据、日志与 Prompt 均不得包含真实患者信息、公司内部资料或私密账号信息。
 - 涉及症状、诊断、用药或治疗的个体化请求必须安全拒答。
 - 提交前运行 `make check`。

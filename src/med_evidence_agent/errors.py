@@ -1,0 +1,100 @@
+"""把 HTTP、超时、网络和模型输出错误转换为稳定的项目错误。"""
+
+from typing import Any, ClassVar
+
+
+class DeepSeekClientError(RuntimeError):
+    """所有 DeepSeek 客户端错误的父类，可安全转换成运行日志。"""
+
+    status: ClassVar[str] = "client_error"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        request_id: str | None = None,
+        latency_ms: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.request_id = request_id
+        self.latency_ms = latency_ms
+
+    def to_record(self) -> dict[str, Any]:
+        return {
+            "status": self.status,
+            "error_type": type(self).__name__,
+            "error_message": str(self),
+            "request_id": self.request_id,
+            "latency_ms": self.latency_ms,
+        }
+
+
+class DeepSeekHTTPError(DeepSeekClientError):
+    """DeepSeek 已返回 HTTP 错误，例如 401、429 或 500。"""
+
+    status = "http_error"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int,
+        provider_error_code: str | None = None,
+        request_id: str | None = None,
+        latency_ms: int | None = None,
+    ) -> None:
+        super().__init__(message, request_id=request_id, latency_ms=latency_ms)
+        self.status_code = status_code
+        self.provider_error_code = provider_error_code
+
+    def to_record(self) -> dict[str, Any]:
+        return {
+            **super().to_record(),
+            "status_code": self.status_code,
+            "provider_error_code": self.provider_error_code,
+        }
+
+
+class DeepSeekTimeoutError(DeepSeekClientError):
+    """连接、读取、写入或连接池等待超过配置时间。"""
+
+    status = "timeout"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        timeout_seconds: float,
+        latency_ms: int | None = None,
+    ) -> None:
+        super().__init__(message, latency_ms=latency_ms)
+        self.timeout_seconds = timeout_seconds
+
+    def to_record(self) -> dict[str, Any]:
+        return {**super().to_record(), "timeout_seconds": self.timeout_seconds}
+
+
+class DeepSeekNetworkError(DeepSeekClientError):
+    """DNS、断网、连接失败等非 HTTP 错误。"""
+
+    status = "network_error"
+
+
+class DeepSeekResponseError(DeepSeekClientError):
+    """HTTP 成功，但响应包、JSON 或 Pydantic Schema 不符合预期。"""
+
+    status = "response_error"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        response_error_code: str,
+        request_id: str | None = None,
+        latency_ms: int | None = None,
+    ) -> None:
+        super().__init__(message, request_id=request_id, latency_ms=latency_ms)
+        self.response_error_code = response_error_code
+
+    def to_record(self) -> dict[str, Any]:
+        return {**super().to_record(), "response_error_code": self.response_error_code}

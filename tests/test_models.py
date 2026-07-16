@@ -1,0 +1,71 @@
+import pytest
+from pydantic import ValidationError
+
+from med_evidence_agent.models import EvidenceQuery, QuestionType, evidence_query_schema
+
+
+def test_evidence_query_normalizes_and_deduplicates_keywords() -> None:
+    query = EvidenceQuery.model_validate(
+        {
+            "research_topic": "  2 型糖尿病运动干预公开证据  ",
+            "question_type": "paper_search",
+            "search_keywords": [" exercise ", "diabetes", "exercise", ""],
+        }
+    )
+
+    assert query.research_topic == "2 型糖尿病运动干预公开证据"
+    assert query.question_type is QuestionType.PAPER_SEARCH
+    assert query.search_keywords == ["exercise", "diabetes"]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("research_topic", " "),
+        ("question_type", "diagnosis"),
+        ("search_keywords", []),
+    ],
+)
+def test_evidence_query_rejects_invalid_fields(field: str, value: object) -> None:
+    payload = {
+        "research_topic": "公开医学证据主题",
+        "question_type": "guideline_search",
+        "search_keywords": ["guideline"],
+    }
+    payload[field] = value
+
+    with pytest.raises(ValidationError):
+        EvidenceQuery.model_validate(payload)
+
+
+def test_evidence_query_rejects_extra_fields() -> None:
+    with pytest.raises(ValidationError):
+        EvidenceQuery.model_validate(
+            {
+                "research_topic": "公开医学证据主题",
+                "question_type": "trial_search",
+                "search_keywords": ["trial"],
+                "diagnosis": "不应出现",
+            }
+        )
+
+
+def test_evidence_query_rejects_missing_required_field() -> None:
+    with pytest.raises(ValidationError):
+        EvidenceQuery.model_validate(
+            {
+                "research_topic": "公开医学证据主题",
+                "question_type": "trial_search",
+            }
+        )
+
+
+def test_evidence_query_schema_contains_required_fields() -> None:
+    schema = evidence_query_schema()
+
+    assert set(schema["required"]) == {
+        "research_topic",
+        "question_type",
+        "search_keywords",
+    }
+    assert schema["additionalProperties"] is False

@@ -1,0 +1,149 @@
+import json
+from collections.abc import Callable
+
+import httpx
+import pytest
+
+from med_evidence_agent.deepseek_client import DeepSeekClient
+from med_evidence_agent.errors import (
+    DeepSeekHTTPError,
+    DeepSeekResponseError,
+    DeepSeekTimeoutError,
+)
+from med_evidence_agent.models import QuestionType
+from med_evidence_agent.settings import Settings
+
+Handler = Callable[[httpx.Request], httpx.Response]
+
+
+def make_settings() -> Settings:
+    return Settings(
+        _env_file=None,
+        deepseek_api_key="test-key",
+        deepseek_base_url="https://example.test",
+        deepseek_model="deepseek-v4-flash",
+        deepseek_timeout_seconds=2,
+        deepseek_max_tokens=256,
+    )
+
+
+def run_with_handler(handler: Handler):
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
+        client = DeepSeekClient(make_settings(), http_client=http_client)
+        return client.analyze("公开医学证据主题")
+
+
+def success_response(request: httpx.Request, content: str) -> httpx.Response:
+    return httpx.Response(
+        200,
+        headers={"x-request-id": "req-test-success"},
+        json={
+            "id": "chat-test",
+            "model": "deepseek-v4-flash",
+            "choices": [{"message": {"content": content}}],
+            "usage": {"prompt_tokens": 20, "completion_tokens": 12, "total_tokens": 32},
+        },
+        request=request,
+    )
+
+
+def test_success_returns_validated_query_and_metadata() -> None:
+    content = json.dumps(
+        {
+            "research_topic": "公开糖尿病运动证据",
+            "question_type": "guideline_search",
+            "search_keywords": ["diabetes", "exercise guideline"],
+        },
+        ensure_ascii=False,
+    )
+
+    result = run_with_handler(lambda request: success_response(request, content))
+
+    assert result.query.question_type is QuestionType.GUIDELINE_SEARCH
+    assert result.request_id == "req-test-success"
+    assert result.usage.total_tokens == 32
+
+
+def test_request_contains_schema_timeout_and_max_tokens() -> None:
+    content = json.dumps(
+        {
+            "research_topic": "公开医学证据",
+            "question_type": "paper_search",
+            "search_keywords": ["evidence"],
+        }
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        assert payload["max_tokens"] == 256
+        assert "research_topic" in payload["messages"][1]["content"]
+        assert request.headers["authorization"] == "Bearer test-key"
+        return success_response(request, content)
+
+    run_with_handler(handler)
+
+
+def test_http_error_keeps_status_provider_code_and_request_id() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            401,
+            headers={"x-request-id": "req-test-401"},
+            json={"error": {"code": "invalid_api_key", "message": "Authentication failed"}},
+            request=request,
+        )
+
+    with pytest.raises(DeepSeekHTTPError) as caught:
+        run_with_handler(handler)
+
+    assert caught.value.status_code == 401
+    assert caught.value.provider_error_code == "invalid_api_key"
+    assert caught.value.request_id == "req-test-401"
+    assert "test-key" not in str(caught.value.to_record())
+
+
+def test_timeout_is_normalized() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("simulated timeout", request=request)
+
+    with pytest.raises(DeepSeekTimeoutError) as caught:
+        run_with_handler(handler)
+
+    assert caught.value.timeout_seconds == 2
+    assert caught.value.to_record()["status"] == "timeout"
+
+
+@pytest.mark.parametrize(
+    ("content", "expected_code"),
+    [
+        ("", "empty_content"),
+        ("not-json", "schema_validation_failed"),
+        (
+            json.dumps(
+                {
+                    "research_topic": "公开医学证据",
+                    "question_type": "diagnosis",
+                    "search_keywords": [],
+                }
+            ),
+            "schema_validation_failed",
+        ),
+    ],
+)
+def test_empty_invalid_json_and_invalid_schema_are_rejected(
+    content: str,
+    expected_code: str,
+) -> None:
+    with pytest.raises(DeepSeekResponseError) as caught:
+        run_with_handler(lambda request: success_response(request, content))
+
+    assert caught.value.response_error_code == expected_code
+
+
+def test_invalid_response_envelope_is_rejected() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content="not-json", request=request)
+
+    with pytest.raises(DeepSeekResponseError) as caught:
+        run_with_handler(handler)
+
+    assert caught.value.response_error_code == "invalid_envelope_json"

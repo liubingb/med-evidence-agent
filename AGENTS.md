@@ -37,6 +37,14 @@
 - 当前 Sprint README 和 `docs/project-status.md` 已更新；
 - 已形成可追踪的 Git 提交。
 
+## 学习记录约定
+
+- `docs/learning-log.md` 只保存月份索引和一句话摘要，不写长篇笔记。
+- 每个月使用 `docs/learning-log/YYYY-MM/` 目录；目录中的 `README.md` 只保存当月主题索引。
+- 每个独立主题写入 `docs/learning-log/YYYY-MM/YYYY-MM-DD-topic.md`；同一主题跨会话更新原文件，不按会话新建。
+- 月份变化时创建新的月份目录和月份索引，并在总索引新增一行。
+- `docs/project-status.md` 只记录当前状态和下一步，过时过程移入当月学习记录或 Sprint README。
+
 ## 编码约定
 
 - 新的可复用代码优先放入 `src/med_evidence_agent/`，不要长期堆在单文件 Demo 中。
@@ -62,5 +70,6 @@
 3. 更新当前 Sprint README 的状态与验收结果。
 4. 架构发生变化时更新 `docs/architecture.md`；重要取舍写入 `docs/decisions/`。
 5. 汇报改动文件、测试结果和下一次会话建议，不把聊天记录当作唯一项目记忆。
+6. 本次包含文档阅读或学习总结时，更新对应主题文件，并确认月份索引和总索引仍然准确。
 
 如果本次会话完成了某一周的最后一个实验验收，还必须执行该周的主项目提炼评审，不能直接进入下一周。
