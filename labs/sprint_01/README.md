@@ -4,21 +4,73 @@
 
 ## 第 1 周快速回顾
 
-第 1 周完成了“公开医学主题 → DeepSeek → Pydantic 结构化结果 → FastAPI HTTP 接口 → 安全日志与 Token 预算”的最小闭环：
+第 1 周完成了“公开医学主题 → FastAPI → Token 预算 → DeepSeek → Pydantic 结构化结果 → 安全日志”的最小闭环。它仍然是一次模型调用的结构化分析服务，不是完整 Agent。
+
+### 服务如何启动
+
+执行 `uv run uvicorn med_evidence_agent.api:app --reload` 后，启动链路是：
 
 ```text
-POST /analyze 或命令行
-        ↓
-输入与每日 Token 预算检查
-        ↓
-DeepSeek JSON Output
-        ↓
-EvidenceQuery（Pydantic 校验）
-        ↓
-结构化响应 + runs.jsonl 安全元数据
+uv 读取 pyproject.toml 和项目虚拟环境
+  ↓
+运行 Uvicorn ASGI Server
+  ↓
+导入 med_evidence_agent.api 模块
+  ↓
+取得 api.py 中的 app = FastAPI(...)
+  ↓
+@app.post("/analyze") 注册路由
+  ↓
+监听 http://127.0.0.1:8000
 ```
 
-主要成果：
+这里只是完成服务加载和端口监听，不会在启动时调用 DeepSeek。只有收到 `POST /analyze` 请求后才进入业务链路。
+
+### `/analyze` 请求调用链
+
+```text
+POST /analyze {"topic": "公开医学主题"}
+  ↓
+FastAPI 匹配 api.analyze()
+  ↓
+AnalyzeRequest：校验长度、额外字段和明显敏感输入
+  ↓
+Depends(get_analyzer)：组装 Settings、RunRecorder、DailyTokenBudget、DeepSeekClient
+  ↓
+EvidenceAnalyzer.analyze(topic)
+  ├─ DailyTokenBudget.ensure_available()
+  │    └─ RunRecorder.total_tokens_for_date() 读取 UTC 当日用量
+  ├─ DeepSeekClient.analyze(topic)
+  │    ├─ 构造 JSON Schema Prompt 和 HTTP 请求
+  │    ├─ POST DeepSeek /chat/completions
+  │    └─ EvidenceQuery.model_validate_json() 校验模型输出
+  └─ RunRecorder.record_success() 写入成功元数据
+  ↓
+EvidenceQueryResult
+  ↓
+FastAPI 序列化为 HTTP 200 JSON 响应
+```
+
+如果预算耗尽、HTTP 出错、网络超时或输出校验失败，`EvidenceAnalyzer` 会调用 `record_error()` 记录安全错误元数据；`api.py` 再把错误转换成 HTTP 429、502 或 504。日志不保存 API Key、完整 Prompt、模型回答正文或上游错误消息。
+
+命令行实验 `first_api_call.py` 也调用同一个 `EvidenceAnalyzer`，因此 CLI 和 HTTP 接口没有保留两套重复实现。
+
+### 核心文件职责
+
+| 文件 | 主要职责 | 在调用链中的位置 |
+| --- | --- | --- |
+| `src/med_evidence_agent/settings.py` | 从 `.env` 读取 API Key、模型、超时、`max_tokens`、每日预算和日志路径 | 所有对象的配置入口 |
+| `src/med_evidence_agent/api.py` | 创建 FastAPI、定义 `POST /analyze`、校验 HTTP 输入、组装依赖并映射错误状态码 | HTTP 入口和出口 |
+| `src/med_evidence_agent/analyzer.py` | 按“预算检查 → 模型调用 → 运行记录”编排一次分析 | 应用服务层 |
+| `src/med_evidence_agent/deepseek_client.py` | 构造 DeepSeek 请求、发送 HTTP、提取内容并触发 Pydantic 校验 | 外部模型适配层 |
+| `src/med_evidence_agent/models.py` | 定义 `EvidenceQuery`、`EvidenceQueryResult`、`TokenUsage` 和 JSON Schema | 输入输出数据合同 |
+| `src/med_evidence_agent/run_log.py` | 写入安全 JSONL 账本，并累计 UTC 当日 `total_tokens` | 预算数据和运行记录 |
+| `src/med_evidence_agent/errors.py` | 统一 HTTP、网络、超时、响应和预算错误 | 稳定错误合同 |
+| `labs/sprint_01/first_api_call.py` | 通过命令行执行一次真实调用 | CLI 学习入口 |
+| `labs/sprint_01/validate_public_topics.py` | 通过真实 HTTP `/analyze` 验证 5 个固定公开主题 | 真实验收入口 |
+| `tests/` | 使用 Mock/ASGITransport 验证成功、错误、安全和预算路径 | 离线回归保障 |
+
+### 本周完成结果
 
 - 使用 HTTPX 调用 DeepSeek，设置超时和 `max_tokens`，记录 request ID、延迟与 Token `usage`。
 - 使用 Pydantic 限制 `research_topic`、`question_type` 和 `search_keywords`，并生成 JSON Schema。
@@ -29,7 +81,9 @@ EvidenceQuery（Pydantic 校验）
 - 通过真实 HTTP 接口验证 5 个固定公开医学主题，结果 5/5 成功，共消耗 3060 Token。
 - Ruff、格式检查和 25 个自动化测试全部通过；可复用能力已迁入 `src/med_evidence_agent/`。
 
-当前产物仍是一次模型调用的结构化分析服务，不包含 Tool Calling、检索工具、RAG、记忆或 Agent Loop；这些能力按后续周次逐步加入。
+### 当前能力边界
+
+当前接口只负责把公开医学主题解析成检索意图，不会真正搜索论文或指南，也不会给出医学结论。当前没有 Tool Calling、检索工具、RAG、记忆或 Agent Loop；这些能力按后续周次逐步加入。
 
 ## 运行
 
