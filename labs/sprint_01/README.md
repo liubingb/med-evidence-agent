@@ -212,6 +212,20 @@ uv run python labs/sprint_01/validate_public_topics.py
 
 以后每周都沿用这套规则：实验通过后必须做提炼评审；没有代码迁入时也要记录原因。
 
+## 第 2 周学习进展
+
+2026-07-20 已完成 DeepSeek Tool Calls、strict mode 和 `tool_choice` 官方资料阅读，并整理为 [第 2 周主题笔记](../../docs/learning-log/2026-07/2026-07-20-deepseek-tool-calls.md)。
+
+本次只完成学习文档，没有实现任何工具。当前结论：
+
+- Tool Calls 只让模型生成工具名和参数，真实工具必须由应用在校验后执行。
+- 第一个实验只使用 `search_pubmed`，并通过指定函数 `tool_choice` 消除工具选择的不确定性。
+- DeepSeek strict mode 是 Beta；所有对象属性必须必填并禁止额外字段，但不支持 Pydantic 当前会生成的字符串和数组长度关键字。
+- strict mode 不能替代本地 Pydantic 参数校验、工具白名单、医疗数据边界、超时和错误处理。
+- 不在本周提前实现多轮工具循环或思考模式上下文回传。
+
+第 2 周当前唯一下一步：离线构造并校验一个 `search_pubmed` Tool Call 请求结构，覆盖 strict Schema、指定函数 `tool_choice`、非法参数和未知工具；不发送真实请求。
+
 ## 当前状态
 
 - 已完成首次真实调用，并在本地留下 1 条 `success` 运行记录。
@@ -220,5 +234,5 @@ uv run python labs/sprint_01/validate_public_topics.py
 - 已完成每日 Token 预算保护、错误 Key 人工验收和最小 FastAPI `/analyze` 接口。
 - 错误 Key 人工验收得到 HTTP 401；日志未包含本次伪造 Key，且不持久化上游错误消息。
 - 5 个固定公开医学主题已通过真实 `/analyze` 解析，5/5 成功，共消耗 3060 Token。
-- Ruff、格式检查和 25 个自动化测试全部通过；第 1 周已关闭，第 2 周尚未开始实现。
+- Ruff、格式检查和 25 个自动化测试全部通过；第 1 周已关闭，第 2 周学习文档已完成，离线实验尚未开始实现。
 - 当前 Sprint 完整状态与下一步见 [`docs/project-status.md`](../../docs/project-status.md)。

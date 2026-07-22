@@ -11,6 +11,7 @@
 | 2026-07-15 | [DeepSeek 首次 API 调用、JSON Output、usage 与错误码](2026-07-15-deepseek-api.md) | 第 1 周 | 笔记与安全验收完成 | 首次真实调用、结构化 JSON、每日预算与错误 Key 验证 |
 | 2026-07-15 | [Pydantic v2 核心知识](2026-07-15-pydantic-v2.md) | 第 1 周 | 笔记与工程练习完成 | 数据模型、JSON Schema、DeepSeek 输出校验、错误处理与 mock 测试 |
 | 2026-07-16 | [最小 FastAPI `/analyze`](2026-07-16-fastapi-analyze.md) | 第 1 周 | 接口与真实验收完成 | 请求/响应模型、安全错误映射、ASGI 测试与 5 主题验收 |
+| 2026-07-20 | [DeepSeek Tool Calls、strict mode 与 `tool_choice`](2026-07-20-deepseek-tool-calls.md) | 第 2 周 | 官方资料阅读完成，离线实验待开始 | 单工具请求协议、strict Schema 限制、参数校验与安全执行边界 |
 
 ## 写入规则
 

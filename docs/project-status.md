@@ -1,18 +1,18 @@
 # 项目状态
 
-最后更新：2026-07-16
+最后更新：2026-07-20
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
 ## 当前阶段
 
 - 24 周计划：第 1 阶段，Sprint 01。
-- 当前周：第 2 周（尚未开始实现）。
+- 当前周：第 2 周（官方资料阅读完成，离线实验尚未实现）。
 - 主项目：`med-evidence-agent`。
-- 当前目标：阅读 DeepSeek Tool Calls、strict mode 和 `tool_choice`，完成一个不执行外部工具的最小离线请求结构实验。
-- 实验状态：第 1 周已完成；第 2 周未开始。
+- 当前目标：只为 `search_pubmed` 构造并校验一个不执行外部工具的最小离线 Tool Call 请求结构。
+- 实验状态：第 1 周已完成；第 2 周学习文档已完成，离线请求结构实验未开始。
 - 主项目提炼评审：第 1 周已完成；配置、Client、数据模型、预算、错误类型、运行记录和 FastAPI 已进入 `src/`，固定主题验收脚本保留为学习样例。
-- 本周验收：第 1 周已通过，可以开始第 2 周；尚未实现任何第 2 周能力。
+- 本周验收：第 1 周已通过；第 2 周已完成 Tool Calls、strict mode 和 `tool_choice` 阅读，尚未实现或验收工具能力。
 
 ## 第 1 周收口结果
 
@@ -53,17 +53,18 @@
 - 已建立公开医学资料与医疗输出的安全边界。
 - 已建立 `AGENTS.md`、当前架构、项目状态和技术决策记录，用于跨会话接续开发。
 - 已将完整 24 周执行摘要写入 `docs/roadmap.md`，新会话无需依赖 Word 或旧聊天即可了解后续路线。
+- 已将 DeepSeek Tool Calls、strict mode、`tool_choice`、参数校验与安全执行边界整理进 [第 2 周主题笔记](learning-log/2026-07/2026-07-20-deepseek-tool-calls.md)。
 - 当前主项目检查通过：Ruff 无问题，`uv run pytest` 为 25 passed。
 - 已创建不含 `.env` 和运行日志的首次 Git 基线提交。
 
 ## 尚未完成
 
-- 第 2 周 Tool Calls、strict schema、`tool_choice` 的阅读和最小实验尚未开始。
+- 第 2 周 `search_pubmed` 最小离线 Tool Call 请求结构与参数校验实验尚未开始。
 - `search_pubmed`、`search_trials` 和 `get_source_metadata` 等第 2 周工具尚未实现。
 
 ## 下一次会话建议
 
-唯一下一步：阅读 DeepSeek Tool Calls、strict mode 和 `tool_choice` 官方资料，并完成一个只构造和校验请求结构、不执行真实外部工具的最小离线实验。
+唯一下一步：只为 `search_pubmed` 完成一个构造和校验请求结构、不执行真实外部工具的最小离线实验；先覆盖 strict Schema、指定函数 `tool_choice` 和非法参数。
 
 ## 已知风险与阻塞
 
