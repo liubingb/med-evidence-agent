@@ -2,13 +2,13 @@
 
 # 2026-07-20｜DeepSeek Tool Calls、strict mode 与 `tool_choice`
 
-状态：已完成官方资料阅读和仓库现状对照；本次只整理请求结构与校验边界，尚未实现工具注册表、外部检索或 Agent Loop。
+状态：已完成官方资料阅读、仓库现状对照和首个 `search_pubmed` 离线请求结构实验；尚未实现工具注册表、外部检索或 Agent Loop。
 
 ## 本次唯一学习目标
 
 理解并写清一个最小 `search_pubmed` Tool Call 的协议：应用如何向模型声明工具、模型如何返回调用意图、应用必须怎样校验参数，以及为什么“模型返回了工具调用”不等于“工具已经执行”。
 
-本次不实现 `search_pubmed`，不访问 PubMed，不同时设计三个工具，也不开始第 3 周的多轮 Agent Loop。
+本主题只实现 `search_pubmed` 的请求声明和本地参数校验，不执行该工具、不访问 PubMed、不同时设计三个工具，也不开始第 3 周的多轮 Agent Loop。
 
 ## 阅读资料
 
@@ -47,13 +47,13 @@ Tool Calls 是“模型提出结构化调用意图，应用决定是否执行”
 | 主要响应位置 | `choices[0].message.content` | `choices[0].message.tool_calls` |
 | 输出形态 | JSON 文本 | 工具名与 `arguments` JSON 字符串 |
 | 谁执行动作 | 没有工具动作 | 应用在校验后执行，模型不执行 |
-| 当前仓库状态 | 已实现并有 Pydantic 测试 | 尚未实现 |
+| 当前仓库状态 | 已实现并有 Pydantic 测试 | 单工具请求结构和参数校验已实现；工具执行尚未实现 |
 
 JSON Output 和 Tool Calls 都使用 JSON，但合同不同：前者约束模型正文，后者描述一个待审批、待校验、待执行的动作。
 
 ## 最小请求结构
 
-下面只描述一个 `search_pubmed` 工具，并强制模型选择它。这个结构适合下一次离线实验：只构造和断言 payload，不发送 HTTP 请求。
+下面只描述一个 `search_pubmed` 工具，并强制模型选择它。该结构已用于首个离线实验：只构造和断言 payload，不发送 HTTP 请求。
 
 ```json
 {
@@ -177,7 +177,7 @@ strict mode 解决的是参数“格式符合 Schema”，不是以下问题：
 
 ## 与当前仓库代码的直接关系
 
-当前 `DeepSeekClient._build_payload()` 使用 `response_format` 和 `EvidenceQuery` JSON Schema，响应解析也只读取 `choices[0].message.content`。仓库目前没有 `tools`、`tool_choice`、`tool_calls`、工具注册表或 `role=tool` 消息处理，这与项目状态文档一致。
+当前运行时的 `DeepSeekClient._build_payload()` 仍使用 `response_format` 和 `EvidenceQuery` JSON Schema，响应解析也只读取 `choices[0].message.content`。新增的 `tool_calling.py` 只离线构造 `tools` 与指定函数 `tool_choice`，没有接入 DeepSeek Client。仓库目前仍没有 `tool_calls` 响应解析、工具注册表、工具执行或 `role=tool` 消息处理。
 
 现有 `EvidenceQuery` 使用了这些 Pydantic 约束：
 
@@ -193,18 +193,20 @@ strict mode 解决的是参数“格式符合 Schema”，不是以下问题：
 - 本地 Pydantic 参数模型保留更强的长度、范围、规范化和额外字段校验，负责业务合同。
 - 用测试确保两层字段名、必填项和基础类型一致，避免各自演进后漂移。
 
-## 下一次最小离线实验的验收点
+## 首个最小离线实验验收结果（2026-07-22）
 
-下一次仍然只做一个工具，不执行网络请求。建议验收：
+本次仍然只做一个工具，不执行网络请求。验收结果：
 
-- 能构造包含 `search_pubmed`、`strict: true` 和指定函数 `tool_choice` 的 payload。
-- 工具参数顶层为 `object`，所有属性进入 `required`，并设置 `additionalProperties: false`。
-- 传输 Schema 不包含 DeepSeek strict mode 不支持的长度关键字。
-- 本地参数模型拒绝空 `query`、`limit=0`、`limit=11` 和额外字段。
-- 未知工具名、非法 JSON 参数和缺字段都在执行前被拒绝。
-- 测试使用固定数据且不发送 HTTP 请求、不消耗 Token、不写入真实调用账本。
+- [x] 构造包含 `search_pubmed`、`strict: true` 和指定函数 `tool_choice` 的 payload。
+- [x] 工具参数顶层为 `object`，所有属性进入 `required`，并设置 `additionalProperties: false`。
+- [x] 传输 Schema 不包含 DeepSeek strict mode 不支持的长度关键字。
+- [x] 本地参数模型拒绝空 `query`、`limit=0`、`limit=11`、缺字段和额外字段。
+- [x] 非法 JSON 在任何工具执行前被 Pydantic 拒绝。
+- [x] CLI 使用固定公开主题，明确输出 `network_request_sent: false`，不消耗 Token、不写入真实调用账本。
+- [x] 新增 18 个测试；全量回归为 43 passed。
+- [ ] 未知工具名需要工具注册表才能输入和分发，留给下一目标，不在请求构造器中伪造该能力。
 
-完成这些断言后，才能评审“请求结构和参数校验”是否值得迁入 `src/med_evidence_agent/`；此时仍不需要实现 PubMed 网络访问。
+阶段性提炼结论：请求结构和参数校验可复用且符合安全边界，已迁入 `src/med_evidence_agent/tool_calling.py` 并有主项目测试；薄 CLI 保留在 `labs/sprint_01/` 作为学习样例。此时仍不需要实现 PubMed 网络访问。
 
 ## 关键结论
 

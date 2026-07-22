@@ -216,7 +216,7 @@ uv run python labs/sprint_01/validate_public_topics.py
 
 2026-07-20 已完成 DeepSeek Tool Calls、strict mode 和 `tool_choice` 官方资料阅读，并整理为 [第 2 周主题笔记](../../docs/learning-log/2026-07/2026-07-20-deepseek-tool-calls.md)。
 
-本次只完成学习文档，没有实现任何工具。当前结论：
+学习阶段先形成以下结论：
 
 - Tool Calls 只让模型生成工具名和参数，真实工具必须由应用在校验后执行。
 - 第一个实验只使用 `search_pubmed`，并通过指定函数 `tool_choice` 消除工具选择的不确定性。
@@ -224,7 +224,27 @@ uv run python labs/sprint_01/validate_public_topics.py
 - strict mode 不能替代本地 Pydantic 参数校验、工具白名单、医疗数据边界、超时和错误处理。
 - 不在本周提前实现多轮工具循环或思考模式上下文回传。
 
-第 2 周当前唯一下一步：离线构造并校验一个 `search_pubmed` Tool Call 请求结构，覆盖 strict Schema、指定函数 `tool_choice`、非法参数和未知工具；不发送真实请求。
+### 首个离线实验：`search_pubmed` 请求结构
+
+2026-07-22 已完成首个单工具实验。运行：
+
+```bash
+uv run python labs/sprint_01/search_pubmed_tool_call_demo.py
+```
+
+脚本输出 strict 工具定义、指定函数 `tool_choice` 和通过本地 Pydantic 校验的参数，并明确显示 `network_request_sent: false`。它不会读取 API Key、调用 DeepSeek、访问 PubMed 或写入 `runs.jsonl`。
+
+阶段验收：
+
+- [x] `SearchPubMedArgs` 拒绝非法 JSON、空查询、`limit=0`、`limit=11`、缺字段和额外字段。
+- [x] strict 传输 Schema 要求全部字段并禁止额外字段，不包含不受支持的字符串/数组长度关键字。
+- [x] payload 只声明一个 `search_pubmed`，并通过指定函数 `tool_choice` 强制选择。
+- [x] CLI 正常与非法输入均有自动测试，整个实验不发送网络请求。
+- [x] 新增 18 个测试，全量回归为 43 passed；Ruff 和格式检查通过。
+
+阶段性提炼结论：请求结构和参数校验迁入 `src/med_evidence_agent/tool_calling.py`，薄 CLI 保留为学习样例。当前没有实际搜索 handler，也没有把 Tool Calls 接入 `DeepSeekClient`。
+
+第 2 周当前唯一下一步：实现只注册一个模拟 `search_pubmed` handler 的最小工具注册表，覆盖正确分发、非法参数和未知工具；不增加其他工具、不访问 PubMed、暂不做超时。
 
 ## 当前状态
 
@@ -234,5 +254,5 @@ uv run python labs/sprint_01/validate_public_topics.py
 - 已完成每日 Token 预算保护、错误 Key 人工验收和最小 FastAPI `/analyze` 接口。
 - 错误 Key 人工验收得到 HTTP 401；日志未包含本次伪造 Key，且不持久化上游错误消息。
 - 5 个固定公开医学主题已通过真实 `/analyze` 解析，5/5 成功，共消耗 3060 Token。
-- Ruff、格式检查和 25 个自动化测试全部通过；第 1 周已关闭，第 2 周学习文档已完成，离线实验尚未开始实现。
+- Ruff、格式检查和 43 个自动化测试全部通过；第 1 周已关闭，第 2 周首个单工具离线实验已通过，整个第 2 周尚未验收。
 - 当前 Sprint 完整状态与下一步见 [`docs/project-status.md`](../../docs/project-status.md)。

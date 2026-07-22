@@ -16,6 +16,22 @@ EvidenceQueryResult → RunRecorder → labs/sprint_01/runs.jsonl
 
 当前阶段是带本地预算保护的一次模型 API 调用，以及该能力的最小 HTTP 入口；不是完整 Agent：没有工具循环、检索、记忆、工作流或多 Agent 协作。
 
+第 2 周另有一条尚未接入运行时的离线请求结构实验：
+
+```text
+公开医学主题
+   ↓
+build_search_pubmed_tool_payload
+   ↓
+strict 工具定义 + 指定函数 tool_choice
+   ↓
+SearchPubMedArgs 本地 Pydantic 校验
+   ↓
+CLI 输出 payload（不发送网络请求、不执行工具）
+```
+
+这条实验只验证单工具请求合同；当前仍没有工具注册表、工具执行、超时控制或多轮 Tool Calls。
+
 ## 代码职责
 
 - `src/med_evidence_agent/settings.py`：项目级配置入口，读取密钥、模型、超时、单次输出上限、每日 Token 预算和账本路径。
@@ -23,12 +39,14 @@ EvidenceQueryResult → RunRecorder → labs/sprint_01/runs.jsonl
 - `src/med_evidence_agent/api.py`：最小 FastAPI `POST /analyze`，使用明确的请求/响应模型和安全错误映射。
 - `src/med_evidence_agent/models.py`：`EvidenceQuery`、Token usage 和成功结果模型及 JSON Schema。
 - `src/med_evidence_agent/deepseek_client.py`：DeepSeek 请求、响应提取和 Pydantic 校验。
+- `src/med_evidence_agent/tool_calling.py`：`search_pubmed` strict 工具定义、指定函数请求体和本地 Pydantic 参数校验；不执行网络请求。
 - `src/med_evidence_agent/errors.py`：HTTP、超时、网络和响应错误的统一分类。
 - `src/med_evidence_agent/run_log.py`：不记录密钥、上游错误消息和完整 Prompt 的本地 JSONL 记录器，并统计 UTC 每日 Token。
 - `src/med_evidence_agent/__main__.py`：当前包启动与环境自检入口。
 - `labs/sprint_01/first_api_call.py`：首次真实 API 调用实验，复用主项目模块。
 - `labs/sprint_01/pydantic_schema_demo.py`：离线 Schema 生成和合法/非法输出校验。
 - `labs/sprint_01/mock_error_demo.py`：离线 HTTP 429、超时和非法 JSON 演示。
+- `labs/sprint_01/search_pubmed_tool_call_demo.py`：离线输出单工具请求体和已校验参数，明确标记未发送网络请求。
 - `labs/sprint_01/runs.jsonl`：本地 JSON Lines 调用账本，已被 Git 忽略。
 - `tests/`：主项目自动化测试。
 

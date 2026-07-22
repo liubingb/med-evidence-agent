@@ -1,18 +1,18 @@
 # 项目状态
 
-最后更新：2026-07-20
+最后更新：2026-07-22
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
 ## 当前阶段
 
 - 24 周计划：第 1 阶段，Sprint 01。
-- 当前周：第 2 周（官方资料阅读完成，离线实验尚未实现）。
+- 当前周：第 2 周（官方资料阅读和首个单工具离线实验已完成）。
 - 主项目：`med-evidence-agent`。
-- 当前目标：只为 `search_pubmed` 构造并校验一个不执行外部工具的最小离线 Tool Call 请求结构。
-- 实验状态：第 1 周已完成；第 2 周学习文档已完成，离线请求结构实验未开始。
-- 主项目提炼评审：第 1 周已完成；配置、Client、数据模型、预算、错误类型、运行记录和 FastAPI 已进入 `src/`，固定主题验收脚本保留为学习样例。
-- 本周验收：第 1 周已通过；第 2 周已完成 Tool Calls、strict mode 和 `tool_choice` 阅读，尚未实现或验收工具能力。
+- 当前目标：实现只注册 `search_pubmed` 的最小工具注册表，覆盖正确分发、非法参数和未知工具；暂不实现超时和其他工具。
+- 实验状态：第 1 周已完成；第 2 周学习文档和 `search_pubmed` 离线请求结构实验已完成，工具注册表未开始。
+- 主项目提炼评审：第 1 周已完成；第 2 周阶段性结论为请求结构和参数模型迁入 `src/med_evidence_agent/tool_calling.py`，薄 CLI 保留为学习样例；本周最终评审尚未完成。
+- 本周验收：首个离线实验 18 个新增测试通过，全量 43 passed；整个第 2 周尚未验收。
 
 ## 第 1 周收口结果
 
@@ -44,7 +44,7 @@
 - `validate_public_topics.py` 作为可重复验收的学习样例保留，不迁入主项目业务包。
 - 默认每日 Token 预算已从 10000 提升为 50000，仍可通过 `DEEPSEEK_DAILY_TOKEN_BUDGET` 覆盖。
 - 已删除不再使用且与当前 `src/med_evidence_agent/` 架构重复的 `projects/` 占位目录。
-- 新增 mock 测试覆盖成功、HTTP 错误、超时、空输出、非法 JSON、Schema 不匹配、预算拦截和 FastAPI；当前项目测试为 25 passed。
+- 新增 mock 测试覆盖成功、HTTP 错误、超时、空输出、非法 JSON、Schema 不匹配、预算拦截和 FastAPI；第 1 周收口时为 25 passed。
 - 已记录 request ID、延迟、模型和 Token `usage` 到本地 `runs.jsonl`。
 - 已成功完成至少 1 次真实 API 调用。
 - 已读完 DeepSeek First API Call、JSON Output、Token usage 和错误码，并将总结写入 [DeepSeek 主题笔记](learning-log/2026-07/2026-07-15-deepseek-api.md)。
@@ -54,23 +54,25 @@
 - 已建立 `AGENTS.md`、当前架构、项目状态和技术决策记录，用于跨会话接续开发。
 - 已将完整 24 周执行摘要写入 `docs/roadmap.md`，新会话无需依赖 Word 或旧聊天即可了解后续路线。
 - 已将 DeepSeek Tool Calls、strict mode、`tool_choice`、参数校验与安全执行边界整理进 [第 2 周主题笔记](learning-log/2026-07/2026-07-20-deepseek-tool-calls.md)。
-- 当前主项目检查通过：Ruff 无问题，`uv run pytest` 为 25 passed。
+- 已实现 `search_pubmed` strict 工具定义、指定函数请求体和 `SearchPubMedArgs` 本地校验；离线 CLI 不发送请求，非法 JSON、空查询、越界数量、缺字段和额外字段均被拒绝。
+- 当前主项目检查通过：Ruff 无问题，`uv run pytest` 为 43 passed。
 - 已创建不含 `.env` 和运行日志的首次 Git 基线提交。
 
 ## 尚未完成
 
-- 第 2 周 `search_pubmed` 最小离线 Tool Call 请求结构与参数校验实验尚未开始。
+- 第 2 周工具注册表、未知工具处理和超时控制尚未实现。
 - `search_pubmed`、`search_trials` 和 `get_source_metadata` 等第 2 周工具尚未实现。
 
 ## 下一次会话建议
 
-唯一下一步：只为 `search_pubmed` 完成一个构造和校验请求结构、不执行真实外部工具的最小离线实验；先覆盖 strict Schema、指定函数 `tool_choice` 和非法参数。
+唯一下一步：实现只注册一个模拟 `search_pubmed` handler 的最小工具注册表，覆盖正确分发、非法参数和未知工具；不增加其他工具、不访问 PubMed、暂不做超时。
 
 ## 已知风险与阻塞
 
 - `runs.jsonl` 只适合作为本地学习期调用账本，不是正式可观测性系统。
 - 当前预算按 UTC 日期和已完成调用的实际 `usage` 统计；并发请求可能竞态，且预算下方的最后一次调用可能使实际值超过上限，正式系统需要原子预留。
 - 默认预算提高到 50000 后，单日潜在用量也随之提高；需要时通过环境变量主动调低。
+- strict 工具请求目前只做了离线结构校验，尚未调用 DeepSeek Beta 接口验证服务端兼容性。
 
 ## 更新规则
 
