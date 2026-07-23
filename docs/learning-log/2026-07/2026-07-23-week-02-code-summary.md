@@ -61,38 +61,86 @@
 ### 线性成功链路速查
 
 ```text
-用户输入公开医学问题
+[labs/sprint_01/real_single_tool_call.py :: build_parser()]
+读取 --topic 和 --tool-choice
     ↓
-real_single_tool_call.main() 组装依赖
+[labs/sprint_01/real_single_tool_call.py :: main()]
+创建 Settings、RunRecorder、DailyTokenBudget、DeepSeekClient、ToolCallSelector
     ↓
-ToolCallSelector 检查每日 Token 预算
+[src/med_evidence_agent/analyzer.py :: ToolCallSelector.select_tool()]
+编排“预算检查 → 真实模型请求 → 安全日志”
     ↓
-build_tool_selection_payload() 构造三个工具说明
+[src/med_evidence_agent/analyzer.py :: DailyTokenBudget.ensure_available()]
+读取 UTC 当日成功 Token；预算耗尽时在 HTTP 请求前停止
     ↓
-HTTPX 发送到 DeepSeek Beta /chat/completions
+[src/med_evidence_agent/deepseek_client.py :: DeepSeekClient.select_tool()]
+选择注入的 Mock Client 或创建真实 HTTPX Client
     ↓
-DeepSeek 返回真实 search_pubmed + arguments + call id
+[src/med_evidence_agent/deepseek_client.py :: DeepSeekClient._send_tool_call()]
+开始真实单轮 Tool Call 请求
     ↓
-extract_first_tool_call() 解析并校验 ToolCall
+[src/med_evidence_agent/tool_calling.py :: build_tool_selection_payload()]
+构造 messages、三个 tools、tool_choice、thinking 和 max_tokens
     ↓
-RunRecorder 记录 request ID、latency、usage、tool name
+[src/med_evidence_agent/tool_calling.py :: all_tool_definitions()]
+汇总 search_pubmed、search_trials、get_source_metadata 三个工具说明
     ↓
-build_demo_tool_registry() 创建本地注册表
+[src/med_evidence_agent/deepseek_client.py :: DeepSeekClient._send_tool_call()]
+HTTPX POST DeepSeek Beta /chat/completions
     ↓
-register() 注册三个 Python handler
-    ├── search_pubmed → mock_search_pubmed
-    ├── search_trials → mock_search_trials
-    └── get_source_metadata → mock_get_source_metadata
+[外部 DeepSeek API]
+返回真实 tool_calls：index、call id、function.name、function.arguments
     ↓
-ToolRegistry.execute() 查找 search_pubmed
+[src/med_evidence_agent/tool_calling.py :: extract_first_tool_call()]
+提取 tool_calls[0] 并调用 ToolCall.model_validate() 校验响应合同
     ↓
-SearchPubMedArgs 校验 arguments
+[src/med_evidence_agent/deepseek_client.py :: DeepSeekClient._send_tool_call()]
+组装 ToolCallResult：ToolCall、request ID、model、latency、usage
     ↓
-asyncio.wait_for() 限时执行 mock_search_pubmed()
+[src/med_evidence_agent/analyzer.py :: ToolCallSelector.select_tool()]
+把 ToolCallResult 交给安全账本
     ↓
-CLI 打印模拟工具结果
+[src/med_evidence_agent/run_log.py :: RunRecorder.record_tool_call_success()]
+只记录 request ID、latency、usage、tool name，不记录 arguments
     ↓
-单轮结束：不发送 role=tool，不进行第二次模型请求
+[labs/sprint_01/real_single_tool_call.py :: main()]
+调用 build_demo_tool_registry() 创建本地工具注册表
+    ↓
+[labs/sprint_01/mock_tool_handlers.py :: build_demo_tool_registry()]
+创建 ToolRegistry，并为三个 Python handler 构造 ToolDefinition
+    ↓
+[src/med_evidence_agent/tool_registry.py :: ToolRegistry.register()]
+注册名称、Pydantic 参数模型、handler 实体和 timeout_seconds
+    ├── search_pubmed → SearchPubMedArgs → mock_search_pubmed()
+    ├── search_trials → SearchTrialsArgs → mock_search_trials()
+    └── get_source_metadata → GetSourceMetadataArgs → mock_get_source_metadata()
+    ↓
+[labs/sprint_01/real_single_tool_call.py :: main()]
+把模型返回的 function.name 和 function.arguments 交给 registry.execute()
+    ↓
+[src/med_evidence_agent/tool_registry.py :: ToolRegistry.execute()]
+调用 get() 按精确名称查找白名单 ToolDefinition
+    ↓
+[src/med_evidence_agent/tool_registry.py :: ToolRegistry.get()]
+找到 search_pubmed；未找到时抛出 UnknownToolError
+    ↓
+[src/med_evidence_agent/tool_registry.py :: ToolRegistry.execute()]
+调用 definition.arguments_model.model_validate_json(arguments)
+    ↓
+[src/med_evidence_agent/tool_calling.py :: SearchPubMedArgs]
+校验 query、limit、类型、长度、范围和额外字段
+    ↓
+[src/med_evidence_agent/tool_registry.py :: ToolRegistry.execute()]
+使用 asyncio.wait_for() 按 timeout_seconds 限时执行 handler
+    ↓
+[labs/sprint_01/mock_tool_handlers.py :: mock_search_pubmed()]
+执行 Python 函数实体并返回自行编写的模拟 PubMed 记录
+    ↓
+[labs/sprint_01/real_single_tool_call.py :: main()]
+打印 ToolCall 元数据和模拟工具结果
+    ↓
+[labs/sprint_01/real_single_tool_call.py :: main()]
+单轮结束：tool_result_returned_to_model=false，不发起第二次模型请求
 ```
 
 上面是只保留成功路径的速查版；下面的时序图展示同一链路中各对象之间的调用关系。
