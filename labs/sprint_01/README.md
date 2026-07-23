@@ -216,6 +216,8 @@ uv run python labs/sprint_01/validate_public_topics.py
 
 2026-07-20 已完成 DeepSeek Tool Calls、strict mode 和 `tool_choice` 官方资料阅读，并整理为 [第 2 周主题笔记](../../docs/learning-log/2026-07/2026-07-20-deepseek-tool-calls.md)。
 
+代码阅读时优先使用 [第二周代码总结与调用链路](../../docs/learning-log/2026-07/2026-07-23-week-02-code-summary.md)：其中按真实执行顺序列出了文件职责、关键函数、完整链路和测试入口。
+
 学习阶段先形成以下结论：
 
 - Tool Calls 只让模型生成工具名和参数，真实工具必须由应用在校验后执行。

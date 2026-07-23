@@ -12,6 +12,7 @@
 | 2026-07-15 | [Pydantic v2 核心知识](2026-07-15-pydantic-v2.md) | 第 1 周 | 笔记与工程练习完成 | 数据模型、JSON Schema、DeepSeek 输出校验、错误处理与 mock 测试 |
 | 2026-07-16 | [最小 FastAPI `/analyze`](2026-07-16-fastapi-analyze.md) | 第 1 周 | 接口与真实验收完成 | 请求/响应模型、安全错误映射、ASGI 测试与 5 主题验收 |
 | 2026-07-20 | [DeepSeek Tool Calls、strict mode 与 `tool_choice`](2026-07-20-deepseek-tool-calls.md) | 第 2 周 | 离线与真实单轮验收完成 | 三工具合同、真实选择、响应校验、白名单执行、非法/未知/超时处理 |
+| 2026-07-23 | [第二周代码总结与调用链路](2026-07-23-week-02-code-summary.md) | 第 2 周 | 代码阅读指南完成 | 文件职责、阅读顺序、真实调用链路、注册/执行边界与测试入口 |
 
 ## 写入规则
 

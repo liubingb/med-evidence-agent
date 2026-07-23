@@ -62,6 +62,7 @@
 - 已通过 DeepSeek Beta 完成两次真实单轮 Tool Call：指定函数消耗 446 Token，`auto` 消耗 706 Token，均执行本地模拟 `search_pubmed` 后停止。
 - 已确认 thinking mode 不支持指定函数 `tool_choice`，单轮确定性验收显式关闭 thinking；真实 Tool Call 的可选 `index` 字段已进入响应合同。
 - Tool Call 账本只记录 request ID、延迟、usage 和工具名，不记录 arguments、Prompt、密钥或工具结果正文。
+- 已新增 [第二周代码总结与调用链路](learning-log/2026-07/2026-07-23-week-02-code-summary.md)，集中说明文件职责、阅读顺序、注册/执行区别和真实单轮链路。
 - 当前主项目检查通过：Ruff 无问题，`uv run pytest` 为 69 passed。
 - 已创建不含 `.env` 和运行日志的首次 Git 基线提交。
 
