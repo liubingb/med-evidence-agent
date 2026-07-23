@@ -77,25 +77,22 @@
 选择注入的 Mock Client 或创建真实 HTTPX Client
     ↓
 [src/med_evidence_agent/deepseek_client.py :: DeepSeekClient._send_tool_call()]
-开始真实单轮 Tool Call 请求
-    ↓
-[src/med_evidence_agent/tool_calling.py :: build_tool_selection_payload()]
-构造 messages、三个 tools、tool_choice、thinking 和 max_tokens
-    ↓
-[src/med_evidence_agent/tool_calling.py :: all_tool_definitions()]
-汇总 search_pubmed、search_trials、get_source_metadata 三个工具说明
-    ↓
-[src/med_evidence_agent/deepseek_client.py :: DeepSeekClient._send_tool_call()]
-HTTPX POST DeepSeek Beta /chat/completions
-    ↓
-[外部 DeepSeek API]
-返回真实 tool_calls：index、call id、function.name、function.arguments
-    ↓
-[src/med_evidence_agent/tool_calling.py :: extract_first_tool_call()]
-提取 tool_calls[0] 并调用 ToolCall.model_validate() 校验响应合同
-    ↓
-[src/med_evidence_agent/deepseek_client.py :: DeepSeekClient._send_tool_call()]
-组装 ToolCallResult：ToolCall、request ID、model、latency、usage
+一次调用内依次完成下面四组操作：
+    ├── [tool_calling.py :: build_tool_selection_payload()]
+    │       构造 messages、三个 tools、tool_choice、thinking、max_tokens
+    │       └── [tool_calling.py :: all_tool_definitions()]
+    │               汇总 search_pubmed、search_trials、get_source_metadata
+    │
+    ├── [httpx.Client.post()]
+    │       POST DeepSeek Beta /chat/completions
+    │       └── [外部 DeepSeek API]
+    │               返回 index、call id、function.name、function.arguments
+    │
+    ├── [tool_calling.py :: extract_first_tool_call()]
+    │       提取 tool_calls[0]，调用 ToolCall.model_validate() 校验响应
+    │
+    └── [当前 _send_tool_call() 继续执行，不是第二次调用]
+            组装并返回 ToolCallResult：ToolCall、request ID、model、latency、usage
     ↓
 [src/med_evidence_agent/analyzer.py :: ToolCallSelector.select_tool()]
 把 ToolCallResult 交给安全账本
@@ -119,22 +116,19 @@ HTTPX POST DeepSeek Beta /chat/completions
 把模型返回的 function.name 和 function.arguments 交给 registry.execute()
     ↓
 [src/med_evidence_agent/tool_registry.py :: ToolRegistry.execute()]
-调用 get() 按精确名称查找白名单 ToolDefinition
-    ↓
-[src/med_evidence_agent/tool_registry.py :: ToolRegistry.get()]
-找到 search_pubmed；未找到时抛出 UnknownToolError
-    ↓
-[src/med_evidence_agent/tool_registry.py :: ToolRegistry.execute()]
-调用 definition.arguments_model.model_validate_json(arguments)
-    ↓
-[src/med_evidence_agent/tool_calling.py :: SearchPubMedArgs]
-校验 query、limit、类型、长度、范围和额外字段
-    ↓
-[src/med_evidence_agent/tool_registry.py :: ToolRegistry.execute()]
-使用 asyncio.wait_for() 按 timeout_seconds 限时执行 handler
-    ↓
-[labs/sprint_01/mock_tool_handlers.py :: mock_search_pubmed()]
-执行 Python 函数实体并返回自行编写的模拟 PubMed 记录
+一次调用内依次完成下面三组操作：
+    ├── [tool_registry.py :: ToolRegistry.get()]
+    │       按精确名称查找 ToolDefinition
+    │       找不到时抛出 UnknownToolError
+    │
+    ├── [ToolDefinition.arguments_model.model_validate_json()]
+    │       当前模型是 [tool_calling.py :: SearchPubMedArgs]
+    │       校验 query、limit、类型、长度、范围和额外字段
+    │
+    └── [asyncio.wait_for()]
+            按 timeout_seconds 限时执行 handler
+            └── [mock_tool_handlers.py :: mock_search_pubmed()]
+                    返回自行编写的模拟 PubMed 记录
     ↓
 [labs/sprint_01/real_single_tool_call.py :: main()]
 打印 ToolCall 元数据和模拟工具结果
