@@ -2,7 +2,7 @@
 
 # 2026-07-20｜DeepSeek Tool Calls、strict mode 与 `tool_choice`
 
-状态：已完成官方资料阅读、仓库现状对照和首个 `search_pubmed` 离线请求结构实验；尚未实现工具注册表、外部检索或 Agent Loop。
+状态：已完成官方资料阅读和第二周三工具离线 Demo 验收；真实模型选择、外部检索与多轮 Agent Loop 不在本次离线验收范围内。
 
 ## 本次唯一学习目标
 
@@ -177,7 +177,7 @@ strict mode 解决的是参数“格式符合 Schema”，不是以下问题：
 
 ## 与当前仓库代码的直接关系
 
-当前运行时的 `DeepSeekClient._build_payload()` 仍使用 `response_format` 和 `EvidenceQuery` JSON Schema，响应解析也只读取 `choices[0].message.content`。新增的 `tool_calling.py` 只离线构造 `tools` 与指定函数 `tool_choice`，没有接入 DeepSeek Client。仓库目前仍没有 `tool_calls` 响应解析、工具注册表、工具执行或 `role=tool` 消息处理。
+当前运行时的 `DeepSeekClient._build_payload()` 仍使用 `response_format` 和 `EvidenceQuery` JSON Schema，响应解析也只读取 `choices[0].message.content`。`tool_calling.py` 离线构造 `tools` 与指定函数 `tool_choice`，`tool_registry.py` 则能按白名单名称校验参数并执行一个异步模拟 handler；两者都没有接入 DeepSeek Client。仓库目前仍没有 `tool_calls` 响应解析、执行超时、真实公开资料工具或 `role=tool` 消息处理。
 
 现有 `EvidenceQuery` 使用了这些 Pydantic 约束：
 
@@ -207,6 +207,45 @@ strict mode 解决的是参数“格式符合 Schema”，不是以下问题：
 - [ ] 未知工具名需要工具注册表才能输入和分发，留给下一目标，不在请求构造器中伪造该能力。
 
 阶段性提炼结论：请求结构和参数校验可复用且符合安全边界，已迁入 `src/med_evidence_agent/tool_calling.py` 并有主项目测试；薄 CLI 保留在 `labs/sprint_01/` 作为学习样例。此时仍不需要实现 PubMed 网络访问。
+
+## 最小工具注册表实验结果（2026-07-23）
+
+第二个离线实验把“模型式工具名 + JSON 参数”交给本地注册表，但仍不调用模型或外部服务：
+
+- [x] 使用冻结、带 `slots` 的 `dataclass` 保存工具名称、Pydantic 参数模型和异步 handler。
+- [x] 注册表按精确名称查找白名单，禁止空名称和静默覆盖同名工具。
+- [x] 合法参数通过 `SearchPubMedArgs` 后才进入模拟 handler。
+- [x] 非法 JSON、越界参数和额外字段不会调用 handler，统一返回 `invalid_tool_arguments`。
+- [x] `delete_database` 等未知名称在参数解析前被拒绝，统一返回 `unknown_tool`。
+- [x] 模拟 handler 只返回 `PMID-DEMO-*` 自编记录，并明确标记 `is_mock: true`。
+- [x] 新增 9 个测试；全量回归为 52 passed，Ruff 与格式检查通过。
+
+阶段性提炼结论：通用注册表与安全错误迁入 `src/med_evidence_agent/`；模拟 handler 和 CLI 留在 `labs/sprint_01/`，避免把学习样例当成真实检索能力。下一步只给单工具注册表增加超时保护，不提前加入其他工具。
+
+## 第二周离线 Demo 最终验收（2026-07-23）
+
+在前两个实验基础上完成剩余离线闭环：
+
+- [x] 增加 `search_trials` 和 `get_source_metadata` 参数模型及 strict 工具定义。
+- [x] 构造同时声明三个工具、使用 `tool_choice="auto"` 的离线请求体。
+- [x] 使用 Pydantic 校验并提取非流式响应中的第一个 `tool_calls` 项。
+- [x] 固定模拟模型响应验证论文→`search_pubmed`、试验→`search_trials`、已知来源 ID→`get_source_metadata`。
+- [x] `ToolDefinition` 增加正数超时配置，注册表使用 `asyncio.wait_for()` 取消慢 handler。
+- [x] CLI 覆盖 `paper`、`trial`、`metadata`、`invalid`、`unknown` 和 `timeout` 六个场景。
+- [x] 新增 12 个最终阶段测试；全量回归为 64 passed，Ruff、格式和 Diff 检查通过。
+- [x] 所有工具结果均为自编模拟数据，所有场景明确标记 `network_request_sent: false`。
+
+边界说明：三类“正确选择”来自固定模拟模型响应，只验证响应解析、注册表和执行链路，不代表真实 DeepSeek 在 `tool_choice="auto"` 下的选择准确率。当前只提取第一个 Tool Call；多调用、结果回传和循环属于第 3 周。
+
+最终提炼评审：
+
+| 产物 | 结论 | 原因 |
+| --- | --- | --- |
+| 三工具参数模型、strict Schema、请求与响应合同 | 迁入主项目 | 可复用、无真实数据、已有测试 |
+| 白名单注册表、稳定错误和执行超时 | 迁入主项目 | 属于通用安全执行边界，已有测试 |
+| 三个模拟 handler | 保留为学习样例 | 返回自编数据，不是正式公开资料客户端 |
+| 六场景 CLI 与固定模拟模型响应 | 保留为学习样例 | 用于离线验收，不应混入业务包 |
+| 动态执行、真实患者输入、任意 URL 工具 | 废弃/禁止 | 违反白名单或数据安全边界 |
 
 ## 关键结论
 

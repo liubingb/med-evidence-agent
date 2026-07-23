@@ -1,18 +1,18 @@
 # 项目状态
 
-最后更新：2026-07-22
+最后更新：2026-07-23
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
 ## 当前阶段
 
 - 24 周计划：第 1 阶段，Sprint 01。
-- 当前周：第 2 周（官方资料阅读和首个单工具离线实验已完成）。
+- 当前周：第 2 周已完成，可以开始第 3 周但尚未实现第 3 周能力。
 - 主项目：`med-evidence-agent`。
-- 当前目标：实现只注册 `search_pubmed` 的最小工具注册表，覆盖正确分发、非法参数和未知工具；暂不实现超时和其他工具。
-- 实验状态：第 1 周已完成；第 2 周学习文档和 `search_pubmed` 离线请求结构实验已完成，工具注册表未开始。
-- 主项目提炼评审：第 1 周已完成；第 2 周阶段性结论为请求结构和参数模型迁入 `src/med_evidence_agent/tool_calling.py`，薄 CLI 保留为学习样例；本周最终评审尚未完成。
-- 本周验收：首个离线实验 18 个新增测试通过，全量 43 passed；整个第 2 周尚未验收。
+- 当前目标：阅读第 3 周多轮 Tool Calls、流式输出和 asyncio 资料，再定义一个最多 3 步但暂不访问真实工具的最小异步 Agent Loop 实验。
+- 实验状态：第 1 周已完成；第 2 周三工具离线 Tool Calls Demo 已完成。
+- 主项目提炼评审：第 1、2 周均已完成；第 2 周通用合同、注册表、错误和超时迁入 `src/`，模拟 handler 与六场景 CLI 保留在 `labs/`。
+- 本周验收：论文/试验/元数据三类模拟选择，以及非法参数、未知工具和超时全部通过；全量 64 passed。
 
 ## 第 1 周收口结果
 
@@ -55,17 +55,21 @@
 - 已将完整 24 周执行摘要写入 `docs/roadmap.md`，新会话无需依赖 Word 或旧聊天即可了解后续路线。
 - 已将 DeepSeek Tool Calls、strict mode、`tool_choice`、参数校验与安全执行边界整理进 [第 2 周主题笔记](learning-log/2026-07/2026-07-20-deepseek-tool-calls.md)。
 - 已实现 `search_pubmed` strict 工具定义、指定函数请求体和 `SearchPubMedArgs` 本地校验；离线 CLI 不发送请求，非法 JSON、空查询、越界数量、缺字段和额外字段均被拒绝。
-- 当前主项目检查通过：Ruff 无问题，`uv run pytest` 为 43 passed。
+- 已实现只注册一个模拟 `search_pubmed` 的异步白名单注册表；合法参数正确分发，非法参数不执行 handler，未知工具在参数解析前被拒绝。
+- 已增加 `search_trials`、`get_source_metadata` 离线合同和模拟 handler，并完成 `tool_choice="auto"` 请求结构与首个 `tool_calls` 响应解析。
+- 已为所有注册工具增加可配置超时，慢 handler 返回稳定 `tool_timeout` 并被取消。
+- 六场景离线 CLI 验收通过；选择来源明确标记为固定模拟模型响应，不冒充真实模型准确率。
+- 当前主项目检查通过：Ruff 无问题，`uv run pytest` 为 64 passed。
 - 已创建不含 `.env` 和运行日志的首次 Git 基线提交。
 
 ## 尚未完成
 
-- 第 2 周工具注册表、未知工具处理和超时控制尚未实现。
-- `search_pubmed`、`search_trials` 和 `get_source_metadata` 等第 2 周工具尚未实现。
+- 真实 DeepSeek 自动工具选择与真实公开资料 API 访问未实现；它们不计入本次离线 Demo 验收，后续必须单独设定预算、安全和网络验收。
+- 第 3 周多轮 Tool Calls、工具结果回传和最多 3 步异步 Agent Loop 尚未开始。
 
 ## 下一次会话建议
 
-唯一下一步：实现只注册一个模拟 `search_pubmed` handler 的最小工具注册表，覆盖正确分发、非法参数和未知工具；不增加其他工具、不访问 PubMed、暂不做超时。
+唯一下一步：先阅读第 3 周多轮 Tool Calls、流式输出和 asyncio 资料，再定义一个最多 3 步、不访问真实工具的最小异步 Agent Loop 实验；不直接开始编码。
 
 ## 已知风险与阻塞
 

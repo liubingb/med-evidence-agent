@@ -1,10 +1,15 @@
-"""第 2 周单工具 Tool Call 请求结构与本地参数校验。"""
+"""第 2 周 Tool Call 请求结构、响应模型与本地参数校验。"""
 
-from typing import Any
+from enum import StrEnum
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from med_evidence_agent.tool_errors import InvalidToolCallError
 
 SEARCH_PUBMED_TOOL_NAME = "search_pubmed"
+SEARCH_TRIALS_TOOL_NAME = "search_trials"
+GET_SOURCE_METADATA_TOOL_NAME = "get_source_metadata"
 
 
 class SearchPubMedArgs(BaseModel):
@@ -24,6 +29,56 @@ class SearchPubMedArgs(BaseModel):
         le=10,
         description="Maximum number of public PubMed records to request.",
     )
+
+
+class TrialStatus(StrEnum):
+    """离线试验登记工具允许的状态过滤值。"""
+
+    ALL = "all"
+    RECRUITING = "recruiting"
+    ACTIVE = "active"
+    COMPLETED = "completed"
+
+
+class SearchTrialsArgs(BaseModel):
+    """应用执行 ``search_trials`` 前必须通过的本地参数合同。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    condition: str = Field(strict=True, min_length=3, max_length=300)
+    status: TrialStatus
+    limit: int = Field(strict=True, ge=1, le=10)
+
+
+class GetSourceMetadataArgs(BaseModel):
+    """应用执行 ``get_source_metadata`` 前必须通过的本地参数合同。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    source_id: str = Field(
+        strict=True,
+        pattern=r"^(PMID|NCT)-[A-Z0-9-]+$",
+        description="A public PMID or NCT identifier.",
+    )
+
+
+class ToolFunctionCall(BaseModel):
+    """模型返回的函数名称和仍需本地校验的 JSON 参数字符串。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(strict=True, min_length=1, max_length=64)
+    arguments: str = Field(strict=True)
+
+
+class ToolCall(BaseModel):
+    """非流式 Chat Completion 响应中的单个 Function Tool Call。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(strict=True, min_length=1)
+    type: Literal["function"]
+    function: ToolFunctionCall
 
 
 def search_pubmed_parameters_schema() -> dict[str, Any]:
@@ -53,6 +108,48 @@ def search_pubmed_parameters_schema() -> dict[str, Any]:
     }
 
 
+def search_trials_parameters_schema() -> dict[str, Any]:
+    """返回 ``search_trials`` 的 strict 兼容参数 Schema。"""
+    return {
+        "type": "object",
+        "properties": {
+            "condition": {
+                "type": "string",
+                "description": "Public medical condition or research topic.",
+            },
+            "status": {
+                "type": "string",
+                "description": "Clinical trial recruitment status filter.",
+                "enum": [status.value for status in TrialStatus],
+            },
+            "limit": {
+                "type": "integer",
+                "description": "Maximum number of public trial records to request.",
+                "minimum": 1,
+                "maximum": 10,
+            },
+        },
+        "required": ["condition", "status", "limit"],
+        "additionalProperties": False,
+    }
+
+
+def get_source_metadata_parameters_schema() -> dict[str, Any]:
+    """返回 ``get_source_metadata`` 的 strict 兼容参数 Schema。"""
+    return {
+        "type": "object",
+        "properties": {
+            "source_id": {
+                "type": "string",
+                "description": "A public PMID or NCT identifier.",
+                "pattern": r"^(PMID|NCT)-[A-Z0-9-]+$",
+            }
+        },
+        "required": ["source_id"],
+        "additionalProperties": False,
+    }
+
+
 def search_pubmed_tool_definition() -> dict[str, Any]:
     """返回一个不执行工具、只供请求声明使用的 strict 工具定义。"""
     return {
@@ -67,6 +164,44 @@ def search_pubmed_tool_definition() -> dict[str, Any]:
             "parameters": search_pubmed_parameters_schema(),
         },
     }
+
+
+def search_trials_tool_definition() -> dict[str, Any]:
+    """返回公开临床试验登记搜索的 strict 工具定义。"""
+    return {
+        "type": "function",
+        "function": {
+            "name": SEARCH_TRIALS_TOOL_NAME,
+            "description": (
+                "Search public clinical trial registry records for a condition; "
+                "do not provide diagnosis or treatment advice."
+            ),
+            "strict": True,
+            "parameters": search_trials_parameters_schema(),
+        },
+    }
+
+
+def get_source_metadata_tool_definition() -> dict[str, Any]:
+    """返回按公开来源 ID 查询元数据的 strict 工具定义。"""
+    return {
+        "type": "function",
+        "function": {
+            "name": GET_SOURCE_METADATA_TOOL_NAME,
+            "description": "Get simulated metadata for a known public PMID or NCT identifier.",
+            "strict": True,
+            "parameters": get_source_metadata_parameters_schema(),
+        },
+    }
+
+
+def all_tool_definitions() -> list[dict[str, Any]]:
+    """返回第 2 周离线 Demo 提供给模型选择的三个工具。"""
+    return [
+        search_pubmed_tool_definition(),
+        search_trials_tool_definition(),
+        get_source_metadata_tool_definition(),
+    ]
 
 
 def build_search_pubmed_tool_payload(
@@ -108,6 +243,55 @@ def build_search_pubmed_tool_payload(
     }
 
 
+def build_tool_selection_payload(
+    topic: str,
+    *,
+    model: str,
+    max_tokens: int = 256,
+) -> dict[str, Any]:
+    """构造包含三个工具并允许模型自动选择的离线请求体。"""
+    normalized_topic = topic.strip()
+    normalized_model = model.strip()
+    if not normalized_topic:
+        raise ValueError("topic 不能为空")
+    if not normalized_model:
+        raise ValueError("model 不能为空")
+    if max_tokens < 1:
+        raise ValueError("max_tokens 必须大于 0")
+
+    return {
+        "model": normalized_model,
+        "messages": [
+            {
+                "role": "system",
+                "content": (
+                    "你只负责选择公开医学资料工具并生成参数，不提供诊断、用药、剂量或治疗建议。"
+                ),
+            },
+            {"role": "user", "content": f"公开医学检索任务：{normalized_topic}"},
+        ],
+        "tools": all_tool_definitions(),
+        "tool_choice": "auto",
+        "max_tokens": max_tokens,
+    }
+
+
 def validate_search_pubmed_arguments(arguments: str) -> SearchPubMedArgs:
     """把模型返回的 JSON 参数字符串转换为可信的本地参数模型。"""
     return SearchPubMedArgs.model_validate_json(arguments)
+
+
+def extract_first_tool_call(envelope: dict[str, Any]) -> ToolCall:
+    """从非流式响应包中提取并校验第一个 Function Tool Call。"""
+    try:
+        raw_tool_call = envelope["choices"][0]["message"]["tool_calls"][0]
+    except (KeyError, IndexError, TypeError) as error:
+        raise InvalidToolCallError("invalid_tool_call_shape") from error
+
+    try:
+        return ToolCall.model_validate(raw_tool_call)
+    except ValidationError as error:
+        raise InvalidToolCallError(
+            "invalid_tool_call_schema",
+            error_count=error.error_count(),
+        ) from error

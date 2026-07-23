@@ -244,7 +244,68 @@ uv run python labs/sprint_01/search_pubmed_tool_call_demo.py
 
 阶段性提炼结论：请求结构和参数校验迁入 `src/med_evidence_agent/tool_calling.py`，薄 CLI 保留为学习样例。当前没有实际搜索 handler，也没有把 Tool Calls 接入 `DeepSeekClient`。
 
-第 2 周当前唯一下一步：实现只注册一个模拟 `search_pubmed` handler 的最小工具注册表，覆盖正确分发、非法参数和未知工具；不增加其他工具、不访问 PubMed、暂不做超时。
+### 第二个离线实验：最小工具注册表
+
+2026-07-23 已完成只注册一个模拟 `search_pubmed` 的白名单注册表。运行：
+
+```bash
+# 正常分发
+uv run python labs/sprint_01/tool_registry_demo.py --limit 1
+
+# 非法参数：handler 不执行
+uv run python labs/sprint_01/tool_registry_demo.py --limit 0
+
+# 未知工具：白名单查找阶段拒绝
+uv run python labs/sprint_01/tool_registry_demo.py --tool delete_database
+```
+
+阶段验收：
+
+- [x] `ToolDefinition` 使用冻结 `dataclass` 保存名称、参数模型和异步 handler。
+- [x] 合法参数经 Pydantic 规范化后正确分发到模拟 handler。
+- [x] 非法参数不会调用 handler，返回稳定的 `invalid_tool_arguments`。
+- [x] 未知工具不会触发动态导入或任意函数执行，返回稳定的 `unknown_tool`。
+- [x] 模拟记录使用 `PMID-DEMO-*`，不冒充真实医学来源、不访问外部服务。
+- [x] 新增 9 个测试，全量回归为 52 passed；Ruff 和格式检查通过。
+
+阶段性提炼结论：`tool_registry.py` 和 `tool_errors.py` 迁入主项目；模拟 handler 与 CLI 保留在实验目录。当前仍未解析模型真实 `tool_calls`，也没有超时控制。
+
+### 第二周离线 Demo 最终验收
+
+在单工具注册表基础上加入另外两个工具合同、首个 Tool Call 响应解析和执行超时。运行全部固定场景：
+
+```bash
+uv run python labs/sprint_01/tool_registry_demo.py --scenario paper
+uv run python labs/sprint_01/tool_registry_demo.py --scenario trial
+uv run python labs/sprint_01/tool_registry_demo.py --scenario metadata
+uv run python labs/sprint_01/tool_registry_demo.py --scenario invalid
+uv run python labs/sprint_01/tool_registry_demo.py --scenario unknown
+uv run python labs/sprint_01/tool_registry_demo.py --scenario timeout
+```
+
+最终验收：
+
+- [x] 三个 strict 工具合同进入 `tool_choice="auto"` 离线请求结构。
+- [x] 固定模拟模型响应能被解析为 `ToolCall`，并按名称分发到对应白名单工具。
+- [x] 论文、试验登记和来源元数据三个成功场景选择正确。
+- [x] 非法参数不执行 handler，未知名称不执行任何工具。
+- [x] 慢 handler 超时后被取消并返回稳定 `tool_timeout`。
+- [x] 六个场景均不发送网络请求，不读取 API Key，不写真实调用账本。
+- [x] 全量 64 passed；Ruff、格式和 Diff 检查通过。
+
+“正确选择”来自固定模拟模型响应，只验证离线协议链路，不作为真实 DeepSeek 选择准确率。当前只处理第一个 Tool Call，不实现工具结果回传或多轮循环。
+
+## 第 2 周主项目提炼评审
+
+| 产物 | 评审结论 | 当前状态 |
+| --- | --- | --- |
+| 三工具参数模型、strict Schema、请求/响应合同 | 迁入主项目 | 已进入 `tool_calling.py` 并有测试 |
+| 白名单注册表、错误和超时 | 迁入主项目 | 已进入 `tool_registry.py`、`tool_errors.py` 并有测试 |
+| 三个模拟 handler | 保留为学习样例 | 留在 `mock_tool_handlers.py`，不冒充真实检索 |
+| 六场景 CLI 和固定模拟模型响应 | 保留为学习样例 | 留在 `tool_registry_demo.py`，只做离线验收 |
+| 动态执行或任意 URL 工具 | 废弃/禁止 | 不使用 `eval`、动态导入或非白名单调用 |
+
+第 2 周学习、实验验收、主项目提炼评审、文档更新和收口 Git 记录均已完成；可以开始第 3 周，但本 Sprint README 不提前实现第 3 周能力。
 
 ## 当前状态
 
@@ -254,5 +315,5 @@ uv run python labs/sprint_01/search_pubmed_tool_call_demo.py
 - 已完成每日 Token 预算保护、错误 Key 人工验收和最小 FastAPI `/analyze` 接口。
 - 错误 Key 人工验收得到 HTTP 401；日志未包含本次伪造 Key，且不持久化上游错误消息。
 - 5 个固定公开医学主题已通过真实 `/analyze` 解析，5/5 成功，共消耗 3060 Token。
-- Ruff、格式检查和 43 个自动化测试全部通过；第 1 周已关闭，第 2 周首个单工具离线实验已通过，整个第 2 周尚未验收。
+- Ruff、格式检查和 64 个自动化测试全部通过；第 1、2 周均已关闭，Sprint 01 离线 Demo 与提炼评审已完成。
 - 当前 Sprint 完整状态与下一步见 [`docs/project-status.md`](../../docs/project-status.md)。

@@ -52,7 +52,7 @@ make format    # 格式化代码
 make check     # lint + test
 ```
 
-Sprint 01 的四个学习入口：
+Sprint 01 的五个学习入口：
 
 ```bash
 # 1. 离线查看 Pydantic 校验，并生成 EvidenceQuery JSON Schema
@@ -66,6 +66,14 @@ uv run python labs/sprint_01/first_api_call.py
 
 # 4. 离线构造 search_pubmed Tool Call 并校验参数；不发送网络请求
 uv run python labs/sprint_01/search_pubmed_tool_call_demo.py
+
+# 5. 运行第二周完整离线 Tool Calls Demo
+uv run python labs/sprint_01/tool_registry_demo.py --scenario paper
+uv run python labs/sprint_01/tool_registry_demo.py --scenario trial
+uv run python labs/sprint_01/tool_registry_demo.py --scenario metadata
+uv run python labs/sprint_01/tool_registry_demo.py --scenario invalid
+uv run python labs/sprint_01/tool_registry_demo.py --scenario unknown
+uv run python labs/sprint_01/tool_registry_demo.py --scenario timeout
 ```
 
 启动第 1 周最小 API（真实调用会先检查本地每日 Token 预算）：

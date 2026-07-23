@@ -5,12 +5,22 @@ import pytest
 from pydantic import ValidationError
 
 from med_evidence_agent.tool_calling import (
+    GET_SOURCE_METADATA_TOOL_NAME,
     SEARCH_PUBMED_TOOL_NAME,
+    SEARCH_TRIALS_TOOL_NAME,
+    GetSourceMetadataArgs,
     SearchPubMedArgs,
+    SearchTrialsArgs,
+    TrialStatus,
     build_search_pubmed_tool_payload,
+    build_tool_selection_payload,
+    extract_first_tool_call,
+    get_source_metadata_tool_definition,
     search_pubmed_parameters_schema,
+    search_trials_tool_definition,
     validate_search_pubmed_arguments,
 )
+from med_evidence_agent.tool_errors import InvalidToolCallError
 
 
 def test_build_payload_declares_one_strict_forced_tool() -> None:
@@ -50,6 +60,115 @@ def test_transport_schema_is_strict_compatible_and_matches_local_model() -> None
 
     unsupported_keywords = {"minLength", "maxLength", "minItems", "maxItems"}
     assert not unsupported_keywords.intersection(_nested_keys(schema))
+
+
+def test_auto_selection_payload_declares_all_three_tools() -> None:
+    payload = build_tool_selection_payload(
+        "公开临床试验登记",
+        model="deepseek-v4-flash",
+    )
+
+    assert payload["tool_choice"] == "auto"
+    assert {tool["function"]["name"] for tool in payload["tools"]} == {
+        SEARCH_PUBMED_TOOL_NAME,
+        SEARCH_TRIALS_TOOL_NAME,
+        GET_SOURCE_METADATA_TOOL_NAME,
+    }
+    assert all(tool["function"]["strict"] is True for tool in payload["tools"])
+
+
+@pytest.mark.parametrize(
+    ("definition", "arguments_model", "expected_fields"),
+    [
+        (
+            search_trials_tool_definition(),
+            SearchTrialsArgs,
+            {"condition", "status", "limit"},
+        ),
+        (
+            get_source_metadata_tool_definition(),
+            GetSourceMetadataArgs,
+            {"source_id"},
+        ),
+    ],
+)
+def test_additional_tool_schemas_match_local_models_and_strict_rules(
+    definition: dict[str, Any],
+    arguments_model: type[SearchTrialsArgs] | type[GetSourceMetadataArgs],
+    expected_fields: set[str],
+) -> None:
+    schema = definition["function"]["parameters"]
+
+    assert set(schema["properties"]) == expected_fields
+    assert set(schema["required"]) == expected_fields
+    assert set(arguments_model.model_fields) == expected_fields
+    assert schema["additionalProperties"] is False
+    assert not {"minLength", "maxLength", "minItems", "maxItems"}.intersection(_nested_keys(schema))
+
+
+def test_extract_first_tool_call_validates_response_shape() -> None:
+    call = extract_first_tool_call(
+        {
+            "choices": [
+                {
+                    "message": {
+                        "tool_calls": [
+                            {
+                                "id": "call-trial-001",
+                                "type": "function",
+                                "function": {
+                                    "name": SEARCH_TRIALS_TOOL_NAME,
+                                    "arguments": json.dumps(
+                                        {
+                                            "condition": "Alzheimer disease",
+                                            "status": "recruiting",
+                                            "limit": 3,
+                                        }
+                                    ),
+                                },
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+    )
+
+    assert call.id == "call-trial-001"
+    assert call.function.name == SEARCH_TRIALS_TOOL_NAME
+    assert SearchTrialsArgs.model_validate_json(call.function.arguments) == SearchTrialsArgs(
+        condition="Alzheimer disease",
+        status=TrialStatus.RECRUITING,
+        limit=3,
+    )
+
+
+@pytest.mark.parametrize(
+    "envelope",
+    [
+        {},
+        {"choices": []},
+        {"choices": [{"message": {"tool_calls": []}}]},
+        {
+            "choices": [
+                {
+                    "message": {
+                        "tool_calls": [
+                            {
+                                "id": "call-invalid",
+                                "type": "other",
+                                "function": {"name": "x", "arguments": "{}"},
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+    ],
+)
+def test_extract_first_tool_call_rejects_invalid_response(envelope: dict[str, Any]) -> None:
+    with pytest.raises(InvalidToolCallError):
+        extract_first_tool_call(envelope)
 
 
 def test_validate_arguments_returns_normalized_model() -> None:
