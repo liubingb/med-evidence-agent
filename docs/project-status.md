@@ -7,12 +7,12 @@
 ## 当前阶段
 
 - 24 周计划：第 1 阶段，Sprint 01。
-- 当前周：第 2 周已完成，可以开始第 3 周但尚未实现第 3 周能力。
+- 当前周：第 2 周离线与真实单轮 Tool Call 均已完成，可以开始第 3 周。
 - 主项目：`med-evidence-agent`。
 - 当前目标：阅读第 3 周多轮 Tool Calls、流式输出和 asyncio 资料，再定义一个最多 3 步但暂不访问真实工具的最小异步 Agent Loop 实验。
-- 实验状态：第 1 周已完成；第 2 周三工具离线 Tool Calls Demo 已完成。
-- 主项目提炼评审：第 1、2 周均已完成；第 2 周通用合同、注册表、错误和超时迁入 `src/`，模拟 handler 与六场景 CLI 保留在 `labs/`。
-- 本周验收：论文/试验/元数据三类模拟选择，以及非法参数、未知工具和超时全部通过；全量 64 passed。
+- 实验状态：第 1 周已完成；第 2 周三工具离线 Demo、指定函数真实 Tool Call 和 `auto` 真实选择均已完成。
+- 主项目提炼评审：第 1、2 周均已完成；第 2 周通用合同、真实单轮 Client、预算/日志、注册表、错误和超时迁入 `src/`，模拟 handler 与验收 CLI 保留在 `labs/`。
+- 本周验收：离线六场景全部通过；真实指定函数与 `auto` 均返回并执行 `search_pubmed`；全量 69 passed。
 
 ## 第 1 周收口结果
 
@@ -59,12 +59,15 @@
 - 已增加 `search_trials`、`get_source_metadata` 离线合同和模拟 handler，并完成 `tool_choice="auto"` 请求结构与首个 `tool_calls` 响应解析。
 - 已为所有注册工具增加可配置超时，慢 handler 返回稳定 `tool_timeout` 并被取消。
 - 六场景离线 CLI 验收通过；选择来源明确标记为固定模拟模型响应，不冒充真实模型准确率。
-- 当前主项目检查通过：Ruff 无问题，`uv run pytest` 为 64 passed。
+- 已通过 DeepSeek Beta 完成两次真实单轮 Tool Call：指定函数消耗 446 Token，`auto` 消耗 706 Token，均执行本地模拟 `search_pubmed` 后停止。
+- 已确认 thinking mode 不支持指定函数 `tool_choice`，单轮确定性验收显式关闭 thinking；真实 Tool Call 的可选 `index` 字段已进入响应合同。
+- Tool Call 账本只记录 request ID、延迟、usage 和工具名，不记录 arguments、Prompt、密钥或工具结果正文。
+- 当前主项目检查通过：Ruff 无问题，`uv run pytest` 为 69 passed。
 - 已创建不含 `.env` 和运行日志的首次 Git 基线提交。
 
 ## 尚未完成
 
-- 真实 DeepSeek 自动工具选择与真实公开资料 API 访问未实现；它们不计入本次离线 Demo 验收，后续必须单独设定预算、安全和网络验收。
+- 真实公开资料 API 访问未实现；当前三个 handler 都是明确标记的学习期模拟工具。
 - 第 3 周多轮 Tool Calls、工具结果回传和最多 3 步异步 Agent Loop 尚未开始。
 
 ## 下一次会话建议
@@ -76,7 +79,7 @@
 - `runs.jsonl` 只适合作为本地学习期调用账本，不是正式可观测性系统。
 - 当前预算按 UTC 日期和已完成调用的实际 `usage` 统计；并发请求可能竞态，且预算下方的最后一次调用可能使实际值超过上限，正式系统需要原子预留。
 - 默认预算提高到 50000 后，单日潜在用量也随之提高；需要时通过环境变量主动调低。
-- strict 工具请求目前只做了离线结构校验，尚未调用 DeepSeek Beta 接口验证服务端兼容性。
+- HTTP 200 但本地响应解析失败时也可能消耗 Token；当前账本只累计成功记录中的 usage，可能低估真实消耗。
 
 ## 更新规则
 

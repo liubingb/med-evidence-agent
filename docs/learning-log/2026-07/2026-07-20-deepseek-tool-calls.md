@@ -2,7 +2,7 @@
 
 # 2026-07-20｜DeepSeek Tool Calls、strict mode 与 `tool_choice`
 
-状态：已完成官方资料阅读和第二周三工具离线 Demo 验收；真实模型选择、外部检索与多轮 Agent Loop 不在本次离线验收范围内。
+状态：已完成官方资料阅读、三工具离线 Demo 和真实 DeepSeek 单轮 Tool Call 验收；真实外部检索与多轮 Agent Loop 尚未实现。
 
 ## 本次唯一学习目标
 
@@ -246,6 +246,36 @@ strict mode 解决的是参数“格式符合 Schema”，不是以下问题：
 | 三个模拟 handler | 保留为学习样例 | 返回自编数据，不是正式公开资料客户端 |
 | 六场景 CLI 与固定模拟模型响应 | 保留为学习样例 | 用于离线验收，不应混入业务包 |
 | 动态执行、真实患者输入、任意 URL 工具 | 废弃/禁止 | 违反白名单或数据安全边界 |
+
+## 真实单轮 Tool Call 验收（2026-07-23）
+
+真实链路发送三个 strict 工具到 DeepSeek Beta 接口，解析第一个真实 `tool_calls`，再交给本地注册表执行模拟 handler。工具结果不回传模型。
+
+兼容性问题与修正：
+
+1. DeepSeek 当前默认 thinking mode；指定函数 `tool_choice` 返回 HTTP 400，说明 thinking mode 不支持该选择方式。本阶段显式设置 `thinking={"type":"disabled"}`。
+2. 真实 `tool_calls[0]` 比文档示例多出 `index: 0`；本地 `ToolCall` 模型增加非负可选 `index`，同时继续禁止其他未知字段。
+3. 受控环境的代理变量包含非法端口；真实验收仅在该进程中清除代理变量，不修改系统配置。
+
+正式 CLI 验收结果：
+
+| `tool_choice` | 模型返回 | 本地执行 | Latency | Total Tokens |
+| --- | --- | --- | ---: | ---: |
+| 指定 `search_pubmed` | `search_pubmed` | 模拟 PubMed handler 成功 | 1031 ms | 446 |
+| `auto` | `search_pubmed` | 模拟 PubMed handler 成功 | 1290 ms | 706 |
+
+两次成功共 1152 Token，均记录 request ID、模型、延迟、usage 和工具名；账本不包含 Tool arguments、完整 Prompt、API Key 或模拟结果正文。
+
+真实单轮验收边界：
+
+- [x] 实际发送三个工具定义，指定函数和 `auto` 均收到真实 Tool Call。
+- [x] 真实 Tool Call 通过 Pydantic 响应模型和对应参数模型校验。
+- [x] 本地白名单注册表执行模型选择的模拟 handler。
+- [x] 真实调用复用每日 Token 预算和安全账本。
+- [x] 工具结果明确标记 `tool_result_returned_to_model: false`。
+- [ ] `role=tool` 回传、第二次模型请求和最多 3 步循环留到第 3 周。
+
+补充风险：HTTP 200 但本地响应解析失败的调用同样可能消耗 Token，而当前预算账本只累计成功记录中的 usage；正式系统需要在错误响应可得 usage 时也计入预算。
 
 ## 关键结论
 

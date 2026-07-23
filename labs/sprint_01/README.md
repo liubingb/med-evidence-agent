@@ -295,6 +295,33 @@ uv run python labs/sprint_01/tool_registry_demo.py --scenario timeout
 
 “正确选择”来自固定模拟模型响应，只验证离线协议链路，不作为真实 DeepSeek 选择准确率。当前只处理第一个 Tool Call，不实现工具结果回传或多轮循环。
 
+### 真实单轮 Tool Call 验收
+
+离线链路通过后，运行受每日预算保护的真实 DeepSeek Tool Call：
+
+```bash
+# 强制函数，先验证协议和 strict Schema
+uv run python labs/sprint_01/real_single_tool_call.py --tool-choice search_pubmed
+
+# 让模型在三个工具中自动选择
+uv run python labs/sprint_01/real_single_tool_call.py --tool-choice auto
+```
+
+真实验收结果（2026-07-23）：
+
+| 模式 | 返回工具 | 本地结果 | Latency | Total Tokens |
+| --- | --- | --- | ---: | ---: |
+| 指定函数 | `search_pubmed` | 模拟 handler 成功 | 1031 ms | 446 |
+| `auto` | `search_pubmed` | 模拟 handler 成功 | 1290 ms | 706 |
+
+- [x] 请求实际携带三个 strict 工具并访问 DeepSeek Beta `/chat/completions`。
+- [x] 指定函数与 `auto` 都收到真实 `tool_calls` 并通过本地响应合同。
+- [x] 模型 arguments 经对应 Pydantic 模型校验后才执行白名单 handler。
+- [x] 两次成功共 1152 Token，安全账本不保存 arguments、Prompt、密钥或工具结果。
+- [x] 工具结果没有回传 DeepSeek；当前仍是单轮验收。
+
+真实兼容性结论：指定函数 `tool_choice` 需要显式关闭当前默认 thinking mode；真实 Tool Call 含可选 `index` 字段，本地模型已显式支持。受控环境运行真实命令时还需清除无效代理变量。
+
 ## 第 2 周主项目提炼评审
 
 | 产物 | 评审结论 | 当前状态 |
@@ -303,6 +330,8 @@ uv run python labs/sprint_01/tool_registry_demo.py --scenario timeout
 | 白名单注册表、错误和超时 | 迁入主项目 | 已进入 `tool_registry.py`、`tool_errors.py` 并有测试 |
 | 三个模拟 handler | 保留为学习样例 | 留在 `mock_tool_handlers.py`，不冒充真实检索 |
 | 六场景 CLI 和固定模拟模型响应 | 保留为学习样例 | 留在 `tool_registry_demo.py`，只做离线验收 |
+| 真实单轮 Tool Call Client、预算和安全日志 | 迁入主项目 | 复用 `deepseek_client.py`、`analyzer.py`、`run_log.py` 并有 Mock 测试 |
+| 真实单轮验收 CLI | 保留为学习样例 | 留在 `real_single_tool_call.py`，不实现结果回传 |
 | 动态执行或任意 URL 工具 | 废弃/禁止 | 不使用 `eval`、动态导入或非白名单调用 |
 
 第 2 周学习、实验验收、主项目提炼评审、文档更新和收口 Git 记录均已完成；可以开始第 3 周，但本 Sprint README 不提前实现第 3 周能力。
@@ -315,5 +344,5 @@ uv run python labs/sprint_01/tool_registry_demo.py --scenario timeout
 - 已完成每日 Token 预算保护、错误 Key 人工验收和最小 FastAPI `/analyze` 接口。
 - 错误 Key 人工验收得到 HTTP 401；日志未包含本次伪造 Key，且不持久化上游错误消息。
 - 5 个固定公开医学主题已通过真实 `/analyze` 解析，5/5 成功，共消耗 3060 Token。
-- Ruff、格式检查和 64 个自动化测试全部通过；第 1、2 周均已关闭，Sprint 01 离线 Demo 与提炼评审已完成。
+- Ruff、格式检查和 69 个自动化测试全部通过；第 1、2 周均已关闭，Sprint 01 离线与真实单轮 Tool Call 验收已完成。
 - 当前 Sprint 完整状态与下一步见 [`docs/project-status.md`](../../docs/project-status.md)。

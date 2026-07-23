@@ -6,6 +6,7 @@ from med_evidence_agent.deepseek_client import DeepSeekClient
 from med_evidence_agent.errors import DailyTokenBudgetExceeded, DeepSeekClientError
 from med_evidence_agent.models import EvidenceQueryResult
 from med_evidence_agent.run_log import RunRecorder
+from med_evidence_agent.tool_calling import ToolCallResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,4 +43,24 @@ class EvidenceAnalyzer:
             raise
 
         self.recorder.record_success(result)
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class ToolCallSelector:
+    """在真实 Tool Call 前检查预算，并记录不含 arguments 的安全元数据。"""
+
+    client: DeepSeekClient
+    recorder: RunRecorder
+    budget: DailyTokenBudget
+
+    def select_tool(self, topic: str, *, tool_name: str | None = None) -> ToolCallResult:
+        try:
+            self.budget.ensure_available()
+            result = self.client.select_tool(topic, tool_name=tool_name)
+        except DeepSeekClientError as error:
+            self.recorder.record_tool_call_error(error)
+            raise
+
+        self.recorder.record_tool_call_success(result)
         return result

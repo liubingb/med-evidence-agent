@@ -74,6 +74,10 @@ uv run python labs/sprint_01/tool_registry_demo.py --scenario metadata
 uv run python labs/sprint_01/tool_registry_demo.py --scenario invalid
 uv run python labs/sprint_01/tool_registry_demo.py --scenario unknown
 uv run python labs/sprint_01/tool_registry_demo.py --scenario timeout
+
+# 6. 真实单轮 Tool Call；会消耗 Token，工具结果不会回传模型
+uv run python labs/sprint_01/real_single_tool_call.py --tool-choice search_pubmed
+uv run python labs/sprint_01/real_single_tool_call.py --tool-choice auto
 ```
 
 启动第 1 周最小 API（真实调用会先检查本地每日 Token 预算）：

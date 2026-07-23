@@ -5,6 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from med_evidence_agent.models import TokenUsage
 from med_evidence_agent.tool_errors import InvalidToolCallError
 
 SEARCH_PUBMED_TOOL_NAME = "search_pubmed"
@@ -76,9 +77,20 @@ class ToolCall(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    index: int | None = Field(default=None, ge=0)
     id: str = Field(strict=True, min_length=1)
     type: Literal["function"]
     function: ToolFunctionCall
+
+
+class ToolCallResult(BaseModel):
+    """一次真实模型 Tool Call 的结构化结果与调用元数据。"""
+
+    tool_call: ToolCall
+    request_id: str | None = None
+    model: str
+    latency_ms: int = Field(ge=0)
+    usage: TokenUsage = Field(default_factory=TokenUsage)
 
 
 def search_pubmed_parameters_schema() -> dict[str, Any]:
@@ -248,8 +260,9 @@ def build_tool_selection_payload(
     *,
     model: str,
     max_tokens: int = 256,
+    tool_name: str | None = None,
 ) -> dict[str, Any]:
-    """构造包含三个工具并允许模型自动选择的离线请求体。"""
+    """构造包含三个工具，并自动选择或强制指定工具的请求体。"""
     normalized_topic = topic.strip()
     normalized_model = model.strip()
     if not normalized_topic:
@@ -258,6 +271,20 @@ def build_tool_selection_payload(
         raise ValueError("model 不能为空")
     if max_tokens < 1:
         raise ValueError("max_tokens 必须大于 0")
+    available_names = {
+        SEARCH_PUBMED_TOOL_NAME,
+        SEARCH_TRIALS_TOOL_NAME,
+        GET_SOURCE_METADATA_TOOL_NAME,
+    }
+    if tool_name is not None and tool_name not in available_names:
+        raise ValueError(f"不能强制选择未声明的工具：{tool_name}")
+
+    tool_choice: str | dict[str, Any] = "auto"
+    if tool_name is not None:
+        tool_choice = {
+            "type": "function",
+            "function": {"name": tool_name},
+        }
 
     return {
         "model": normalized_model,
@@ -271,7 +298,8 @@ def build_tool_selection_payload(
             {"role": "user", "content": f"公开医学检索任务：{normalized_topic}"},
         ],
         "tools": all_tool_definitions(),
-        "tool_choice": "auto",
+        "tool_choice": tool_choice,
+        "thinking": {"type": "disabled"},
         "max_tokens": max_tokens,
     }
 

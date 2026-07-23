@@ -5,11 +5,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-from med_evidence_agent.analyzer import DailyTokenBudget, EvidenceAnalyzer
+from med_evidence_agent.analyzer import DailyTokenBudget, EvidenceAnalyzer, ToolCallSelector
 from med_evidence_agent.deepseek_client import DeepSeekClient
 from med_evidence_agent.errors import DailyTokenBudgetExceeded
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.settings import Settings
+from med_evidence_agent.tool_calling import SEARCH_PUBMED_TOOL_NAME
 
 
 def write_success(path: Path, total_tokens: int) -> None:
@@ -80,3 +81,60 @@ def test_daily_budget_ignores_previous_utc_day(tmp_path: Path) -> None:
     )
 
     assert RunRecorder(path).total_tokens_for_date() == 0
+
+
+def test_tool_call_selector_uses_budget_and_records_safe_success(tmp_path: Path) -> None:
+    path = tmp_path / "runs.jsonl"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"x-request-id": "req-selector"},
+            json={
+                "id": "chat-selector",
+                "model": "deepseek-v4-flash",
+                "choices": [
+                    {
+                        "finish_reason": "tool_calls",
+                        "message": {
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "call-selector",
+                                    "type": "function",
+                                    "function": {
+                                        "name": SEARCH_PUBMED_TOOL_NAME,
+                                        "arguments": json.dumps({"query": "diabetes", "limit": 1}),
+                                    },
+                                }
+                            ],
+                        },
+                    }
+                ],
+                "usage": {"prompt_tokens": 30, "completion_tokens": 5, "total_tokens": 35},
+            },
+            request=request,
+        )
+
+    settings = Settings(
+        _env_file=None,
+        deepseek_api_key="test-key",
+        deepseek_tool_base_url="https://example.test/beta",
+    )
+    recorder = RunRecorder(path)
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
+        selector = ToolCallSelector(
+            client=DeepSeekClient(settings, http_client=http_client),
+            recorder=recorder,
+            budget=DailyTokenBudget(recorder, token_budget=100),
+        )
+        result = selector.select_tool(
+            "公开糖尿病研究",
+            tool_name=SEARCH_PUBMED_TOOL_NAME,
+        )
+
+    assert result.tool_call.function.name == SEARCH_PUBMED_TOOL_NAME
+    record = json.loads(path.read_text(encoding="utf-8").splitlines()[-1])
+    assert record["schema_name"] == "ToolCall"
+    assert record["tool_name"] == SEARCH_PUBMED_TOOL_NAME
+    assert "arguments" not in record

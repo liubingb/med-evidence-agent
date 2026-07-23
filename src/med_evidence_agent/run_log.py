@@ -8,6 +8,7 @@ from typing import Any
 
 from med_evidence_agent.errors import DeepSeekClientError
 from med_evidence_agent.models import EvidenceQueryResult
+from med_evidence_agent.tool_calling import ToolCallResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +37,33 @@ class RunRecorder:
             "started_at": datetime.now(UTC).isoformat(),
             **error_fields,
             "schema_name": "EvidenceQuery",
+        }
+        self._append(record)
+        return record
+
+    def record_tool_call_success(self, result: ToolCallResult) -> dict[str, Any]:
+        """记录真实 Tool Call 元数据和工具名，不记录 arguments。"""
+        record = {
+            "started_at": datetime.now(UTC).isoformat(),
+            "status": "success",
+            "model": result.model,
+            "request_id": result.request_id,
+            "latency_ms": result.latency_ms,
+            "usage": result.usage.model_dump(),
+            "schema_name": "ToolCall",
+            "tool_name": result.tool_call.function.name,
+        }
+        self._append(record)
+        return record
+
+    def record_tool_call_error(self, error: DeepSeekClientError) -> dict[str, Any]:
+        """记录真实 Tool Call 错误元数据，不记录 Prompt 或 arguments。"""
+        error_fields = error.to_record()
+        error_fields.pop("error_message", None)
+        record = {
+            "started_at": datetime.now(UTC).isoformat(),
+            **error_fields,
+            "schema_name": "ToolCall",
         }
         self._append(record)
         return record

@@ -22,6 +22,12 @@ from med_evidence_agent.models import (
     evidence_query_schema,
 )
 from med_evidence_agent.settings import Settings
+from med_evidence_agent.tool_calling import (
+    ToolCallResult,
+    build_tool_selection_payload,
+    extract_first_tool_call,
+)
+from med_evidence_agent.tool_errors import InvalidToolCallError
 
 
 class DeepSeekClient:
@@ -44,6 +50,17 @@ class DeepSeekClient:
 
         with httpx.Client(timeout=self.settings.deepseek_timeout_seconds) as client:
             return self._send(client, topic)
+
+    def select_tool(self, topic: str, *, tool_name: str | None = None) -> ToolCallResult:
+        """发送三个 strict 工具并返回模型生成的第一个真实 Tool Call。"""
+        if not topic.strip():
+            raise ValueError("topic 不能为空")
+
+        if self.http_client is not None:
+            return self._send_tool_call(self.http_client, topic, tool_name=tool_name)
+
+        with httpx.Client(timeout=self.settings.deepseek_timeout_seconds) as client:
+            return self._send_tool_call(client, topic, tool_name=tool_name)
 
     def _send(self, client: httpx.Client, topic: str) -> EvidenceQueryResult:
         started = perf_counter()
@@ -103,6 +120,75 @@ class DeepSeekClient:
         completion_id = envelope.get("id")
         return EvidenceQueryResult(
             query=query,
+            request_id=request_id or (completion_id if isinstance(completion_id, str) else None),
+            model=str(envelope.get("model") or self.settings.deepseek_model),
+            latency_ms=latency_ms,
+            usage=TokenUsage.model_validate(envelope.get("usage") or {}),
+        )
+
+    def _send_tool_call(
+        self,
+        client: httpx.Client,
+        topic: str,
+        *,
+        tool_name: str | None,
+    ) -> ToolCallResult:
+        started = perf_counter()
+        try:
+            response = client.post(
+                f"{self.settings.deepseek_tool_base_url}/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {self.settings.require_api_key()}",
+                    "Content-Type": "application/json",
+                },
+                json=build_tool_selection_payload(
+                    topic,
+                    model=self.settings.deepseek_model,
+                    max_tokens=self.settings.deepseek_max_tokens,
+                    tool_name=tool_name,
+                ),
+                timeout=self.settings.deepseek_timeout_seconds,
+            )
+        except httpx.TimeoutException as error:
+            raise DeepSeekTimeoutError(
+                f"DeepSeek Tool Call 超过 {self.settings.deepseek_timeout_seconds:g} 秒",
+                timeout_seconds=self.settings.deepseek_timeout_seconds,
+                latency_ms=self._elapsed_ms(started),
+            ) from error
+        except httpx.RequestError as error:
+            raise DeepSeekNetworkError(
+                "DeepSeek Tool Call 网络请求失败",
+                latency_ms=self._elapsed_ms(started),
+            ) from error
+
+        latency_ms = self._elapsed_ms(started)
+        request_id = response.headers.get("x-request-id")
+        if response.is_error:
+            raise self._http_error(response, request_id=request_id, latency_ms=latency_ms)
+
+        try:
+            envelope = response.json()
+        except json.JSONDecodeError as error:
+            raise DeepSeekResponseError(
+                "DeepSeek Tool Call 响应体不是 JSON",
+                response_error_code="invalid_envelope_json",
+                request_id=request_id,
+                latency_ms=latency_ms,
+            ) from error
+
+        try:
+            tool_call = extract_first_tool_call(envelope)
+        except InvalidToolCallError as error:
+            raise DeepSeekResponseError(
+                "DeepSeek 未返回合法 Tool Call",
+                response_error_code=error.response_error_code,
+                request_id=request_id,
+                latency_ms=latency_ms,
+            ) from error
+
+        completion_id = envelope.get("id")
+        return ToolCallResult(
+            tool_call=tool_call,
             request_id=request_id or (completion_id if isinstance(completion_id, str) else None),
             model=str(envelope.get("model") or self.settings.deepseek_model),
             latency_ms=latency_ms,

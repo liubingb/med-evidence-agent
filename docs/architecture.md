@@ -48,18 +48,38 @@ asyncio.wait_for 限制执行时间
 
 这套闭环只验证单轮离线协议和本地执行安全：模型选择来自固定模拟响应，不代表真实模型选择准确率。当前仍没有真实 PubMed/ClinicalTrials 访问、真实 DeepSeek Tool Call、多工具并行执行、`role=tool` 回传或多轮 Agent Loop。
 
+第 2 周收口时又接入了真实单轮模型选择：
+
+```text
+real_single_tool_call CLI
+   ↓
+DailyTokenBudget（读取同一本地 usage 账本）
+   ↓
+DeepSeekClient.select_tool
+   ↓
+DeepSeek Beta /chat/completions（三个 strict tools，thinking disabled）
+   ↓
+真实 ToolCall + request ID + latency + usage
+   ↓
+ToolRegistry 参数校验与限时执行
+   ↓
+本地模拟工具结果 → CLI 后停止
+```
+
+真实链路不会把工具结果作为 `role=tool` 消息回传模型，因此仍是单轮 Tool Call，不是 Agent Loop。
+
 ## 代码职责
 
 - `src/med_evidence_agent/settings.py`：项目级配置入口，读取密钥、模型、超时、单次输出上限、每日 Token 预算和账本路径。
-- `src/med_evidence_agent/analyzer.py`：在请求前检查 UTC 当日 Token 预算，并统一记录成功与错误。
+- `src/med_evidence_agent/analyzer.py`：在结构化分析或真实 Tool Call 前检查 UTC 当日 Token 预算，并统一记录成功与错误。
 - `src/med_evidence_agent/api.py`：最小 FastAPI `POST /analyze`，使用明确的请求/响应模型和安全错误映射。
 - `src/med_evidence_agent/models.py`：`EvidenceQuery`、Token usage 和成功结果模型及 JSON Schema。
-- `src/med_evidence_agent/deepseek_client.py`：DeepSeek 请求、响应提取和 Pydantic 校验。
+- `src/med_evidence_agent/deepseek_client.py`：支持 JSON Output 分析和真实单轮 strict Tool Call，请求后提取并校验模型响应。
 - `src/med_evidence_agent/tool_calling.py`：三个 strict 工具合同、强制单工具或 `auto` 请求体、`ToolCall` 响应模型和首个调用提取；不执行网络请求。
 - `src/med_evidence_agent/tool_registry.py`：用冻结 `dataclass` 保存工具定义与超时，按精确名称查找白名单，校验 JSON 参数后限时执行异步 handler。
 - `src/med_evidence_agent/tool_errors.py`：无效 Tool Call、未知工具、非法参数和工具超时的稳定安全错误，不记录参数正文。
 - `src/med_evidence_agent/errors.py`：HTTP、超时、网络和响应错误的统一分类。
-- `src/med_evidence_agent/run_log.py`：不记录密钥、上游错误消息和完整 Prompt 的本地 JSONL 记录器，并统计 UTC 每日 Token。
+- `src/med_evidence_agent/run_log.py`：不记录密钥、上游错误消息、完整 Prompt 或 Tool arguments 的本地 JSONL 记录器，并统计 UTC 每日 Token。
 - `src/med_evidence_agent/__main__.py`：当前包启动与环境自检入口。
 - `labs/sprint_01/first_api_call.py`：首次真实 API 调用实验，复用主项目模块。
 - `labs/sprint_01/pydantic_schema_demo.py`：离线 Schema 生成和合法/非法输出校验。
@@ -67,6 +87,7 @@ asyncio.wait_for 限制执行时间
 - `labs/sprint_01/search_pubmed_tool_call_demo.py`：离线输出单工具请求体和已校验参数，明确标记未发送网络请求。
 - `labs/sprint_01/mock_tool_handlers.py`：三个学习期异步模拟 handler 和注册表工厂，只返回自行编写的 `PMID-DEMO-*` / `NCT-DEMO-*` 记录。
 - `labs/sprint_01/tool_registry_demo.py`：用固定模拟模型响应演示三类选择、非法参数、未知工具和超时；不访问外部服务。
+- `labs/sprint_01/real_single_tool_call.py`：受预算保护地发送三个真实 Tool 定义，执行模型返回的第一个本地模拟工具，然后停止。
 - `labs/sprint_01/runs.jsonl`：本地 JSON Lines 调用账本，已被 Git 忽略。
 - `tests/`：主项目自动化测试。
 

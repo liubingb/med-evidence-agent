@@ -4,6 +4,7 @@ from pathlib import Path
 from med_evidence_agent.errors import DeepSeekHTTPError
 from med_evidence_agent.models import EvidenceQuery, EvidenceQueryResult, TokenUsage
 from med_evidence_agent.run_log import RunRecorder
+from med_evidence_agent.tool_calling import ToolCall, ToolCallResult
 
 
 def read_last_record(path: Path) -> dict[str, object]:
@@ -52,3 +53,31 @@ def test_run_recorder_records_http_error_without_secret(tmp_path: Path) -> None:
     assert record["provider_error_code"] == "invalid_api_key"
     assert "error_message" not in record
     assert "api_key" not in json.dumps(record).lower().replace("invalid_api_key", "")
+
+
+def test_run_recorder_records_tool_call_without_arguments(tmp_path: Path) -> None:
+    path = tmp_path / "runs.jsonl"
+    result = ToolCallResult(
+        tool_call=ToolCall.model_validate(
+            {
+                "id": "call-log-001",
+                "type": "function",
+                "function": {
+                    "name": "search_pubmed",
+                    "arguments": '{"query":"private body must not be logged","limit":1}',
+                },
+            }
+        ),
+        request_id="req-tool-log",
+        model="deepseek-v4-flash",
+        latency_ms=30,
+        usage=TokenUsage(prompt_tokens=20, completion_tokens=5, total_tokens=25),
+    )
+
+    RunRecorder(path).record_tool_call_success(result)
+    record = read_last_record(path)
+
+    assert record["schema_name"] == "ToolCall"
+    assert record["tool_name"] == "search_pubmed"
+    assert record["usage"]["total_tokens"] == 25
+    assert "private body" not in json.dumps(record)
