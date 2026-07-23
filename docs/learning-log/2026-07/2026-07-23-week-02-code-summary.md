@@ -58,6 +58,45 @@
 
 ## 完整真实单轮调用链
 
+### 线性成功链路速查
+
+```text
+用户输入公开医学问题
+    ↓
+real_single_tool_call.main() 组装依赖
+    ↓
+ToolCallSelector 检查每日 Token 预算
+    ↓
+build_tool_selection_payload() 构造三个工具说明
+    ↓
+HTTPX 发送到 DeepSeek Beta /chat/completions
+    ↓
+DeepSeek 返回真实 search_pubmed + arguments + call id
+    ↓
+extract_first_tool_call() 解析并校验 ToolCall
+    ↓
+RunRecorder 记录 request ID、latency、usage、tool name
+    ↓
+build_demo_tool_registry() 创建本地注册表
+    ↓
+register() 注册三个 Python handler
+    ├── search_pubmed → mock_search_pubmed
+    ├── search_trials → mock_search_trials
+    └── get_source_metadata → mock_get_source_metadata
+    ↓
+ToolRegistry.execute() 查找 search_pubmed
+    ↓
+SearchPubMedArgs 校验 arguments
+    ↓
+asyncio.wait_for() 限时执行 mock_search_pubmed()
+    ↓
+CLI 打印模拟工具结果
+    ↓
+单轮结束：不发送 role=tool，不进行第二次模型请求
+```
+
+上面是只保留成功路径的速查版；下面的时序图展示同一链路中各对象之间的调用关系。
+
 ```mermaid
 sequenceDiagram
     autonumber
