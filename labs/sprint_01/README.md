@@ -347,4 +347,5 @@ uv run python labs/sprint_01/real_single_tool_call.py --tool-choice auto
 - 错误 Key 人工验收得到 HTTP 401；日志未包含本次伪造 Key，且不持久化上游错误消息。
 - 5 个固定公开医学主题已通过真实 `/analyze` 解析，5/5 成功，共消耗 3060 Token。
 - Ruff、格式检查和 69 个自动化测试全部通过；第 1、2 周均已关闭，Sprint 01 离线与真实单轮 Tool Call 验收已完成。
+- 第 3 周知识范围已整理到 [完成第 3 周需要掌握的知识](../../docs/learning-log/2026-07/2026-07-26-week-03-agent-loop-theory.md)；后续实验属于 Sprint 02，不在本目录提前实现。
 - 当前 Sprint 完整状态与下一步见 [`docs/project-status.md`](../../docs/project-status.md)。

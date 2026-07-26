@@ -15,7 +15,7 @@
 
 | 月份 | 对应计划 | 状态 | 摘要 |
 | --- | --- | --- | --- |
-| [2026 年 7 月](learning-log/2026-07/README.md) | 第 1-2 周 | 进行中 | DeepSeek 调用、结构化输出、FastAPI、Tool Calls 协议与 strict Schema 边界 |
+| [2026 年 7 月](learning-log/2026-07/README.md) | 第 1-3 周 | 进行中 | DeepSeek 调用、结构化输出、Tool Calls、多轮异步 Agent Loop 与安全执行边界 |
 
 新增月份时复制下面这一行并修改链接：
 
