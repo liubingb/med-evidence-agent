@@ -14,7 +14,7 @@ DeepSeekClient → DeepSeek API → EvidenceQuery（Pydantic 校验）
 EvidenceQueryResult → RunRecorder → labs/sprint_01/runs.jsonl
 ```
 
-当前阶段是带本地预算保护的一次模型 API 调用，以及该能力的最小 HTTP 入口；不是完整 Agent：没有工具循环、检索、记忆、工作流或多 Agent 协作。
+当前主项目是带本地预算保护的一次模型 API 调用，以及该能力的最小 HTTP 入口；尚未接入工具循环、检索、记忆、工作流或多 Agent 协作。Sprint 02 已开始用离线实验验证 Agent Loop，但尚未迁入 `src/`。
 
 第 2 周另有一套尚未接入 DeepSeek 运行时的离线 Tool Calls 闭环：
 
@@ -46,7 +46,7 @@ asyncio.wait_for 限制执行时间
 模拟公开记录 / 非法参数 / 未知工具 / 超时错误
 ```
 
-这套闭环只验证单轮离线协议和本地执行安全：模型选择来自固定模拟响应，不代表真实模型选择准确率。当前仍没有真实 PubMed/ClinicalTrials 访问、真实 DeepSeek Tool Call、多工具并行执行、`role=tool` 回传或多轮 Agent Loop。
+这套闭环只验证单轮离线协议和本地执行安全：模型选择来自固定模拟响应，不代表真实模型选择准确率。该闭环没有真实 PubMed/ClinicalTrials 访问、真实 DeepSeek Tool Call、多工具并行执行、`role=tool` 回传或多轮 Agent Loop。
 
 第 2 周收口时又接入了真实单轮模型选择：
 
@@ -67,6 +67,30 @@ ToolRegistry 参数校验与限时执行
 ```
 
 真实链路不会把工具结果作为 `role=tool` 消息回传模型，因此仍是单轮 Tool Call，不是 Agent Loop。
+
+Sprint 02 Day 1 增加了一套尚未接入主项目的离线 Agent Loop 实验：
+
+```text
+公开医学主题
+   ↓
+ScriptedModel.decide(messages)（固定响应，不访问 DeepSeek）
+   ↓
+ToolCallDecision
+   ↓
+工具名 + Pydantic 规范化参数 → SHA-256 调用指纹
+   ↓ 首次调用
+ToolRegistry 校验并限时执行模拟 handler
+   ↓
+assistant(tool_calls) + tool(tool_call_id, result)
+   ↓
+ScriptedModel.decide(updated_messages)
+   ├─ answer → 带模拟来源的终态
+   ├─ 相同调用 → repeated_tool_call，不再次执行
+   └─ 第三次仍调用工具 → max_steps_exceeded，不执行该调用
+```
+
+这套实验只验证成功、重复调用和最大模型决策次数。失败 observation、真实异步模型 Client、流式解析、
+FastAPI 接入和 15 条用例仍未实现。
 
 ## 代码职责
 
@@ -89,6 +113,8 @@ ToolRegistry 参数校验与限时执行
 - `labs/sprint_01/tool_registry_demo.py`：用固定模拟模型响应演示三类选择、非法参数、未知工具和超时；不访问外部服务。
 - `labs/sprint_01/real_single_tool_call.py`：受预算保护地发送三个真实 Tool 定义，执行模型返回的第一个本地模拟工具，然后停止。
 - `labs/sprint_01/runs.jsonl`：本地 JSON Lines 调用账本，已被 Git 忽略。
+- `labs/sprint_02/agent_loop.py`：Day 1 离线实验，定义异步模型接口、脚本化 Fake Model、终态、重复指纹和最多 3 次模型决策的 Loop。
+- `labs/sprint_02/day_01_agent_loop_demo.py`：运行成功与重复调用两个固定场景，不读取密钥、不访问网络。
 - `tests/`：主项目自动化测试。
 
 ## 计划中的演进

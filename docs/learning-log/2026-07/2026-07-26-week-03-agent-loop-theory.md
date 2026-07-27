@@ -2,7 +2,20 @@
 
 # 2026-07-26｜完成第 3 周需要掌握的知识
 
-状态：第 3 周知识范围已经整理；代码实验、主项目接入和 15 条用例尚未完成。
+状态：第 3 周知识范围已经整理；Day 1 离线 Agent Loop 已完成；失败/超时、流式解析、主项目接入和 15 条用例尚未完成。
+
+## 第 3 周代码进度
+
+2026-07-27 已完成 Day 1：
+
+- 在 `labs/sprint_02/agent_loop.py` 实现异步 `DecisionModel` 接口和固定响应的 `ScriptedModel`；
+- 使用 `max_model_turns=3` 限制模型决策次数，没有无界 `while True`；
+- 成功场景保存 `user -> assistant(tool_calls) -> tool -> assistant` 完整消息顺序和原 `tool_call_id`；
+- 使用“工具名 + Pydantic 规范化参数”的 SHA-256 指纹，在 handler 前拒绝语义相同的重复调用；
+- 第三次模型决策仍返回 Tool Call 时不执行该工具，安全返回 `max_steps_exceeded`；
+- 两个离线 CLI 和 5 个新增测试通过；全量回归为 74 passed。
+
+Day 1 代码暂时保留在实验目录，等第 3 周最小实验全部通过后再做主项目提炼评审。
 
 ## 第 3 周到底要学什么
 

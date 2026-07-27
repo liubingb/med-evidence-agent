@@ -20,6 +20,7 @@ AiAgent/
 ├── exercises/                  # Python 单项练习
 ├── labs/module_00_python/      # Python 基础综合验收 Demo
 ├── labs/sprint_01/             # 两周 Sprint 独立验收 Demo
+├── labs/sprint_02/             # 异步 Agent Loop 与回归测试实验
 ├── src/med_evidence_agent/     # 24 周持续演进的 Python 主项目与可复用包
 ├── tests/                      # Python 自动化测试
 ├── scripts/                    # 辅助脚本
@@ -79,6 +80,15 @@ uv run python labs/sprint_01/tool_registry_demo.py --scenario timeout
 uv run python labs/sprint_01/real_single_tool_call.py --tool-choice search_pubmed
 uv run python labs/sprint_01/real_single_tool_call.py --tool-choice auto
 ```
+
+Sprint 02 第 3 周 Day 1 的离线 Agent Loop 入口：
+
+```bash
+uv run python -m labs.sprint_02.day_01_agent_loop_demo --scenario success
+uv run python -m labs.sprint_02.day_01_agent_loop_demo --scenario repeat
+```
+
+两个场景都使用脚本化 Fake Model 和模拟工具，不读取 API Key、不访问网络。
 
 启动第 1 周最小 API（真实调用会先检查本地每日 Token 预算）：
 
