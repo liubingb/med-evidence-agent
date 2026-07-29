@@ -3,7 +3,13 @@
 Sprint 02 覆盖第 3-4 周。第 3 周先用离线 Fake Model 和模拟工具证明一个有界 Agent Loop 可以安全收敛，
 再接入主项目；第 4 周集中补 FastAPI testing、fixture、mock 和异常回放。
 
-## 当前唯一目标：第 3 周 Day 1
+## 当前状态：第 3 周 Day 2 已完成
+
+Day 1 建立成功、重复调用和最大步数路径；Day 2 将非法参数、未知工具和 timeout 转换为安全
+`role=tool` observation，并增加不记录 Prompt、arguments 或结果正文的 step 日志。流式输出继续作为独立的
+离线 SSE 聚合实验，不与首个 Agent Loop 混合。
+
+## Day 1 目标
 
 实现离线、非流式、最多 3 次模型决策的最小异步 Agent Loop，先验收：
 
@@ -19,7 +25,12 @@ Sprint 02 覆盖第 3-4 周。第 3 周先用离线 Fake Model 和模拟工具�
 ```bash
 uv run python -m labs.sprint_02.day_01_agent_loop_demo --scenario success
 uv run python -m labs.sprint_02.day_01_agent_loop_demo --scenario repeat
+uv run python -m labs.sprint_02.day_02_agent_loop_demo --scenario invalid
+uv run python -m labs.sprint_02.day_02_agent_loop_demo --scenario unknown
+uv run python -m labs.sprint_02.day_02_agent_loop_demo --scenario timeout
+uv run python -m labs.sprint_02.day_02_stream_demo
 uv run pytest tests/test_agent_loop.py tests/test_agent_loop_demo.py
+uv run pytest tests/test_agent_loop_errors.py tests/test_stream_reader.py tests/test_day_02_demos.py
 ```
 
 两个 CLI 场景都使用固定响应的 `ScriptedModel` 和自行编写的 `PMID-DEMO-*` 模拟来源，输出包含
@@ -48,11 +59,45 @@ uv run pytest tests/test_agent_loop.py tests/test_agent_loop_demo.py
 - [x] 相同工具与规范化参数只执行一次，原始 JSON 字段顺序不影响重复检测。
 - [x] 第三次模型决策仍请求工具时不执行该工具。
 - [x] CLI 不读取 API Key、不发送网络请求。
-- [ ] 失败、未知工具、非法参数和 timeout observation 留到 Day 2。
-- [ ] 流式 chunk/delta 聚合留到 Day 2 独立实验。
+- [x] 失败、未知工具、非法参数和 timeout observation 已在 Day 2 完成。
+- [x] 流式 chunk/delta 聚合已在 Day 2 独立实验完成。
 - [ ] 主项目接入和 15 条用例尚未开始。
+
+## Day 2 调用链
+
+```text
+ToolCallDecision
+  -> 工具名和参数校验
+  ├─ 非法参数 -> invalid_tool_arguments observation
+  ├─ 未知工具 -> unknown_tool observation
+  └─ handler 超时并取消 -> tool_timeout observation
+  -> role=tool + 原 tool_call_id
+  -> ScriptedModel.decide(updated_messages)
+  -> clarify 或 refuse
+
+固定 SSE 行
+  -> 忽略空行和 keep-alive
+  -> 逐个解析 chunk
+  -> 分别聚合 reasoning_content 和 content delta
+  -> 保存 finish_reason 与 usage
+  -> [DONE] 后生成 StreamResult
+```
+
+## Day 2 验收
+
+- [x] 非法参数与未知工具在 handler 前被拒绝，执行次数为 0。
+- [x] timeout handler 被取消，错误正文和参数不进入 observation。
+- [x] 三类错误均使用原 `tool_call_id` 写回安全 `role=tool` 消息。
+- [x] 下一次 Fake Model 决策在第 2 步进入 `clarify` 或 `refuse`。
+- [x] step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID。
+- [x] SSE 聚合器忽略 keep-alive，聚合 content/reasoning/usage，并要求 `[DONE]`。
+- [x] 损坏 JSON、非法 delta 和缺少 `[DONE]` 返回稳定 `stream_error`。
+- [x] 两组 Day 2 CLI 不读取 API Key、不访问网络。
+- [x] Ruff、格式和全量 85 tests 通过。
+- [ ] 真实异步 DeepSeek Client、主项目接入和 15 条用例尚未开始。
 
 ## 阶段性提炼结论
 
-Day 1 代码暂时保留在 `labs/sprint_02/`，作为状态和消息合同实验；本周最小实验全部通过后，再评审哪些类型、
-循环控制和错误合同应迁入 `src/med_evidence_agent/`。当前不在主项目保留第二套正式实现。
+Day 1-2 代码暂时保留在 `labs/sprint_02/`，作为状态、消息、错误 observation 和流式协议实验；Day 3 先执行
+主项目提炼评审，再决定哪些类型、循环控制、日志和流式合同应迁入 `src/med_evidence_agent/`。当前不在主项目
+保留第二套正式实现。

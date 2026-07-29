@@ -1,18 +1,18 @@
 # 项目状态
 
-最后更新：2026-07-27
+最后更新：2026-07-29
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
 ## 当前阶段
 
 - 24 周计划：第 1 阶段，Sprint 02。
-- 当前周：第 3 周 Day 1 离线异步 Agent Loop 已完成。
+- 当前周：第 3 周 Day 1-2 离线 Agent Loop 与流式聚合实验已完成。
 - 主项目：`med-evidence-agent`。
-- 当前目标：让 Agent Loop 把非法参数、未知工具和 timeout 转换为安全 `role=tool` observation，并在 3 次模型决策内收敛。
-- 实验状态：第 1、2 周已完成；第 3 周 Day 1 成功、重复调用和最大步数场景已完成，失败/超时与流式实验未开始。
-- 主项目提炼评审：第 1、2 周均已完成；第 3 周 Day 1 代码暂留 `labs/sprint_02/`，等最小实验完整验收后再决定迁入项。
-- 本周验收：Fake Model 不访问网络；成功场景 2 步回答；语义重复调用只执行一次；第三次工具调用不执行；全量 74 passed。
+- 当前目标：对 Day 1-2 产物执行第 3 周主项目提炼评审，再把可复用能力接入 `analyze -> tool -> observe -> clarify/refuse -> answer`。
+- 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
+- 主项目提炼评审：第 1、2 周已完成；第 3 周 Day 1-2 代码暂留 `labs/sprint_02/`，Day 3 开始前执行迁入/保留/废弃分类。
+- 本周验收：七类 Loop/流式场景均不访问网络；错误 observation 不含参数正文；timeout 任务被取消；全量 85 passed。
 
 ## 第 1 周收口结果
 
@@ -63,20 +63,21 @@
 - 已确认 thinking mode 不支持指定函数 `tool_choice`，单轮确定性验收显式关闭 thinking；真实 Tool Call 的可选 `index` 字段已进入响应合同。
 - Tool Call 账本只记录 request ID、延迟、usage 和工具名，不记录 arguments、Prompt、密钥或工具结果正文。
 - 已新增 [第二周代码总结与调用链路](learning-log/2026-07/2026-07-23-week-02-code-summary.md)，集中说明文件职责、阅读顺序、注册/执行区别和真实单轮链路。
-- 当前仓库检查通过：Ruff 与格式无问题，`uv run pytest` 为 74 passed。
+- 当前仓库检查通过：Ruff 与格式无问题，`uv run pytest` 为 85 passed。
 - 已创建不含 `.env` 和运行日志的首次 Git 基线提交。
 - 已完成 [第 3 周知识地图与学习讲义](learning-log/2026-07/2026-07-26-week-03-agent-loop-theory.md)，按学习顺序整理多轮 Tool Calls、流式输出、asyncio、Agent Loop、超时、日志和测试；Day 1 代码实验已完成，15 条集成验收未开始。
 - 已建立 `labs/sprint_02/`，完成 Day 1 脚本化 Fake Model、有界异步 Loop、`role=tool` 消息回传、规范化重复指纹，以及成功/重复/最大步数自动测试。
+- 已完成 Day 2：非法参数、未知工具和 timeout 安全 observation、handler 取消、step 脱敏日志，以及独立 SSE chunk/delta 聚合和稳定流协议错误。
 
 ## 尚未完成
 
 - 真实公开资料 API 访问未实现；当前三个 handler 都是明确标记的学习期模拟工具。
 - 第 3 周各知识模块的“掌握标准”尚未逐项学习和验收。
-- 第 3 周失败/超时 observation、流式解析、主项目 Agent Loop 接入和 15 条集成用例尚未实现。
+- 第 3 周主项目提炼、真实异步模型 Client、`analyze` Agent Loop 接入和 15 条集成用例尚未实现。
 
 ## 下一次会话建议
 
-唯一下一步：只扩展 Day 1 Loop，使非法参数、未知工具和 timeout 变成不含参数正文的安全 `role=tool` observation，并用脚本化模型验证下一次决策能在 3 步内结束；暂不做流式解析或主项目接入。
+唯一下一步：先对 Day 1-2 产物执行第 3 周主项目提炼评审，明确哪些合同、Loop 控制、错误 observation 和 step 日志迁入 `src/`，哪些 CLI、Fake Model 与固定 SSE 保留为学习样例；评审完成前不直接复制代码。
 
 ## 已知风险与阻塞
 

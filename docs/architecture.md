@@ -68,7 +68,7 @@ ToolRegistry 参数校验与限时执行
 
 真实链路不会把工具结果作为 `role=tool` 消息回传模型，因此仍是单轮 Tool Call，不是 Agent Loop。
 
-Sprint 02 Day 1 增加了一套尚未接入主项目的离线 Agent Loop 实验：
+Sprint 02 Day 1-2 增加了一套尚未接入主项目的离线 Agent Loop 实验：
 
 ```text
 公开医学主题
@@ -85,12 +85,18 @@ assistant(tool_calls) + tool(tool_call_id, result)
    ↓
 ScriptedModel.decide(updated_messages)
    ├─ answer → 带模拟来源的终态
+   ├─ 非法/未知/超时 → 安全 role=tool observation → clarify/refuse
    ├─ 相同调用 → repeated_tool_call，不再次执行
    └─ 第三次仍调用工具 → max_steps_exceeded，不执行该调用
 ```
 
-这套实验只验证成功、重复调用和最大模型决策次数。失败 observation、真实异步模型 Client、流式解析、
-FastAPI 接入和 15 条用例仍未实现。
+step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID，不保存 Prompt、arguments 或工具结果正文。
+
+流式输出保持为独立离线实验：`stream_reader.py` 从固定 SSE 行中忽略空行和 keep-alive，分别聚合
+`reasoning_content` 与 `content` delta，保存 `finish_reason` 和 usage，并要求以 `[DONE]` 正常结束。它尚未
+接入 Agent Loop 或真实 HTTP Client。
+
+真实异步模型 Client、FastAPI 接入和 15 条用例仍未实现。
 
 ## 代码职责
 
@@ -113,8 +119,11 @@ FastAPI 接入和 15 条用例仍未实现。
 - `labs/sprint_01/tool_registry_demo.py`：用固定模拟模型响应演示三类选择、非法参数、未知工具和超时；不访问外部服务。
 - `labs/sprint_01/real_single_tool_call.py`：受预算保护地发送三个真实 Tool 定义，执行模型返回的第一个本地模拟工具，然后停止。
 - `labs/sprint_01/runs.jsonl`：本地 JSON Lines 调用账本，已被 Git 忽略。
-- `labs/sprint_02/agent_loop.py`：Day 1 离线实验，定义异步模型接口、脚本化 Fake Model、终态、重复指纹和最多 3 次模型决策的 Loop。
+- `labs/sprint_02/agent_loop.py`：Day 1-2 离线实验，定义异步模型接口、脚本化 Fake Model、终态、重复指纹、安全 observation、step 日志和最多 3 次模型决策的 Loop。
 - `labs/sprint_02/day_01_agent_loop_demo.py`：运行成功与重复调用两个固定场景，不读取密钥、不访问网络。
+- `labs/sprint_02/day_02_agent_loop_demo.py`：运行非法参数、未知工具和 timeout 三个固定收敛场景。
+- `labs/sprint_02/stream_reader.py`：离线聚合 SSE chunk/delta，并返回稳定流协议错误。
+- `labs/sprint_02/day_02_stream_demo.py`：演示 content、reasoning、finish reason 和 usage 聚合。
 - `tests/`：主项目自动化测试。
 
 ## 计划中的演进

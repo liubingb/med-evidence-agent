@@ -81,14 +81,18 @@ uv run python labs/sprint_01/real_single_tool_call.py --tool-choice search_pubme
 uv run python labs/sprint_01/real_single_tool_call.py --tool-choice auto
 ```
 
-Sprint 02 第 3 周 Day 1 的离线 Agent Loop 入口：
+Sprint 02 第 3 周 Day 1-2 的离线 Agent Loop 与流式聚合入口：
 
 ```bash
 uv run python -m labs.sprint_02.day_01_agent_loop_demo --scenario success
 uv run python -m labs.sprint_02.day_01_agent_loop_demo --scenario repeat
+uv run python -m labs.sprint_02.day_02_agent_loop_demo --scenario invalid
+uv run python -m labs.sprint_02.day_02_agent_loop_demo --scenario unknown
+uv run python -m labs.sprint_02.day_02_agent_loop_demo --scenario timeout
+uv run python -m labs.sprint_02.day_02_stream_demo
 ```
 
-两个场景都使用脚本化 Fake Model 和模拟工具，不读取 API Key、不访问网络。
+这些场景都使用固定 SSE、脚本化 Fake Model 和模拟工具，不读取 API Key、不访问网络。
 
 启动第 1 周最小 API（真实调用会先检查本地每日 Token 预算）：
 

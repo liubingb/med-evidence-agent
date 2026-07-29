@@ -30,6 +30,16 @@ def test_success_demo_completes_without_network() -> None:
         "message_roles": ["user", "assistant", "tool", "assistant"],
         "tool_call_ids": ["call-day-01-first"],
         "source_ids": ["PMID-DEMO-001"],
+        "step_logs": [
+            {
+                "model_turn": 1,
+                "decision_type": "tool_call",
+                "status": "success",
+                "tool_name": "search_pubmed",
+                "tool_call_id": "call-day-01-first",
+            },
+            {"model_turn": 2, "decision_type": "terminal", "status": "answer"},
+        ],
         "selection_source": "scripted_fake_model",
         "network_request_sent": False,
     }

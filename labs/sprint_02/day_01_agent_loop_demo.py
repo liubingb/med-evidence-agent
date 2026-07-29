@@ -12,30 +12,16 @@ from labs.sprint_02.agent_loop import (
     ScriptedModel,
     TerminalDecision,
     TerminalStatus,
-    ToolCallDecision,
+    scripted_tool_call,
 )
-from med_evidence_agent.tool_calling import SEARCH_PUBMED_TOOL_NAME, ToolCall
-
-
-def tool_decision(call_id: str, arguments: str) -> ToolCallDecision:
-    return ToolCallDecision(
-        ToolCall.model_validate(
-            {
-                "id": call_id,
-                "type": "function",
-                "function": {
-                    "name": SEARCH_PUBMED_TOOL_NAME,
-                    "arguments": arguments,
-                },
-            }
-        )
-    )
+from med_evidence_agent.tool_calling import SEARCH_PUBMED_TOOL_NAME
 
 
 def build_model(scenario: str) -> ScriptedModel:
-    first_call = tool_decision(
-        "call-day-01-first",
-        json.dumps({"query": "diabetes exercise", "limit": 1}),
+    first_call = scripted_tool_call(
+        call_id="call-day-01-first",
+        tool_name=SEARCH_PUBMED_TOOL_NAME,
+        arguments=json.dumps({"query": "diabetes exercise", "limit": 1}),
     )
     if scenario == "success":
         return ScriptedModel(
@@ -49,9 +35,10 @@ def build_model(scenario: str) -> ScriptedModel:
             ]
         )
 
-    repeated_call = tool_decision(
-        "call-day-01-repeated",
-        '{"limit": 1, "query": "diabetes exercise"}',
+    repeated_call = scripted_tool_call(
+        call_id="call-day-01-repeated",
+        tool_name=SEARCH_PUBMED_TOOL_NAME,
+        arguments='{"limit": 1, "query": "diabetes exercise"}',
     )
     return ScriptedModel([first_call, repeated_call])
 
@@ -72,6 +59,7 @@ async def run_demo(scenario: str) -> dict[str, object]:
             message["tool_call_id"] for message in result.messages if message["role"] == "tool"
         ],
         "source_ids": list(result.source_ids),
+        "step_logs": [step.to_record() for step in result.step_logs],
         "selection_source": "scripted_fake_model",
         "network_request_sent": False,
     }

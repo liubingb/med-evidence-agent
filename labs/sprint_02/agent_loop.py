@@ -1,4 +1,4 @@
-"""Sprint 02 Day 1：离线、非流式且有界的异步 Agent Loop 实验。"""
+"""Sprint 02 Day 1-2：离线、非流式且有界的异步 Agent Loop 实验。"""
 
 from __future__ import annotations
 
@@ -10,7 +10,10 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Protocol
 
+from pydantic import ValidationError
+
 from med_evidence_agent.tool_calling import ToolCall
+from med_evidence_agent.tool_errors import InvalidToolArgumentsError, ToolRegistryError
 from med_evidence_agent.tool_registry import ToolRegistry
 
 Message = dict[str, Any]
@@ -25,7 +28,7 @@ class TerminalStatus(StrEnum):
 
 
 class AgentRunStatus(StrEnum):
-    """Day 1 Loop 可以返回的结果状态。"""
+    """离线 Loop 可以返回的结果状态。"""
 
     ANSWER = "answer"
     CLARIFY = "clarify"
@@ -47,6 +50,24 @@ class ToolCallDecision:
             "content": None,
             "tool_calls": [self.tool_call.model_dump(exclude_none=True)],
         }
+
+
+def scripted_tool_call(
+    *,
+    call_id: str,
+    tool_name: str,
+    arguments: str,
+) -> ToolCallDecision:
+    """构造一个通过 ToolCall 合同校验的脚本化工具决策。"""
+    return ToolCallDecision(
+        ToolCall.model_validate(
+            {
+                "id": call_id,
+                "type": "function",
+                "function": {"name": tool_name, "arguments": arguments},
+            }
+        )
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +136,31 @@ class AgentRunResult:
     steps_used: int
     tool_execution_count: int
     messages: tuple[Message, ...]
+    step_logs: tuple[AgentStepLog, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AgentStepLog:
+    """不记录 arguments、Prompt 或结果正文的单步安全元数据。"""
+
+    model_turn: int
+    decision_type: str
+    status: str
+    tool_name: str | None = None
+    tool_call_id: str | None = None
+
+    def to_record(self) -> dict[str, Any]:
+        """导出紧凑日志字段，省略不适用的空值。"""
+        record: dict[str, Any] = {
+            "model_turn": self.model_turn,
+            "decision_type": self.decision_type,
+            "status": self.status,
+        }
+        if self.tool_name is not None:
+            record["tool_name"] = self.tool_name
+        if self.tool_call_id is not None:
+            record["tool_call_id"] = self.tool_call_id
+        return record
 
 
 class AgentLoop:
@@ -142,12 +188,20 @@ class AgentLoop:
         messages: list[Message] = [{"role": "user", "content": normalized_topic}]
         seen_calls: set[str] = set()
         tool_execution_count = 0
+        step_logs: list[AgentStepLog] = []
 
         for model_turn in range(1, self.max_model_turns + 1):
             decision = await self.model.decide(messages)
 
             if isinstance(decision, TerminalDecision):
                 messages.append(decision.to_assistant_message())
+                step_logs.append(
+                    AgentStepLog(
+                        model_turn=model_turn,
+                        decision_type="terminal",
+                        status=decision.status.value,
+                    )
+                )
                 return self._result(
                     status=AgentRunStatus(decision.status.value),
                     content=decision.content,
@@ -155,40 +209,70 @@ class AgentLoop:
                     steps_used=model_turn,
                     tool_execution_count=tool_execution_count,
                     messages=messages,
+                    step_logs=step_logs,
                 )
 
             messages.append(decision.to_assistant_message())
             if model_turn == self.max_model_turns:
+                step_logs.append(
+                    self._tool_step_log(
+                        model_turn,
+                        decision.tool_call,
+                        AgentRunStatus.MAX_STEPS_EXCEEDED.value,
+                    )
+                )
                 return self._result(
                     status=AgentRunStatus.MAX_STEPS_EXCEEDED,
                     content="模型在最后一次决策中仍请求工具，应用未执行该调用。",
                     steps_used=model_turn,
                     tool_execution_count=tool_execution_count,
                     messages=messages,
+                    step_logs=step_logs,
                 )
 
-            fingerprint = self._tool_call_fingerprint(decision.tool_call)
+            try:
+                fingerprint = self._tool_call_fingerprint(decision.tool_call)
+            except ToolRegistryError as error:
+                messages.append(self._tool_message(decision.tool_call.id, error.to_record()))
+                step_logs.append(self._tool_step_log(model_turn, decision.tool_call, error.status))
+                continue
+
             if fingerprint in seen_calls:
+                step_logs.append(
+                    self._tool_step_log(
+                        model_turn,
+                        decision.tool_call,
+                        AgentRunStatus.REPEATED_TOOL_CALL.value,
+                    )
+                )
                 return self._result(
                     status=AgentRunStatus.REPEATED_TOOL_CALL,
                     content="检测到语义相同的重复工具调用，应用未再次执行。",
                     steps_used=model_turn,
                     tool_execution_count=tool_execution_count,
                     messages=messages,
+                    step_logs=step_logs,
                 )
 
             seen_calls.add(fingerprint)
-            tool_output = await self.registry.execute(
-                decision.tool_call.function.name,
-                decision.tool_call.function.arguments,
-            )
             tool_execution_count += 1
-            messages.append(
-                {
-                    "role": "tool",
-                    "tool_call_id": decision.tool_call.id,
-                    "content": json.dumps(tool_output, ensure_ascii=False, sort_keys=True),
-                }
+            try:
+                observation = await self.registry.execute(
+                    decision.tool_call.function.name,
+                    decision.tool_call.function.arguments,
+                )
+                observation_status = "success"
+            except ToolRegistryError as error:
+                observation = error.to_record()
+                observation_status = error.status
+
+            messages.append(self._tool_message(decision.tool_call.id, observation))
+            step_logs.append(
+                self._tool_step_log(
+                    model_turn,
+                    decision.tool_call,
+                    observation_status,
+                )
             )
 
         raise AssertionError("有界 for 循环必须返回一个终态")
@@ -196,9 +280,15 @@ class AgentLoop:
     def _tool_call_fingerprint(self, tool_call: ToolCall) -> str:
         """基于工具名和规范化参数生成不可逆重复调用指纹。"""
         definition = self.registry.get(tool_call.function.name)
-        validated_arguments = definition.arguments_model.model_validate_json(
-            tool_call.function.arguments
-        )
+        try:
+            validated_arguments = definition.arguments_model.model_validate_json(
+                tool_call.function.arguments
+            )
+        except ValidationError as error:
+            raise InvalidToolArgumentsError(
+                tool_call.function.name,
+                error_count=error.error_count(),
+            ) from error
         canonical_arguments = json.dumps(
             validated_arguments.model_dump(mode="json"),
             ensure_ascii=False,
@@ -209,6 +299,24 @@ class AgentLoop:
         return hashlib.sha256(fingerprint_source.encode("utf-8")).hexdigest()
 
     @staticmethod
+    def _tool_message(tool_call_id: str, observation: dict[str, Any]) -> Message:
+        return {
+            "role": "tool",
+            "tool_call_id": tool_call_id,
+            "content": json.dumps(observation, ensure_ascii=False, sort_keys=True),
+        }
+
+    @staticmethod
+    def _tool_step_log(model_turn: int, tool_call: ToolCall, status: str) -> AgentStepLog:
+        return AgentStepLog(
+            model_turn=model_turn,
+            decision_type="tool_call",
+            status=status,
+            tool_name=tool_call.function.name,
+            tool_call_id=tool_call.id,
+        )
+
+    @staticmethod
     def _result(
         *,
         status: AgentRunStatus,
@@ -216,6 +324,7 @@ class AgentLoop:
         steps_used: int,
         tool_execution_count: int,
         messages: Sequence[Message],
+        step_logs: Sequence[AgentStepLog],
         source_ids: tuple[str, ...] = (),
     ) -> AgentRunResult:
         return AgentRunResult(
@@ -225,4 +334,5 @@ class AgentLoop:
             steps_used=steps_used,
             tool_execution_count=tool_execution_count,
             messages=tuple(deepcopy(list(messages))),
+            step_logs=tuple(step_logs),
         )

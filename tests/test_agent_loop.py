@@ -8,23 +8,17 @@ from labs.sprint_02.agent_loop import (
     TerminalDecision,
     TerminalStatus,
     ToolCallDecision,
+    scripted_tool_call,
 )
-from med_evidence_agent.tool_calling import SEARCH_PUBMED_TOOL_NAME, SearchPubMedArgs, ToolCall
+from med_evidence_agent.tool_calling import SEARCH_PUBMED_TOOL_NAME, SearchPubMedArgs
 from med_evidence_agent.tool_registry import ToolDefinition, ToolRegistry
 
 
 def make_tool_call(call_id: str, arguments: str) -> ToolCallDecision:
-    return ToolCallDecision(
-        ToolCall.model_validate(
-            {
-                "id": call_id,
-                "type": "function",
-                "function": {
-                    "name": SEARCH_PUBMED_TOOL_NAME,
-                    "arguments": arguments,
-                },
-            }
-        )
+    return scripted_tool_call(
+        call_id=call_id,
+        tool_name=SEARCH_PUBMED_TOOL_NAME,
+        arguments=arguments,
     )
 
 
