@@ -25,10 +25,41 @@ AiAgent/
 ├── tests/                      # Python 自动化测试
 ├── scripts/                    # 辅助脚本
 ├── docs/                       # 状态、架构、安全、决策与学习记录
+├── study_materials/            # 分阶段学习讲义与 AI Agent 面试专稿
 ├── pyproject.toml
 ├── .python-version
 └── .env.example
 ```
+
+## AI Agent 面试入口
+
+面试准备统一从 [AI Agent 面试专稿](study_materials/interview/README.md) 开始，不需要从第 1 周重新通读全部
+24 周资料。候选人定位是：**8 年后端工作经验，主投中级 AI Agent、AI 应用和 LLM 后端岗位**。
+
+专稿建议按下面顺序使用：
+
+1. 练习 30 秒自我介绍和 90 秒职业介绍；
+2. 练习两分钟 AI 项目介绍和五分钟项目深挖；
+3. 回答 36 道 Agent 面试题；
+4. 手写有界 Agent Loop、timeout、Hit@K/MRR 等代码题；
+5. 完成 45 分钟 Agent 系统设计；
+6. 练习 4 个 AI 项目 STAR；
+7. 用本人真实工作经历填写 3 个生产后端 STAR：生产故障、架构/性能优化、跨团队交付；
+8. 按 7 天计划模拟面试，并完成最终检查清单。
+
+只有某个主题回答不稳时，才回对应学习资料：
+
+| 薄弱主题 | 回看资料 |
+| --- | --- |
+| pytest、fixture、mock、故障回放、Docker、CI、chunk/embedding/index 基础 | [第 4-6 周集中资料](study_materials/weeks_04_06/README.md)；[12 章完整版课程](study_materials/weeks_04_06/full_course/README.md) |
+| RAG、chunk、hybrid、rerank、Hit@K、MRR | [第 7-10 周 RAG 与评估](study_materials/weeks_07_10/README.md) |
+| LangGraph、checkpoint、interrupt、幂等和恢复 | [第 11-15 周状态与可靠性](study_materials/weeks_11_15/README.md) |
+| eval、trace、安全、MCP 和生产化 | [第 16-20 周生产化与 MCP](study_materials/weeks_16_20/README.md) |
+| 简历、演示、系统设计和面试表达 | [第 21-24 周作品集与面试](study_materials/weeks_21_24/README.md) |
+
+使用原则：
+
+> 先练面试专稿 → 找出答不稳的问题 → 回专题讲义补知识 → 再回专稿口述和追问。
 
 ## 本地启动
 

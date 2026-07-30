@@ -19,6 +19,7 @@
 | 2026-07-30 | [第 11-15 周状态持久化与可靠性资料学习总结](2026-07-30-weeks-11-15-state-reliability-summary.md) | 第 11-15 周预习 | 学习总结完成，代码未开始 | LangGraph 状态图、checkpoint、审批、幂等、取消、Agents SDK 与故障注入 |
 | 2026-07-30 | [第 16-20 周生产化、评估、安全与 MCP 资料学习总结](2026-07-30-weeks-16-20-production-mcp-summary.md) | 第 16-20 周预习 | 学习总结完成，代码未开始 | CI eval、脱敏 trace、威胁模型、Python MCP Server 与 v0.4 生产化收口 |
 | 2026-07-30 | [第 21-24 周作品集、部署与面试表达资料学习总结](2026-07-30-weeks-21-24-portfolio-release-summary.md) | 第 21-24 周预习 | 学习总结完成，代码未开始 | README 与 10 分钟复现、唯一配套工具、系统设计、演示与 v1.0 收口 |
+| 2026-07-30 | [AI Agent 面试可用性审计](2026-07-30-ai-agent-interview-review.md) | 全阶段复核 | 审计与专稿完成 | 真实证据边界、完整问答、代码题、系统设计、STAR、简历表达与 7 天冲刺 |
 
 ## 写入规则
 

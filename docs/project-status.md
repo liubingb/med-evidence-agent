@@ -75,6 +75,7 @@
 - 已完成 [第 11-15 周状态持久化与可靠性资料学习总结](learning-log/2026-07/2026-07-30-weeks-11-15-state-reliability-summary.md)，并建立[第 11-15 周详细讲义](../study_materials/weeks_11_15/README.md)，覆盖 LangGraph state/graph、checkpoint/interrupt、人工审批、幂等/重试/取消、Agents SDK + DeepSeek 兼容性比较和 v0.3 故障注入；这不代表对应周代码或验收已完成。
 - 已完成 [第 16-20 周生产化、评估、安全与 MCP 资料学习总结](learning-log/2026-07/2026-07-30-weeks-16-20-production-mcp-summary.md)，并建立[第 16-20 周详细讲义](../study_materials/weeks_16_20/README.md)，覆盖分层 eval/CI 门禁、OpenTelemetry 脱敏 trace、prompt injection/SSRF/MCP 威胁、Python MCP Server 和 v0.4 生产化收口；这不代表对应周代码或验收已完成。
 - 已完成 [第 21-24 周作品集、部署与面试表达资料学习总结](learning-log/2026-07/2026-07-30-weeks-21-24-portfolio-release-summary.md)，并建立[第 21-24 周详细讲义](../study_materials/weeks_21_24/README.md)，覆盖作品集 README、10 分钟空环境复现、唯一配套工具打包、20 题 Q&A、系统设计、5 分钟演示和 v1.0 发布清单；这不代表对应周代码、部署、面试或发布验收已完成。
+- 已完成 [AI Agent 面试可用性审计](learning-log/2026-07/2026-07-30-ai-agent-interview-review.md)，并在根 [README](../README.md) 增加统一入口；[面试专稿](../study_materials/interview/README.md)包含面向 8 年后端候选人的职业叙事、当前实现证据地图、36 个完整问答、代码题、系统设计、AI/生产 STAR、简历表达和 7 天冲刺；其中 RAG、LangGraph、eval、trace、MCP 与部署内容仍明确标记为学习/设计，不代表已经实现。
 
 ## 尚未完成
 

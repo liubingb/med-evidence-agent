@@ -18,6 +18,8 @@ Sprint 的代码或验收已经开始。
 第 3 周主项目提炼评审，不提前接入 CI eval、OpenTelemetry 或 MCP。
 第 21-24 周的[作品集、部署与面试表达学习总结](../../study_materials/weeks_21_24/README.md)也已完成；这只是最终阶段
 预习，不代表 README 重构、配套工具打包、部署或 v1.0 已开始。
+基于当前真实代码证据整理的[AI Agent 面试专稿](../../study_materials/interview/README.md)也已完成；这项文档工作
+不改变 Sprint 02 状态，唯一下一步仍是第 3 周主项目提炼评审。
 
 ## Day 1 目标
 
