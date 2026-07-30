@@ -9,6 +9,16 @@ Day 1 建立成功、重复调用和最大步数路径；Day 2 将非法参数�
 `role=tool` observation，并增加不记录 Prompt、arguments 或结果正文的 step 日志。流式输出继续作为独立的
 离线 SSE 聚合实验，不与首个 Agent Loop 混合。
 
+第 4-6 周的[集中预习资料](../../study_materials/weeks_04_06/README.md)已经整理，但只用于提前学习，不计入
+Sprint 02 或后续 Sprint 的代码进度与验收。当前仍先完成第 3 周主项目提炼评审。
+第 7-10 周的[RAG 可靠性学习总结](../../study_materials/weeks_07_10/README.md)也已完成，真实进度和唯一下一步不变。
+第 11-15 周的[状态持久化与可靠性学习总结](../../study_materials/weeks_11_15/README.md)也已完成，仍不代表后续
+Sprint 的代码或验收已经开始。
+第 16-20 周的[生产化、评估、安全与 MCP 学习总结](../../study_materials/weeks_16_20/README.md)也已完成；当前仍只处理
+第 3 周主项目提炼评审，不提前接入 CI eval、OpenTelemetry 或 MCP。
+第 21-24 周的[作品集、部署与面试表达学习总结](../../study_materials/weeks_21_24/README.md)也已完成；这只是最终阶段
+预习，不代表 README 重构、配套工具打包、部署或 v1.0 已开始。
+
 ## Day 1 目标
 
 实现离线、非流式、最多 3 次模型决策的最小异步 Agent Loop，先验收：

@@ -1,6 +1,6 @@
 # 项目状态
 
-最后更新：2026-07-29
+最后更新：2026-07-30
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
@@ -68,6 +68,13 @@
 - 已完成 [第 3 周知识地图与学习讲义](learning-log/2026-07/2026-07-26-week-03-agent-loop-theory.md)，按学习顺序整理多轮 Tool Calls、流式输出、asyncio、Agent Loop、超时、日志和测试；Day 1 代码实验已完成，15 条集成验收未开始。
 - 已建立 `labs/sprint_02/`，完成 Day 1 脚本化 Fake Model、有界异步 Loop、`role=tool` 消息回传、规范化重复指纹，以及成功/重复/最大步数自动测试。
 - 已完成 Day 2：非法参数、未知工具和 timeout 安全 observation、handler 取消、step 脱敏日志，以及独立 SSE chunk/delta 聚合和稳定流协议错误。
+- 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
+  [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
+  动手实验、答案、排错与面试表达；这不代表对应周代码或验收已完成。
+- 已完成 [第 6-10 周 RAG 与评估资料学习总结](learning-log/2026-07/2026-07-30-weeks-06-10-rag-eval-summary.md)，并建立[第 7-10 周详细讲义](../study_materials/weeks_07_10/README.md)，覆盖引用与服务端过滤、query rewrite/hybrid/rerank、Hit@K/MRR/P95、golden set、数据质量和失败复现；这不代表对应周代码或验收已完成。
+- 已完成 [第 11-15 周状态持久化与可靠性资料学习总结](learning-log/2026-07/2026-07-30-weeks-11-15-state-reliability-summary.md)，并建立[第 11-15 周详细讲义](../study_materials/weeks_11_15/README.md)，覆盖 LangGraph state/graph、checkpoint/interrupt、人工审批、幂等/重试/取消、Agents SDK + DeepSeek 兼容性比较和 v0.3 故障注入；这不代表对应周代码或验收已完成。
+- 已完成 [第 16-20 周生产化、评估、安全与 MCP 资料学习总结](learning-log/2026-07/2026-07-30-weeks-16-20-production-mcp-summary.md)，并建立[第 16-20 周详细讲义](../study_materials/weeks_16_20/README.md)，覆盖分层 eval/CI 门禁、OpenTelemetry 脱敏 trace、prompt injection/SSRF/MCP 威胁、Python MCP Server 和 v0.4 生产化收口；这不代表对应周代码或验收已完成。
+- 已完成 [第 21-24 周作品集、部署与面试表达资料学习总结](learning-log/2026-07/2026-07-30-weeks-21-24-portfolio-release-summary.md)，并建立[第 21-24 周详细讲义](../study_materials/weeks_21_24/README.md)，覆盖作品集 README、10 分钟空环境复现、唯一配套工具打包、20 题 Q&A、系统设计、5 分钟演示和 v1.0 发布清单；这不代表对应周代码、部署、面试或发布验收已完成。
 
 ## 尚未完成
 
