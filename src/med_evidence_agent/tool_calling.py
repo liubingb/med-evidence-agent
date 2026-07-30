@@ -200,7 +200,7 @@ def get_source_metadata_tool_definition() -> dict[str, Any]:
         "type": "function",
         "function": {
             "name": GET_SOURCE_METADATA_TOOL_NAME,
-            "description": "Get simulated metadata for a known public PMID or NCT identifier.",
+            "description": "Get metadata for a known public PMID or NCT identifier.",
             "strict": True,
             "parameters": get_source_metadata_parameters_schema(),
         },

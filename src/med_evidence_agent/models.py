@@ -1,9 +1,9 @@
-"""公开医学证据查询使用的 Pydantic 数据模型。"""
+"""公开医学证据查询与来源记录使用的 Pydantic 数据模型。"""
 
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
 
 
 class QuestionType(StrEnum):
@@ -12,6 +12,44 @@ class QuestionType(StrEnum):
     GUIDELINE_SEARCH = "guideline_search"
     PAPER_SEARCH = "paper_search"
     TRIAL_SEARCH = "trial_search"
+
+
+class EvidenceSource(StrEnum):
+    """统一证据记录允许的数据来源。"""
+
+    PUBMED = "pubmed"
+    CLINICAL_TRIALS = "clinical_trials"
+
+
+class EvidenceRecord(BaseModel):
+    """可追溯到公开数据源的一条统一证据记录。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    source_id: str = Field(
+        pattern=r"^(PMID-\d+|NCT\d{8})$",
+        description="带数据源前缀的稳定公开来源标识。",
+    )
+    source_url: AnyHttpUrl = Field(description="可供人工核验的公开来源页面。")
+    source: EvidenceSource
+    title: str = Field(min_length=1, max_length=2000)
+    abstract: str | None = Field(default=None, max_length=100_000)
+    published_date: str | None = Field(
+        default=None,
+        min_length=4,
+        max_length=64,
+        description="数据源提供的完整或部分发布日期。",
+    )
+
+
+class EvidenceSearchResult(BaseModel):
+    """公开数据源搜索返回的统一、带来源记录集合。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    query: str = Field(min_length=3, max_length=300)
+    total_available: int = Field(ge=0)
+    records: list[EvidenceRecord] = Field(max_length=10)
 
 
 class EvidenceQuery(BaseModel):

@@ -21,6 +21,7 @@ from med_evidence_agent.errors import (
 )
 from med_evidence_agent.models import EvidenceQueryResult
 from med_evidence_agent.public_tools import build_public_tool_registry
+from med_evidence_agent.pubmed_client import PubMedClient
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.settings import Settings
 
@@ -68,7 +69,15 @@ def get_analyzer() -> AgentAnalyzer:
     )
     return AgentAnalyzer(
         model=model,
-        registry=build_public_tool_registry(),
+        registry=build_public_tool_registry(
+            pubmed_client=PubMedClient(
+                base_url=settings.pubmed_base_url,
+                timeout_seconds=settings.pubmed_timeout_seconds,
+                tool_name=settings.pubmed_tool_name,
+                email=settings.pubmed_email,
+            ),
+            pubmed_handler_timeout_seconds=(settings.pubmed_timeout_seconds * 2) + 1,
+        ),
         recorder=recorder,
     )
 

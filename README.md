@@ -232,6 +232,8 @@ uv run python -m labs.sprint_02.day_02_stream_demo
 启动 API（真实调用会在每次模型决策前检查本地每日 Token 预算）：
 
 ```bash
+# 建议在 .env 中填写有效联系邮箱，供 NCBI E-utilities 按官方规则识别调用方
+PUBMED_EMAIL=your-public-contact@example.com
 uv run uvicorn med_evidence_agent.api:app --reload
 ```
 
@@ -241,8 +243,10 @@ uv run uvicorn med_evidence_agent.api:app --reload
 {"topic": "2 型糖尿病运动干预的公开证据"}
 ```
 
-主项目当前只注册了工具合同，真实公开数据后端未实现时会返回 `tool_unavailable` observation，因此不会用
-模拟数据生成真实证据答案。第 1 周的单轮结构化能力保留在 `POST /structure`。
+`search_pubmed` 已连接公开 NCBI ESearch + EFetch：先取得 PMID，再返回经过 `EvidenceRecord` 校验的来源
+ID、公开 URL、标题、摘要和发布日期。网络、timeout、HTTP 与响应格式错误只以稳定脱敏 observation 回传；
+`search_trials` 和 `get_source_metadata` 后端仍返回 `tool_unavailable`。第 1 周的单轮结构化能力保留在
+`POST /structure`。
 
 服务启动后，可以重复执行第 1 周的 5 主题结构化验收：
 

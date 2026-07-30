@@ -1,7 +1,13 @@
 import pytest
 from pydantic import ValidationError
 
-from med_evidence_agent.models import EvidenceQuery, QuestionType, evidence_query_schema
+from med_evidence_agent.models import (
+    EvidenceQuery,
+    EvidenceRecord,
+    EvidenceSource,
+    QuestionType,
+    evidence_query_schema,
+)
 
 
 def test_evidence_query_normalizes_and_deduplicates_keywords() -> None:
@@ -69,3 +75,49 @@ def test_evidence_query_schema_contains_required_fields() -> None:
         "search_keywords",
     }
     assert schema["additionalProperties"] is False
+
+
+def test_evidence_record_preserves_traceable_public_source_fields() -> None:
+    record = EvidenceRecord.model_validate(
+        {
+            "source_id": "PMID-12345678",
+            "source_url": "https://pubmed.ncbi.nlm.nih.gov/12345678/",
+            "source": "pubmed",
+            "title": "  Public evidence title  ",
+            "abstract": "  Public abstract.  ",
+            "published_date": "2026-Jul-30",
+        }
+    )
+
+    assert record.source_id == "PMID-12345678"
+    assert str(record.source_url) == "https://pubmed.ncbi.nlm.nih.gov/12345678/"
+    assert record.source is EvidenceSource.PUBMED
+    assert record.title == "Public evidence title"
+    assert record.abstract == "Public abstract."
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("source_id", "PRIVATE-123"),
+        ("source_url", "file:///private/record"),
+        ("title", " "),
+        ("published_date", "26"),
+    ],
+)
+def test_evidence_record_rejects_untraceable_or_invalid_fields(
+    field: str,
+    value: object,
+) -> None:
+    payload = {
+        "source_id": "PMID-12345678",
+        "source_url": "https://pubmed.ncbi.nlm.nih.gov/12345678/",
+        "source": "pubmed",
+        "title": "Public evidence title",
+        "abstract": None,
+        "published_date": None,
+    }
+    payload[field] = value
+
+    with pytest.raises(ValidationError):
+        EvidenceRecord.model_validate(payload)

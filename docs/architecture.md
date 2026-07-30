@@ -14,6 +14,8 @@ RecordedDecisionModel → DailyTokenBudget → DeepSeekAgentModel（httpx.AsyncC
 Tool Call / answer / clarify / refuse
    ↓ Tool Call
 ToolRegistry → 参数校验 → timeout → 公开资料 handler
+   ↓ search_pubmed
+PubMedClient → NCBI ESearch(JSON) → EFetch(XML) → EvidenceRecord
    ↓
 role=tool observation → 下一次模型决策
    ↓
@@ -24,8 +26,15 @@ role=tool observation → 下一次模型决策
 3 次；第三次仍请求工具时不执行。工具错误只以安全 observation 回传，最终 `answer` 的来源 ID 必须来自此前
 可信工具结果，否则应用拒绝发布。
 
-三个工具合同已经注册，但真实 PubMed/ClinicalTrials 数据后端尚未实现。默认 handler 返回稳定
-`tool_unavailable`，因此不会把实验模拟数据冒充真实公开证据。Sprint 01 的单轮结构化能力保留在
+三个工具合同已经注册。`search_pubmed` 使用真实公开 NCBI E-utilities 后端：ESearch 获取相关 PMID，
+EFetch 获取标题、摘要和发布日期，再统一为包含 `source_id`、`source_url`、`source`、`title`、
+`abstract` 和 `published_date` 的 `EvidenceRecord`。记录顺序以 ESearch 结果为准，来源页面固定指向
+`pubmed.ncbi.nlm.nih.gov/{pmid}/`。
+
+客户端可注入 `httpx.AsyncClient`，自动测试使用 `MockTransport`，默认运行时按请求创建和关闭客户端。
+单次 HTTP timeout 与工具总 timeout 分层生效；timeout、网络、HTTP 和 JSON/XML/记录格式异常分别映射为
+稳定的安全 observation，不回传 NCBI 响应正文或底层网络错误消息。`search_trials` 和
+`get_source_metadata` 后端仍返回 `tool_unavailable`。Sprint 01 的单轮结构化能力保留在
 `POST /structure`。
 
 第 2 周另有一套尚未接入 DeepSeek 运行时的离线 Tool Calls 闭环：
@@ -119,8 +128,11 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 - `src/med_evidence_agent/agent_loop.py`：有界状态循环、工具 observation、重复保护、来源验证和脱敏 step 日志。
 - `src/med_evidence_agent/agent_model.py`：基于 `httpx.AsyncClient` 的 DeepSeek 非流式决策适配，校验单 Tool Call 或结构化终态。
 - `src/med_evidence_agent/agent_service.py`：逐轮预算、模型元数据记录、Loop 调用与公开 API 响应装配。
-- `src/med_evidence_agent/public_tools.py`：三个主项目工具合同的注册入口；真实数据后端未实现前明确返回不可用。
-- `src/med_evidence_agent/models.py`：`EvidenceQuery`、Token usage 和成功结果模型及 JSON Schema。
+- `src/med_evidence_agent/public_tools.py`：三个主项目工具合同的注册入口；连接真实 PubMed handler，未实现的
+  ClinicalTrials 和来源详情 handler 明确返回不可用。
+- `src/med_evidence_agent/pubmed_client.py`：可注入的 NCBI ESearch/EFetch 异步客户端、XML 解析和安全错误映射。
+- `src/med_evidence_agent/models.py`：`EvidenceQuery`、`EvidenceSource`、`EvidenceRecord`、Token usage
+  和成功结果模型及 JSON Schema。
 - `src/med_evidence_agent/deepseek_client.py`：支持 JSON Output 分析和真实单轮 strict Tool Call，请求后提取并校验模型响应。
 - `src/med_evidence_agent/tool_calling.py`：三个 strict 工具合同、强制单工具或 `auto` 请求体、`ToolCall` 响应模型和首个调用提取；不执行网络请求。
 - `src/med_evidence_agent/tool_registry.py`：用冻结 `dataclass` 保存工具定义与超时，按精确名称查找白名单，校验 JSON 参数后限时执行异步 handler。

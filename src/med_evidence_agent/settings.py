@@ -26,12 +26,32 @@ class Settings(BaseSettings):
     deepseek_max_tokens: int = Field(default=512, ge=64, le=4096)
     deepseek_daily_token_budget: int = Field(default=50_000, ge=1)
     deepseek_run_log_path: Path = Path("labs/sprint_01/runs.jsonl")
+    pubmed_base_url: str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
+    pubmed_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    pubmed_tool_name: str = "med_evidence_agent"
+    pubmed_email: str | None = None
 
-    @field_validator("deepseek_base_url", "deepseek_tool_base_url")
+    @field_validator("deepseek_base_url", "deepseek_tool_base_url", "pubmed_base_url")
     @classmethod
     def normalize_base_url(cls, value: str) -> str:
         """去掉末尾斜杠，避免拼 URL 时出现双斜杠。"""
         return value.rstrip("/")
+
+    @field_validator("pubmed_tool_name")
+    @classmethod
+    def validate_pubmed_tool_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized or " " in normalized:
+            raise ValueError("PUBMED_TOOL_NAME 不能为空或包含空格")
+        return normalized
+
+    @field_validator("pubmed_email")
+    @classmethod
+    def normalize_pubmed_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
 
     @classmethod
     def from_env(cls) -> "Settings":

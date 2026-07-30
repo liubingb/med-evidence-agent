@@ -7,13 +7,13 @@
 ## 当前阶段
 
 - 当前执行模式：约 20 天的面试 MVP 纵向交付；24 周路线保留为知识地图，不再作为当前开发节奏。
-- 当前基线：Sprint 02 核心代码和 15 条主项目集成用例已完成，尚待形成可追踪 Git 提交。
+- 当前基线：有界 Agent Loop、15 条主项目集成用例、真实 PubMed 后端和统一证据模型已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 当前目标：在不破坏 `analyze -> tool -> observe -> clarify/refuse -> answer` 的前提下，接入真实 PubMed
-  公开资料后端和统一证据模型。
+- 当前目标：基于真实 `EvidenceRecord` 建立确定性 chunk 和 BM25 baseline，开始最小可重建 RAG。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
-- 当前验收：新增 15 条主项目集成用例；Ruff、格式和全量 100 项测试通过。
+- 当前验收：15 条 Agent 主链集成用例继续通过；PubMed 使用 `MockTransport` 覆盖正常、空结果、timeout、
+  网络、HTTP、非法 JSON/XML 和记录缺失，并完成 1 次真实公开查询 smoke；全量 119 项测试通过。
 - 交付范围：[20 天面试版 AI Agent 交付计划](interview-mvp-plan.md)。
 
 ## 第 1 周收口结果
@@ -65,7 +65,7 @@
 - 已确认 thinking mode 不支持指定函数 `tool_choice`，单轮确定性验收显式关闭 thinking；真实 Tool Call 的可选 `index` 字段已进入响应合同。
 - Tool Call 账本只记录 request ID、延迟、usage 和工具名，不记录 arguments、Prompt、密钥或工具结果正文。
 - 已新增 [第二周代码总结与调用链路](learning-log/2026-07/2026-07-23-week-02-code-summary.md)，集中说明文件职责、阅读顺序、注册/执行区别和真实单轮链路。
-- 当前仓库检查通过：Ruff 与格式无问题，`uv run pytest` 为 100 passed。
+- 当前仓库检查通过：Ruff 与格式无问题，`uv run pytest` 为 119 passed。
 - 已创建不含 `.env` 和运行日志的首次 Git 基线提交。
 - 已完成 [第 3 周知识地图与学习讲义](learning-log/2026-07/2026-07-26-week-03-agent-loop-theory.md)，按学习顺序整理多轮 Tool Calls、流式输出、asyncio、Agent Loop、超时、日志和测试。
 - 已建立 `labs/sprint_02/`，完成 Day 1 脚本化 Fake Model、有界异步 Loop、`role=tool` 消息回传、规范化重复指纹，以及成功/重复/最大步数自动测试。
@@ -78,7 +78,18 @@
   脱敏 trace 回放、输入拦截、非法参数、未知工具、timeout 取消、重复调用和最大步数。
 - 已将 `AGENTS.md`、根 README 和路线图切换为项目级直接交付规则；`exercises/`、`labs/` 与按周 Sprint
   流程冻结为历史资料。
-- 主项目注册了三个公开资料工具合同；真实数据后端未实现前明确返回 `tool_unavailable`，不会用模拟数据冒充真实公开证据。
+- 主项目三个公开资料工具合同继续保持白名单和严格参数校验；只替换 `search_pubmed` 的正式 handler，不改
+  Agent Loop 合同。
+- 已实现可注入 `httpx.AsyncClient` 的异步 `PubMedClient`，通过 NCBI ESearch JSON 获取 PMID，再通过
+  EFetch XML 获取标题、结构化摘要和发布日期。
+- 已建立统一 `EvidenceSource`、`EvidenceRecord` 和 `EvidenceSearchResult`，每条 PubMed 记录保留
+  `PMID-*`、公开来源 URL、数据源、标题、摘要和完整或部分发布日期。
+- PubMed timeout、网络、HTTP、JSON/XML 和记录不完整错误均映射为稳定脱敏 observation，不保存上游正文
+  或底层网络错误消息。
+- 正式 `search_pubmed` handler 已接入工具注册表；`search_trials` 和 `get_source_metadata` 仍明确返回
+  `tool_unavailable`。
+- 已用公开主题 `type 2 diabetes exercise systematic review` 完成 1 次真实 smoke，成功解析
+  `PMID-30553010`；自动测试仍默认完全离线。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
   动手实验、答案、排错与面试表达；这不代表对应周代码或验收已完成。
@@ -90,14 +101,13 @@
 
 ## 尚未完成
 
-- 真实公开资料 API 访问未实现；主项目三个 handler 当前明确返回 `tool_unavailable`，模拟 handler 只留在实验目录。
-- 统一证据模型、最小 RAG、golden set、离线 eval、Docker 和 CI 尚未实现。
-- 当前 Agent Loop 与 15 条集成用例相关修改尚未形成可追踪 Git 提交。
+- ClinicalTrials 与来源详情真实后端未实现；对应 handler 继续返回 `tool_unavailable`。
+- 确定性 chunk、BM25、向量检索、golden set、离线 eval、Docker 和 CI 尚未实现。
 
 ## 下一次会话建议
 
-唯一下一步：实现可注入 `httpx.AsyncClient`、带 timeout 和安全错误映射的 PubMed 客户端，建立统一
-`EvidenceRecord` 输出模型，并用 `MockTransport` 完成离线自动测试后接入正式工具注册表。
+唯一下一步：为 `EvidenceRecord` 实现版本化、确定性的文本清洗与 chunk 模型，建立可重建的本地语料文件和
+BM25 baseline，并用固定公开样例验证查询能够命中预期 `source_id`。
 
 ## 已知风险与阻塞
 
@@ -105,7 +115,9 @@
 - 当前预算按 UTC 日期和已完成调用的实际 `usage` 统计；并发请求可能竞态，且预算下方的最后一次调用可能使实际值超过上限，正式系统需要原子预留。
 - 默认预算提高到 50000 后，单日潜在用量也随之提高；需要时通过环境变量主动调低。
 - HTTP 200 但本地响应解析失败时也可能消耗 Token；当前账本只累计成功记录中的 usage，可能低估真实消耗。
-- `/analyze` 的真实模型链路已经可用，但主项目公开资料工具后端仍未接通，因此当前只能可靠收敛到 `clarify/refuse`；带真实来源的 `answer` 需要后续公开数据源能力。
+- `/analyze` 的 DeepSeek + PubMed 路径会产生真实模型 Token 成本并访问 NCBI；默认自动测试只使用 Fake、
+  dependency override 和 `MockTransport`。
+- 当前未实现跨请求速率限制；NCBI 无 API key 的调用应保持每秒不超过 3 次，高并发前需要增加限速或配置 API key。
 
 ## 更新规则
 

@@ -59,9 +59,9 @@
 - [x] DeepSeek 非流式异步模型适配、逐轮预算和安全运行记录；
 - [x] FastAPI `/analyze` 接入 Agent 主链；
 - [x] 15 条主项目集成用例，覆盖正常、异常、安全和 trace 回放；
-- [x] Ruff、格式检查和全量 100 项测试通过；
-- [ ] 真实公开医学资料后端；
-- [ ] 统一证据模型与最小 RAG；
+- [x] Ruff、格式检查和全量 119 项测试通过；
+- [x] 真实 PubMed 公开资料后端与统一 `EvidenceRecord`；
+- [ ] 最小 RAG；
 - [ ] golden set、离线 eval 和质量报告；
 - [ ] Docker、CI 和面试演示收口。
 
