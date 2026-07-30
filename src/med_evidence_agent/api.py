@@ -1,10 +1,17 @@
-"""Sprint 01 的最小 FastAPI 接口。"""
+"""公开医学证据结构化与有界 Agent Loop 的 FastAPI 接口。"""
 
+from inspect import isawaitable
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from med_evidence_agent.agent_model import DeepSeekAgentModel
+from med_evidence_agent.agent_service import (
+    AgentAnalysisResult,
+    AgentAnalyzer,
+    RecordedDecisionModel,
+)
 from med_evidence_agent.analyzer import DailyTokenBudget, EvidenceAnalyzer
 from med_evidence_agent.deepseek_client import DeepSeekClient
 from med_evidence_agent.errors import (
@@ -13,6 +20,7 @@ from med_evidence_agent.errors import (
     DeepSeekTimeoutError,
 )
 from med_evidence_agent.models import EvidenceQueryResult
+from med_evidence_agent.public_tools import build_public_tool_registry
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.settings import Settings
 
@@ -48,7 +56,25 @@ class AnalyzeRequest(BaseModel):
         return value
 
 
-def get_analyzer() -> EvidenceAnalyzer:
+def get_analyzer() -> AgentAnalyzer:
+    """构造每个请求独立的异步 Agent 服务。"""
+    settings = Settings.from_env()
+    recorder = RunRecorder(settings.deepseek_run_log_path)
+    budget = DailyTokenBudget(recorder, settings.deepseek_daily_token_budget)
+    model = RecordedDecisionModel(
+        client=DeepSeekAgentModel(settings),
+        recorder=recorder,
+        budget=budget,
+    )
+    return AgentAnalyzer(
+        model=model,
+        registry=build_public_tool_registry(),
+        recorder=recorder,
+    )
+
+
+def get_structured_analyzer() -> EvidenceAnalyzer:
+    """保留 Sprint 01 单轮结构化能力，供 ``/structure`` 使用。"""
     settings = Settings.from_env()
     recorder = RunRecorder(settings.deepseek_run_log_path)
     return EvidenceAnalyzer(
@@ -75,11 +101,28 @@ def _safe_error_detail(error: DeepSeekClientError) -> dict[str, object]:
     return {key: value for key, value in record.items() if key in allowed_fields}
 
 
-@app.post("/analyze", response_model=EvidenceQueryResult)
-def analyze(
+@app.post("/analyze", response_model=AgentAnalysisResult | EvidenceQueryResult)
+async def analyze(
     request: AnalyzeRequest,
-    analyzer: Annotated[EvidenceAnalyzer, Depends(get_analyzer)],
+    analyzer: Annotated[AgentAnalyzer, Depends(get_analyzer)],
+) -> AgentAnalysisResult | EvidenceQueryResult:
+    try:
+        result = analyzer.analyze(request.topic)
+        return await result if isawaitable(result) else result
+    except DailyTokenBudgetExceeded as error:
+        raise HTTPException(status_code=429, detail=_safe_error_detail(error)) from error
+    except DeepSeekTimeoutError as error:
+        raise HTTPException(status_code=504, detail=_safe_error_detail(error)) from error
+    except DeepSeekClientError as error:
+        raise HTTPException(status_code=502, detail=_safe_error_detail(error)) from error
+
+
+@app.post("/structure", response_model=EvidenceQueryResult)
+def structure(
+    request: AnalyzeRequest,
+    analyzer: Annotated[EvidenceAnalyzer, Depends(get_structured_analyzer)],
 ) -> EvidenceQueryResult:
+    """保留不调用工具的单轮结构化入口。"""
     try:
         return analyzer.analyze(request.topic)
     except DailyTokenBudgetExceeded as error:

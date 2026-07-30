@@ -5,16 +5,28 @@
 ## 当前最小闭环
 
 ```text
-CLI / FastAPI POST /analyze
+FastAPI POST /analyze
    ↓
-EvidenceAnalyzer → DailyTokenBudget → RunRecorder（读取 UTC 当日 usage）
-   ↓ 预算可用
-DeepSeekClient → DeepSeek API → EvidenceQuery（Pydantic 校验）
+AgentAnalyzer → AgentLoop（最多 3 次模型决策）
    ↓
-EvidenceQueryResult → RunRecorder → labs/sprint_01/runs.jsonl
+RecordedDecisionModel → DailyTokenBudget → DeepSeekAgentModel（httpx.AsyncClient）
+   ↓
+Tool Call / answer / clarify / refuse
+   ↓ Tool Call
+ToolRegistry → 参数校验 → timeout → 公开资料 handler
+   ↓
+role=tool observation → 下一次模型决策
+   ↓
+来源交叉验证 → AgentAnalysisResult + RunRecorder
 ```
 
-当前主项目是带本地预算保护的一次模型 API 调用，以及该能力的最小 HTTP 入口；尚未接入工具循环、检索、记忆、工作流或多 Agent 协作。Sprint 02 已开始用离线实验验证 Agent Loop，但尚未迁入 `src/`。
+`POST /analyze` 已接入非流式异步 Agent Loop。每次真实模型请求前都检查本地每日 Token 预算，模型最多决策
+3 次；第三次仍请求工具时不执行。工具错误只以安全 observation 回传，最终 `answer` 的来源 ID 必须来自此前
+可信工具结果，否则应用拒绝发布。
+
+三个工具合同已经注册，但真实 PubMed/ClinicalTrials 数据后端尚未实现。默认 handler 返回稳定
+`tool_unavailable`，因此不会把实验模拟数据冒充真实公开证据。Sprint 01 的单轮结构化能力保留在
+`POST /structure`。
 
 第 2 周另有一套尚未接入 DeepSeek 运行时的离线 Tool Calls 闭环：
 
@@ -68,14 +80,14 @@ ToolRegistry 参数校验与限时执行
 
 真实链路不会把工具结果作为 `role=tool` 消息回传模型，因此仍是单轮 Tool Call，不是 Agent Loop。
 
-Sprint 02 Day 1-2 增加了一套尚未接入主项目的离线 Agent Loop 实验：
+Sprint 02 的离线 Agent Loop 实验现已复用主项目正式实现：
 
 ```text
 公开医学主题
    ↓
 ScriptedModel.decide(messages)（固定响应，不访问 DeepSeek）
    ↓
-ToolCallDecision
+主项目 AgentLoop / ToolCallDecision
    ↓
 工具名 + Pydantic 规范化参数 → SHA-256 调用指纹
    ↓ 首次调用
@@ -84,30 +96,35 @@ ToolRegistry 校验并限时执行模拟 handler
 assistant(tool_calls) + tool(tool_call_id, result)
    ↓
 ScriptedModel.decide(updated_messages)
-   ├─ answer → 带模拟来源的终态
+   ├─ answer → 来源必须存在于可信工具 observation
    ├─ 非法/未知/超时 → 安全 role=tool observation → clarify/refuse
    ├─ 相同调用 → repeated_tool_call，不再次执行
    └─ 第三次仍调用工具 → max_steps_exceeded，不执行该调用
 ```
 
 step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID，不保存 Prompt、arguments 或工具结果正文。
+运行账本另保存模型、request ID、延迟和 usage，并对每个模型轮次分别记账。
 
 流式输出保持为独立离线实验：`stream_reader.py` 从固定 SSE 行中忽略空行和 keep-alive，分别聚合
 `reasoning_content` 与 `content` delta，保存 `finish_reason` 和 usage，并要求以 `[DONE]` 正常结束。它尚未
 接入 Agent Loop 或真实 HTTP Client。
 
-真实异步模型 Client、FastAPI 接入和 15 条用例仍未实现。
+15 条主项目集成用例已完成；流式输出没有接入当前 Agent Loop。
 
 ## 代码职责
 
 - `src/med_evidence_agent/settings.py`：项目级配置入口，读取密钥、模型、超时、单次输出上限、每日 Token 预算和账本路径。
 - `src/med_evidence_agent/analyzer.py`：在结构化分析或真实 Tool Call 前检查 UTC 当日 Token 预算，并统一记录成功与错误。
-- `src/med_evidence_agent/api.py`：最小 FastAPI `POST /analyze`，使用明确的请求/响应模型和安全错误映射。
+- `src/med_evidence_agent/api.py`：FastAPI `POST /analyze` 异步 Agent 入口与兼容的 `POST /structure` 单轮结构化入口。
+- `src/med_evidence_agent/agent_loop.py`：有界状态循环、工具 observation、重复保护、来源验证和脱敏 step 日志。
+- `src/med_evidence_agent/agent_model.py`：基于 `httpx.AsyncClient` 的 DeepSeek 非流式决策适配，校验单 Tool Call 或结构化终态。
+- `src/med_evidence_agent/agent_service.py`：逐轮预算、模型元数据记录、Loop 调用与公开 API 响应装配。
+- `src/med_evidence_agent/public_tools.py`：三个主项目工具合同的注册入口；真实数据后端未实现前明确返回不可用。
 - `src/med_evidence_agent/models.py`：`EvidenceQuery`、Token usage 和成功结果模型及 JSON Schema。
 - `src/med_evidence_agent/deepseek_client.py`：支持 JSON Output 分析和真实单轮 strict Tool Call，请求后提取并校验模型响应。
 - `src/med_evidence_agent/tool_calling.py`：三个 strict 工具合同、强制单工具或 `auto` 请求体、`ToolCall` 响应模型和首个调用提取；不执行网络请求。
 - `src/med_evidence_agent/tool_registry.py`：用冻结 `dataclass` 保存工具定义与超时，按精确名称查找白名单，校验 JSON 参数后限时执行异步 handler。
-- `src/med_evidence_agent/tool_errors.py`：无效 Tool Call、未知工具、非法参数和工具超时的稳定安全错误，不记录参数正文。
+- `src/med_evidence_agent/tool_errors.py`：无效 Tool Call、未知工具、非法参数、工具超时和后端不可用的稳定安全错误。
 - `src/med_evidence_agent/errors.py`：HTTP、超时、网络和响应错误的统一分类。
 - `src/med_evidence_agent/run_log.py`：不记录密钥、上游错误消息、完整 Prompt 或 Tool arguments 的本地 JSONL 记录器，并统计 UTC 每日 Token。
 - `src/med_evidence_agent/__main__.py`：当前包启动与环境自检入口。
@@ -119,12 +136,14 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 - `labs/sprint_01/tool_registry_demo.py`：用固定模拟模型响应演示三类选择、非法参数、未知工具和超时；不访问外部服务。
 - `labs/sprint_01/real_single_tool_call.py`：受预算保护地发送三个真实 Tool 定义，执行模型返回的第一个本地模拟工具，然后停止。
 - `labs/sprint_01/runs.jsonl`：本地 JSON Lines 调用账本，已被 Git 忽略。
-- `labs/sprint_02/agent_loop.py`：Day 1-2 离线实验，定义异步模型接口、脚本化 Fake Model、终态、重复指纹、安全 observation、step 日志和最多 3 次模型决策的 Loop。
+- `labs/sprint_02/agent_loop.py`：只保留脚本化 Fake Model 和构造 helper，直接导入主项目 Agent Loop。
 - `labs/sprint_02/day_01_agent_loop_demo.py`：运行成功与重复调用两个固定场景，不读取密钥、不访问网络。
 - `labs/sprint_02/day_02_agent_loop_demo.py`：运行非法参数、未知工具和 timeout 三个固定收敛场景。
 - `labs/sprint_02/stream_reader.py`：离线聚合 SSE chunk/delta，并返回稳定流协议错误。
 - `labs/sprint_02/day_02_stream_demo.py`：演示 content、reasoning、finish reason 和 usage 聚合。
 - `tests/`：主项目自动化测试。
+- `tests/test_agent_integration.py`：15 条离线主项目集成用例，组合脚本化模型、正式服务、工具注册表、
+  FastAPI dependency override、timeout 取消和脱敏 trace 回放。
 
 ## 计划中的演进
 

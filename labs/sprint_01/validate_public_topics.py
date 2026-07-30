@@ -1,4 +1,4 @@
-"""通过本地 FastAPI /analyze 验证 5 个固定的公开医学主题。
+"""通过本地 FastAPI /structure 验证 5 个固定的公开医学主题。
 
 先在另一个终端启动：
     uv run uvicorn med_evidence_agent.api:app
@@ -13,7 +13,7 @@ import httpx
 
 from med_evidence_agent.models import EvidenceQueryResult
 
-ANALYZE_URL = "http://127.0.0.1:8000/analyze"
+ANALYZE_URL = "http://127.0.0.1:8000/structure"
 PUBLIC_TOPICS = (
     "2 型糖尿病运动干预的公开临床指南",
     "成人高血压限盐干预的公开系统综述与随机对照研究",

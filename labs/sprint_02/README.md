@@ -3,23 +3,24 @@
 Sprint 02 覆盖第 3-4 周。第 3 周先用离线 Fake Model 和模拟工具证明一个有界 Agent Loop 可以安全收敛，
 再接入主项目；第 4 周集中补 FastAPI testing、fixture、mock 和异常回放。
 
-## 当前状态：第 3 周 Day 2 已完成
+## 当前状态：第 3 周核心代码与 15 条主项目集成用例完成
 
 Day 1 建立成功、重复调用和最大步数路径；Day 2 将非法参数、未知工具和 timeout 转换为安全
-`role=tool` observation，并增加不记录 Prompt、arguments 或结果正文的 step 日志。流式输出继续作为独立的
-离线 SSE 聚合实验，不与首个 Agent Loop 混合。
+`role=tool` observation，并增加不记录 Prompt、arguments 或结果正文的 step 日志。之后已完成主项目提炼与
+真实异步模型接入；流式输出继续作为独立离线 SSE 聚合实验，不与首个 Agent Loop 混合。
 
 第 4-6 周的[集中预习资料](../../study_materials/weeks_04_06/README.md)已经整理，但只用于提前学习，不计入
-Sprint 02 或后续 Sprint 的代码进度与验收。当前仍先完成第 3 周主项目提炼评审。
-第 7-10 周的[RAG 可靠性学习总结](../../study_materials/weeks_07_10/README.md)也已完成，真实进度和唯一下一步不变。
+Sprint 02 或后续 Sprint 的代码进度与验收。主项目集成用例现已关闭；后续按
+[20 天面试 MVP 计划](../../docs/interview-mvp-plan.md)推进真实数据、RAG、eval 和工程化。
+第 7-10 周的[RAG 可靠性学习总结](../../study_materials/weeks_07_10/README.md)也已完成，不改变当前真实进度。
 第 11-15 周的[状态持久化与可靠性学习总结](../../study_materials/weeks_11_15/README.md)也已完成，仍不代表后续
 Sprint 的代码或验收已经开始。
-第 16-20 周的[生产化、评估、安全与 MCP 学习总结](../../study_materials/weeks_16_20/README.md)也已完成；当前仍只处理
-第 3 周主项目提炼评审，不提前接入 CI eval、OpenTelemetry 或 MCP。
+第 16-20 周的[生产化、评估、安全与 MCP 学习总结](../../study_materials/weeks_16_20/README.md)也已完成；当前不提前
+接入 CI eval、OpenTelemetry 或 MCP。
 第 21-24 周的[作品集、部署与面试表达学习总结](../../study_materials/weeks_21_24/README.md)也已完成；这只是最终阶段
 预习，不代表 README 重构、配套工具打包、部署或 v1.0 已开始。
 基于当前真实代码证据整理的[AI Agent 面试专稿](../../study_materials/interview/README.md)也已完成；这项文档工作
-不改变 Sprint 02 状态，唯一下一步仍是第 3 周主项目提炼评审。
+不改变 Sprint 02 状态。
 
 ## Day 1 目标
 
@@ -73,7 +74,8 @@ uv run pytest tests/test_agent_loop_errors.py tests/test_stream_reader.py tests/
 - [x] CLI 不读取 API Key、不发送网络请求。
 - [x] 失败、未知工具、非法参数和 timeout observation 已在 Day 2 完成。
 - [x] 流式 chunk/delta 聚合已在 Day 2 独立实验完成。
-- [ ] 主项目接入和 15 条用例尚未开始。
+- [x] Loop 正式实现已迁入主项目，实验改为复用正式模块。
+- [x] 15 条主项目集成用例覆盖正常、异常、安全和脱敏 trace 回放。
 
 ## Day 2 调用链
 
@@ -105,11 +107,34 @@ ToolCallDecision
 - [x] SSE 聚合器忽略 keep-alive，聚合 content/reasoning/usage，并要求 `[DONE]`。
 - [x] 损坏 JSON、非法 delta 和缺少 `[DONE]` 返回稳定 `stream_error`。
 - [x] 两组 Day 2 CLI 不读取 API Key、不访问网络。
-- [x] Ruff、格式和全量 85 tests 通过。
-- [ ] 真实异步 DeepSeek Client、主项目接入和 15 条用例尚未开始。
+- [x] Ruff、格式和全量 100 tests 通过。
+- [x] 真实异步 DeepSeek 模型适配与主项目接入完成。
+- [x] 15 条主项目集成用例全部通过。
 
-## 阶段性提炼结论
+## 第 3 周主项目提炼结论
 
-Day 1-2 代码暂时保留在 `labs/sprint_02/`，作为状态、消息、错误 observation 和流式协议实验；Day 3 先执行
-主项目提炼评审，再决定哪些类型、循环控制、日志和流式合同应迁入 `src/med_evidence_agent/`。当前不在主项目
-保留第二套正式实现。
+| 分类 | 结论 |
+| --- | --- |
+| 迁入主项目 | 有界 Loop、终态合同、重复指纹、错误 observation、来源校验、step 日志、异步 DeepSeek 适配、逐轮预算与 FastAPI 接入 |
+| 保留为学习样例 | `ScriptedModel`、固定场景 CLI、模拟 handler、固定 SSE 聚合器 |
+| 暂不迁入 | 流式 SSE 聚合；本周不与 Tool Calls Loop 混合 |
+| 废弃/重做 | 实验目录中的重复 Loop 实现；现已改为直接导入正式模块 |
+
+正式调用链：
+
+```text
+POST /analyze
+  -> AgentAnalyzer
+  -> RecordedDecisionModel（逐轮预算和安全记录）
+  -> DeepSeekAgentModel（httpx.AsyncClient）
+  -> AgentLoop（最多 3 次决策）
+  -> ToolRegistry 参数校验与 timeout
+  -> role=tool observation
+  -> answer / clarify / refuse
+```
+
+`answer` 的来源必须出现在先前可信工具 observation 中，否则应用返回 `refuse`。主项目目前只注册工具合同；
+真实 PubMed/ClinicalTrials 后端尚未实现时返回 `tool_unavailable`，不会把实验模拟记录当成真实证据。
+
+新增 `tests/test_agent_integration.py`，以脚本化模型、正式 `AgentAnalyzer`、正式 `ToolRegistry`、FastAPI
+dependency override 和临时运行账本完成 15 条离线集成验收。全量 100 项测试通过；正式 Git 提交仍待形成。

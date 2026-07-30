@@ -68,6 +68,63 @@ class RunRecorder:
         self._append(record)
         return record
 
+    def record_agent_model_success(
+        self,
+        *,
+        request_id: str | None,
+        model: str,
+        latency_ms: int,
+        usage: dict[str, Any],
+        decision_type: str,
+    ) -> dict[str, Any]:
+        """记录一次 Agent 模型决策，不保存消息历史或模型输出正文。"""
+        record = {
+            "started_at": datetime.now(UTC).isoformat(),
+            "status": "success",
+            "model": model,
+            "request_id": request_id,
+            "latency_ms": latency_ms,
+            "usage": usage,
+            "schema_name": "AgentDecision",
+            "decision_type": decision_type,
+        }
+        self._append(record)
+        return record
+
+    def record_agent_model_error(self, error: DeepSeekClientError) -> dict[str, Any]:
+        """记录 Agent 模型错误，不保存 Prompt、消息历史或上游错误正文。"""
+        error_fields = error.to_record()
+        error_fields.pop("error_message", None)
+        record = {
+            "started_at": datetime.now(UTC).isoformat(),
+            **error_fields,
+            "schema_name": "AgentDecision",
+        }
+        self._append(record)
+        return record
+
+    def record_agent_run(
+        self,
+        *,
+        status: str,
+        steps_used: int,
+        tool_execution_count: int,
+        source_count: int,
+        step_logs: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """记录可诊断控制流；不保存输入、参数、工具结果或最终正文。"""
+        record = {
+            "started_at": datetime.now(UTC).isoformat(),
+            "status": status,
+            "schema_name": "AgentRun",
+            "steps_used": steps_used,
+            "tool_execution_count": tool_execution_count,
+            "source_count": source_count,
+            "step_logs": step_logs,
+        }
+        self._append(record)
+        return record
+
     def total_tokens_for_date(self, target_date: date | None = None) -> int:
         """统计 UTC 日期内成功调用的总 Token；日志损坏时安全地阻止调用。"""
         if not self.path.exists():

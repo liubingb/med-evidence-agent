@@ -5,37 +5,41 @@
 ## 项目目标
 
 - 主语言是 Python 3.12，依赖与命令统一使用 `uv`。
-- 24 周只持续演进一个主项目：`med-evidence-agent`。
-- `exercises/` 用于单项 Python 练习，`labs/` 用于可独立验收的阶段实验，`src/med_evidence_agent/` 用于主项目可复用代码。
+- 当前执行模式是约 20 天的面试 MVP 交付，只持续演进一个主项目：`med-evidence-agent`。
+- 只编写项目级代码：核心实现放入 `src/med_evidence_agent/`，自动测试放入 `tests/`，数据导入、索引、
+  eval 和运维命令放入 `scripts/`。
+- `exercises/`、`labs/` 和 24 周 Sprint 路线已冻结为历史学习资料；不再新增每周练习、Sprint Demo 或实验后
+  再迁移的双份实现。
 - 当前主线是公开医学证据整理，不是诊断或治疗系统。
+- 当前范围与每日顺序以 `docs/interview-mvp-plan.md` 和 `docs/project-status.md` 为准。
 
 ## 每个会话开始时
 
-1. 阅读 `README.md`、`docs/project-status.md`、`docs/roadmap.md`、`docs/architecture.md` 和 `docs/data-boundary.md`。
-2. 阅读当前 `labs/sprint_xx/README.md` 的目标、状态与验收点。
-3. 检查 `git status` 和最近提交，保留用户已有修改，不覆盖无关文件。
-4. 从 `docs/project-status.md` 确认当前周、实验状态、主项目提炼状态和唯一下一步。
-5. 明确本次会话只处理一个可验证目标，避免提前实现后续 Sprint。
+1. 阅读 `README.md`、`docs/project-status.md`、`docs/interview-mvp-plan.md`、`docs/architecture.md` 和
+   `docs/data-boundary.md`。
+2. 检查 `git status` 和最近提交，保留用户已有修改，不覆盖无关文件。
+3. 从 `docs/project-status.md` 确认当前完成项、阻塞项和唯一下一步。
+4. 明确本次会话只处理一个可验证的项目目标，避免同时铺开后续能力。
+5. 只有维护历史代码时才阅读对应 `labs/sprint_xx/README.md`；正常项目开发不进入 `exercises/` 或 `labs/`。
 
-## 每周实验到主项目的提炼评审
+## 项目级直接交付
 
-每周都必须执行一次“主项目提炼评审”，但不要求把所有实验代码都迁入主项目：
+所有新能力直接进入主项目，不再执行“先做周实验、再提炼迁移”的流程：
 
-1. 先在 `labs/sprint_xx/` 完成本周最小实验和实验验收。
-2. 将实验产物逐项分类为“迁入主项目”“保留为学习样例”或“废弃/重做”。
-3. 只有可复用、满足安全边界且准备补测试的能力才迁入 `src/med_evidence_agent/`。
-4. 迁入后让实验脚本尽量调用主项目模块，不长期保留两套重复实现。
-5. 主项目测试统一放在 `tests/`；实验专用样例和数据留在对应 `labs/sprint_xx/`。
-6. 即使本周没有代码值得迁入，也要在当前 Sprint README 和 `docs/project-status.md` 记录“不迁入”的原因。
+1. 先定义输入、输出、失败状态、安全边界和验收条件。
+2. 在 `src/med_evidence_agent/` 实现可复用核心逻辑，避免单文件 Demo 和重复实现。
+3. 在 `tests/` 增加单元、组件或集成测试；外部服务默认使用 Fake、MockTransport 或固定公开样例。
+4. 只有数据导入、索引重建、eval、smoke 或运维入口放入 `scripts/`，脚本必须调用正式包能力。
+5. 不新增 Python 语法练习、每周实验、教学 CLI 或只为展示概念存在的占位模块。
+6. 重要架构取舍写入 `docs/decisions/`；当前状态和唯一下一步写入 `docs/project-status.md`。
 
-一周只有同时满足以下条件才算结束：
+一个项目目标只有同时满足以下条件才算完成：
 
-- 本周阅读与实验目标完成；
-- 实验验收通过；
-- 主项目提炼评审有明确结论；
-- 应迁入的代码已进入 `src/` 并有相应测试，或已记录不迁入原因；
-- 当前 Sprint README 和 `docs/project-status.md` 已更新；
-- 已形成可追踪的 Git 提交。
+- 核心实现已进入 `src/`，相关命令进入必要的 `scripts/`；
+- 正常、异常、安全和资源边界有相称的自动测试；
+- Ruff、格式和相关回归通过；
+- 架构、状态、README 或决策文档已按实际变化同步；
+- 已形成范围清晰、可追踪的 Git 提交。
 
 ## 学习记录约定
 
@@ -43,14 +47,15 @@
 - 每个月使用 `docs/learning-log/YYYY-MM/` 目录；目录中的 `README.md` 只保存当月主题索引。
 - 每个独立主题写入 `docs/learning-log/YYYY-MM/YYYY-MM-DD-topic.md`；同一主题跨会话更新原文件，不按会话新建。
 - 月份变化时创建新的月份目录和月份索引，并在总索引新增一行。
-- `docs/project-status.md` 只记录当前状态和下一步，过时过程移入当月学习记录或 Sprint README。
+- 只有实际发生文档阅读、技术学习或面试总结时才更新学习记录；日常项目编码不强制写学习笔记。
+- `docs/project-status.md` 只记录当前状态和下一步，过时过程移入决策记录、相关项目文档或 Git 历史。
 
 ## 编码约定
 
 - 新的可复用代码优先放入 `src/med_evidence_agent/`，不要长期堆在单文件 Demo 中。
 - API 输入输出使用明确的数据模型和类型标注；外部请求必须设置超时并处理异常。
-- 测试放入 `tests/`；固定实验可以在对应 `labs/sprint_xx/` 保留少量专用测试或样例。
-- 除非当前 Sprint 明确要求，不新增大型 Agent 框架。
+- 测试统一放入 `tests/`；不为新能力在 `labs/` 建立第二套实现或专用测试。
+- 除非 `docs/interview-mvp-plan.md` 或新的技术决策明确要求，不新增大型 Agent 框架。
 - 密钥只写入 `.env`，日志、测试快照和提交内容不得包含密钥。
 - 运行记录可以保存 request ID、耗时、Token 用量和错误类型，但不保存个人健康信息或敏感原文。
 
@@ -67,9 +72,8 @@
 
 1. 运行与改动相称的测试，通常至少执行 `uv run pytest`。
 2. 更新 `docs/project-status.md` 中的完成项、阻塞项和下一步。
-3. 更新当前 Sprint README 的状态与验收结果。
+3. 达成或调整面试 MVP 里程碑时更新 `docs/interview-mvp-plan.md`。
 4. 架构发生变化时更新 `docs/architecture.md`；重要取舍写入 `docs/decisions/`。
-5. 汇报改动文件、测试结果和下一次会话建议，不把聊天记录当作唯一项目记忆。
-6. 本次包含文档阅读或学习总结时，更新对应主题文件，并确认月份索引和总索引仍然准确。
-
-如果本次会话完成了某一周的最后一个实验验收，还必须执行该周的主项目提炼评审，不能直接进入下一周。
+5. 只有修改历史 Sprint 产物时才更新对应 Sprint README。
+6. 汇报改动文件、测试结果和下一次会话建议，不把聊天记录当作唯一项目记忆。
+7. 本次确实包含学习总结时，更新对应主题文件，并确认月份索引和总索引仍然准确。

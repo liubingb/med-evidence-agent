@@ -6,13 +6,15 @@
 
 ## 当前阶段
 
-- 24 周计划：第 1 阶段，Sprint 02。
-- 当前周：第 3 周 Day 1-2 离线 Agent Loop 与流式聚合实验已完成。
+- 当前执行模式：约 20 天的面试 MVP 纵向交付；24 周路线保留为知识地图，不再作为当前开发节奏。
+- 当前基线：Sprint 02 核心代码和 15 条主项目集成用例已完成，尚待形成可追踪 Git 提交。
 - 主项目：`med-evidence-agent`。
-- 当前目标：对 Day 1-2 产物执行第 3 周主项目提炼评审，再把可复用能力接入 `analyze -> tool -> observe -> clarify/refuse -> answer`。
+- 当前目标：在不破坏 `analyze -> tool -> observe -> clarify/refuse -> answer` 的前提下，接入真实 PubMed
+  公开资料后端和统一证据模型。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
-- 主项目提炼评审：第 1、2 周已完成；第 3 周 Day 1-2 代码暂留 `labs/sprint_02/`，Day 3 开始前执行迁入/保留/废弃分类。
-- 本周验收：七类 Loop/流式场景均不访问网络；错误 observation 不含参数正文；timeout 任务被取消；全量 85 passed。
+- 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
+- 当前验收：新增 15 条主项目集成用例；Ruff、格式和全量 100 项测试通过。
+- 交付范围：[20 天面试版 AI Agent 交付计划](interview-mvp-plan.md)。
 
 ## 第 1 周收口结果
 
@@ -63,11 +65,20 @@
 - 已确认 thinking mode 不支持指定函数 `tool_choice`，单轮确定性验收显式关闭 thinking；真实 Tool Call 的可选 `index` 字段已进入响应合同。
 - Tool Call 账本只记录 request ID、延迟、usage 和工具名，不记录 arguments、Prompt、密钥或工具结果正文。
 - 已新增 [第二周代码总结与调用链路](learning-log/2026-07/2026-07-23-week-02-code-summary.md)，集中说明文件职责、阅读顺序、注册/执行区别和真实单轮链路。
-- 当前仓库检查通过：Ruff 与格式无问题，`uv run pytest` 为 85 passed。
+- 当前仓库检查通过：Ruff 与格式无问题，`uv run pytest` 为 100 passed。
 - 已创建不含 `.env` 和运行日志的首次 Git 基线提交。
-- 已完成 [第 3 周知识地图与学习讲义](learning-log/2026-07/2026-07-26-week-03-agent-loop-theory.md)，按学习顺序整理多轮 Tool Calls、流式输出、asyncio、Agent Loop、超时、日志和测试；Day 1 代码实验已完成，15 条集成验收未开始。
+- 已完成 [第 3 周知识地图与学习讲义](learning-log/2026-07/2026-07-26-week-03-agent-loop-theory.md)，按学习顺序整理多轮 Tool Calls、流式输出、asyncio、Agent Loop、超时、日志和测试。
 - 已建立 `labs/sprint_02/`，完成 Day 1 脚本化 Fake Model、有界异步 Loop、`role=tool` 消息回传、规范化重复指纹，以及成功/重复/最大步数自动测试。
 - 已完成 Day 2：非法参数、未知工具和 timeout 安全 observation、handler 取消、step 脱敏日志，以及独立 SSE chunk/delta 聚合和稳定流协议错误。
+- 已完成第 3 周主项目提炼评审：有界 Loop、终态、重复指纹、安全 observation 和 step 日志迁入正式包；Fake Model、CLI 与固定 SSE 保留为学习样例。
+- 已增加基于 `httpx.AsyncClient` 的 `DeepSeekAgentModel`，非流式逐轮发送必要消息历史并校验单个 Tool Call 或 `answer/clarify/refuse` 终态。
+- 已接入异步 `AgentAnalyzer` 和 FastAPI `POST /analyze`，逐次模型调用检查 Token 预算并累计 request ID、usage 与安全运行记录；原单轮结构化能力移至 `POST /structure`。
+- 正式 Loop 只允许最多 3 次模型决策，拒绝重复执行，并验证 `answer` 的 source ID 必须来自已执行工具的 observation。
+- 已新增 15 条主项目集成用例，覆盖三类工具选择、两工具顺序执行、直接澄清、来源与调用 ID、参数规范化、
+  脱敏 trace 回放、输入拦截、非法参数、未知工具、timeout 取消、重复调用和最大步数。
+- 已将 `AGENTS.md`、根 README 和路线图切换为项目级直接交付规则；`exercises/`、`labs/` 与按周 Sprint
+  流程冻结为历史资料。
+- 主项目注册了三个公开资料工具合同；真实数据后端未实现前明确返回 `tool_unavailable`，不会用模拟数据冒充真实公开证据。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
   动手实验、答案、排错与面试表达；这不代表对应周代码或验收已完成。
@@ -79,13 +90,14 @@
 
 ## 尚未完成
 
-- 真实公开资料 API 访问未实现；当前三个 handler 都是明确标记的学习期模拟工具。
-- 第 3 周各知识模块的“掌握标准”尚未逐项学习和验收。
-- 第 3 周主项目提炼、真实异步模型 Client、`analyze` Agent Loop 接入和 15 条集成用例尚未实现。
+- 真实公开资料 API 访问未实现；主项目三个 handler 当前明确返回 `tool_unavailable`，模拟 handler 只留在实验目录。
+- 统一证据模型、最小 RAG、golden set、离线 eval、Docker 和 CI 尚未实现。
+- 当前 Agent Loop 与 15 条集成用例相关修改尚未形成可追踪 Git 提交。
 
 ## 下一次会话建议
 
-唯一下一步：先对 Day 1-2 产物执行第 3 周主项目提炼评审，明确哪些合同、Loop 控制、错误 observation 和 step 日志迁入 `src/`，哪些 CLI、Fake Model 与固定 SSE 保留为学习样例；评审完成前不直接复制代码。
+唯一下一步：实现可注入 `httpx.AsyncClient`、带 timeout 和安全错误映射的 PubMed 客户端，建立统一
+`EvidenceRecord` 输出模型，并用 `MockTransport` 完成离线自动测试后接入正式工具注册表。
 
 ## 已知风险与阻塞
 
@@ -93,12 +105,13 @@
 - 当前预算按 UTC 日期和已完成调用的实际 `usage` 统计；并发请求可能竞态，且预算下方的最后一次调用可能使实际值超过上限，正式系统需要原子预留。
 - 默认预算提高到 50000 后，单日潜在用量也随之提高；需要时通过环境变量主动调低。
 - HTTP 200 但本地响应解析失败时也可能消耗 Token；当前账本只累计成功记录中的 usage，可能低估真实消耗。
+- `/analyze` 的真实模型链路已经可用，但主项目公开资料工具后端仍未接通，因此当前只能可靠收敛到 `clarify/refuse`；带真实来源的 `answer` 需要后续公开数据源能力。
 
 ## 更新规则
 
 - 每次编码会话结束时更新本文件。
-- 每周结束前必须同时更新“当前周、实验状态、主项目提炼评审、本周验收和唯一下一步”。
-- 主项目提炼评审即使结论为“不迁入”，也必须记录原因，不能留空。
-- 详细学习过程写入 `docs/learning-log/YYYY-MM/YYYY-MM-DD-topic.md`；本文件不重复保存长篇笔记。
-- 只保留当前有效状态；已过时的详细过程移入 Sprint README、学习日志或 Git 历史。
+- 每个项目目标结束前必须更新完成项、阻塞项、验收结果和唯一下一步。
+- 达成或调整面试 MVP 里程碑时同步更新 `docs/interview-mvp-plan.md`。
+- 只有实际学习或面试总结才写入 `docs/learning-log/YYYY-MM/YYYY-MM-DD-topic.md`。
+- 只保留当前有效状态；已过时的详细过程移入相关项目文档、决策记录或 Git 历史。
 - 不在本文件中记录 API Key、患者信息、公司资料或大段模型输出。

@@ -1,13 +1,15 @@
 # med-evidence-agent 24 周执行路线图
 
-这份文件是 Git 仓库中的长期执行索引，供新会话快速理解完整路线。详细阅读资源仍见 V4 Word 学习计划；当前实际进度和下一步以 [`project-status.md`](project-status.md) 为准。
+> 状态：历史知识地图。当前不再按周执行、不新增练习或 Sprint Demo；项目交付以
+> [`interview-mvp-plan.md`](interview-mvp-plan.md) 和 [`project-status.md`](project-status.md) 为准。
+
+这份文件保留完整能力地图和后续演进参考，不再承担当前会话的任务排序。
 
 ## 使用顺序
 
-1. 先读 `AGENTS.md` 和 `docs/project-status.md`，确认当前周次和最近任务。
-2. 在本文件找到对应周，明确学习重点、独立实验和主项目验收。
-3. 阅读对应 `labs/sprint_xx/README.md`，一次只完成一个可验证目标。
-4. 验收通过后，把可复用代码迁入 `src/med_evidence_agent/`，补累积测试并更新项目状态。
+1. 先读 `AGENTS.md`、`docs/project-status.md` 和 `docs/interview-mvp-plan.md`。
+2. 一次只完成 `project-status.md` 记录的一个可验证项目目标。
+3. 需要了解后续能力时再查阅本路线图；不要据此启动每周练习或 Sprint Demo。
 
 ## 固定边界
 
@@ -18,14 +20,14 @@
 - Demo：`labs/` 中的实验是学习证据，不发展成新的作品集项目。
 - 测试：默认 mock 外部 API；只有明确的手工实验才调用真实服务。
 
-## 固定节奏
+## 历史固定节奏（当前不执行）
 
 - 每两周完成一个可独立运行的 Sprint Demo。
 - 第一周先读官方资料并做最小实验；第二周补异常、超时、README 和自动测试。
 - Sprint 验收后把能力接入主项目，运行累积回归并形成 Git 提交或 `sprint-xx` 标签。
 - 每 4-5 周安排一次整合，不继续堆新框架。
 
-## 每周闭环（所有周强制执行）
+## 历史每周闭环（当前不执行）
 
 每周结束都执行一次提炼评审，不等待两周 Sprint 完成，也不把“实验能运行”当作周验收完成：
 

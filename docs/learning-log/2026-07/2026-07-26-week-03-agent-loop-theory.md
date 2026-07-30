@@ -2,7 +2,7 @@
 
 # 2026-07-26｜完成第 3 周需要掌握的知识
 
-状态：第 3 周知识范围与 Day 1-2 离线实验已完成；主项目提炼、真实异步模型接入和 15 条用例尚未完成。
+状态：第 3 周知识范围、离线实验、主项目提炼、真实异步模型接入和 15 条主项目集成用例已完成。
 
 ## 第 3 周代码进度
 
@@ -15,7 +15,7 @@
 - 第三次模型决策仍返回 Tool Call 时不执行该工具，安全返回 `max_steps_exceeded`；
 - 两个离线 CLI 和 5 个新增测试通过；全量回归为 74 passed。
 
-Day 1 代码暂时保留在实验目录，等第 3 周最小实验全部通过后再做主项目提炼评审。
+Day 1 完成时，代码暂时保留在实验目录，等待第 3 周最小实验通过后再做主项目提炼评审。
 
 2026-07-29 已完成 Day 2：
 
@@ -24,9 +24,19 @@ Day 1 代码暂时保留在实验目录，等第 3 周最小实验全部通过�
 - timeout handler 的取消已经自动测试验证；
 - 新增 step 安全日志，只保存轮次、状态、工具名和调用 ID；
 - 独立 SSE 聚合器能够忽略 keep-alive，聚合 reasoning/content/usage，并拒绝损坏事件或缺少 `[DONE]`；
-- 新增 11 项测试，全量回归为 85 passed。
+- 第 3 周早期新增 11 项测试；完成主项目集成验收后全量回归为 100 passed。
 
-Day 3 先执行主项目提炼评审，再接入可复用能力；流式聚合暂不与 Agent Loop 合并。
+2026-07-30 已集中完成剩余代码任务：
+
+- 将有界 Loop、终态合同、重复指纹、安全 observation、来源交叉验证和 step 日志迁入
+  `src/med_evidence_agent/agent_loop.py`；
+- 实验目录只保留 `ScriptedModel` 和 helper，旧实验直接复用正式 Loop，不再维护第二套实现；
+- 新增基于 `httpx.AsyncClient` 的 `DeepSeekAgentModel`，逐轮发送必要消息历史并校验 Tool Call 或结构化终态；
+- 新增 `AgentAnalyzer`，接入逐轮 Token 预算、request ID、usage 和不含消息正文的安全运行记录；
+- FastAPI `POST /analyze` 已接入最多 3 次决策的 Agent Loop，原单轮结构化能力移至 `POST /structure`；
+- `answer` 的来源必须来自已执行工具 observation；真实数据后端未接入时返回 `tool_unavailable`，不伪造证据；
+- 流式聚合继续留在实验目录，不与本周非流式 Tool Calls Loop 混合；
+- 后续新增 15 条主项目集成用例，Ruff、格式和全量 100 项回归通过。
 
 ## 第 3 周到底要学什么
 
@@ -334,7 +344,8 @@ second = await tool_b()
 
 ### 5. 异步链路中不能夹同步阻塞请求
 
-当前 `DeepSeekClient` 使用同步 `httpx.Client`。把它直接放进 `async def` 会阻塞事件循环。真实异步接入时应使用：
+Sprint 01 的 `DeepSeekClient` 使用同步 `httpx.Client`。把它直接放进 `async def` 会阻塞事件循环；第 3 周新增的
+`DeepSeekAgentModel` 已改用：
 
 ```python
 async with httpx.AsyncClient(timeout=...) as client:
@@ -887,7 +898,7 @@ logger = logging.getLogger(__name__)
 ### 第三层：主项目接入完成
 
 - [ ] 接入 `analyze -> tool -> observe -> clarify/refuse -> answer`。
-- [ ] 累计 15 条正常、异常与安全用例。
+- [x] 累计 15 条正常、异常与安全用例。
 - [ ] 死循环为 0。
 - [ ] 重复工具执行为 0。
 - [ ] 未经校验的工具执行为 0。

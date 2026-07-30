@@ -55,6 +55,15 @@ class ToolTimeoutError(ToolRegistryError):
         return {**super().to_record(), "timeout_seconds": self.timeout_seconds}
 
 
+class ToolUnavailableError(ToolRegistryError):
+    """工具合同已启用，但对应公开数据后端尚未配置。"""
+
+    status = "tool_unavailable"
+
+    def __init__(self, tool_name: str) -> None:
+        super().__init__("工具数据后端尚未配置", tool_name=tool_name)
+
+
 class InvalidToolCallError(RuntimeError):
     """模拟或真实模型响应中没有合法的第一个 Function Tool Call。"""
 

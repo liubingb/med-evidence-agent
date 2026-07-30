@@ -2,12 +2,14 @@
 
 个人 Python 与 AI Agent 学习仓库。Python 是 24 周学习计划的唯一主实现语言；主项目是公开医学证据整理 Agent。
 
+当前为准备面试，开发节奏已切换为[20 天面试 MVP 纵向交付](docs/interview-mvp-plan.md)：优先完成真实公开
+数据、统一证据模型、最小 RAG、eval/trace、Docker/CI 和演示闭环；24 周路线继续作为知识地图。
+
 ## 目标
 
-- 用独立小练习补齐 Python、异步、类型与测试。
-- 每两周完成一个可以单独验收的 Sprint Demo。
-- 在 `src/med_evidence_agent` 中持续演进同一个 Agent 主项目。
-- 逐步加入模型 API、tool calling、RAG、workflow、evaluation 和 MCP。
+- 只在 `src/med_evidence_agent` 中持续演进一个可运行、可测试、可演示的 Agent 主项目。
+- 在约 20 天内完成真实公开数据、Agent Loop、最小 RAG、引用校验、eval/trace、Docker 和 CI 纵向闭环。
+- `exercises/`、`labs/` 和 24 周材料只作为历史参考，不再作为当前开发门槛。
 - 真实 API Token 永不提交到 Git。
 - 只使用公开、授权或自行编写的模拟资料；不接入患者数据、公司知识库或内部文档。
 - 不提供诊断、个体化用药或治疗建议。
@@ -17,13 +19,11 @@
 ```text
 AiAgent/
 ├── AGENTS.md                  # 跨会话开发规则与交接要求
-├── exercises/                  # Python 单项练习
-├── labs/module_00_python/      # Python 基础综合验收 Demo
-├── labs/sprint_01/             # 两周 Sprint 独立验收 Demo
-├── labs/sprint_02/             # 异步 Agent Loop 与回归测试实验
-├── src/med_evidence_agent/     # 24 周持续演进的 Python 主项目与可复用包
-├── tests/                      # Python 自动化测试
-├── scripts/                    # 辅助脚本
+├── exercises/                  # 已冻结的历史 Python 练习
+├── labs/                       # 已冻结的历史 Sprint 实验
+├── src/med_evidence_agent/     # 当前唯一主项目与可复用包
+├── tests/                      # 主项目自动化测试
+├── scripts/                    # 数据、索引、eval、smoke 与运维命令
 ├── docs/                       # 状态、架构、安全、决策与学习记录
 ├── study_materials/            # 分阶段学习讲义与 AI Agent 面试专稿
 ├── pyproject.toml
@@ -215,7 +215,7 @@ uv run python labs/sprint_01/real_single_tool_call.py --tool-choice search_pubme
 uv run python labs/sprint_01/real_single_tool_call.py --tool-choice auto
 ```
 
-Sprint 02 第 3 周 Day 1-2 的离线 Agent Loop 与流式聚合入口：
+Sprint 02 第 3 周保留的离线 Agent Loop 与流式聚合入口：
 
 ```bash
 uv run python -m labs.sprint_02.day_01_agent_loop_demo --scenario success
@@ -226,27 +226,31 @@ uv run python -m labs.sprint_02.day_02_agent_loop_demo --scenario timeout
 uv run python -m labs.sprint_02.day_02_stream_demo
 ```
 
-这些场景都使用固定 SSE、脚本化 Fake Model 和模拟工具，不读取 API Key、不访问网络。
+这些场景都使用固定 SSE、脚本化 Fake Model 和模拟工具，不读取 API Key、不访问网络；Loop 控制流直接复用
+`src/med_evidence_agent/agent_loop.py`。
 
-启动第 1 周最小 API（真实调用会先检查本地每日 Token 预算）：
+启动 API（真实调用会在每次模型决策前检查本地每日 Token 预算）：
 
 ```bash
 uv run uvicorn med_evidence_agent.api:app --reload
 ```
 
-向 `POST /analyze` 发送一个公开医学检索主题：
+向 `POST /analyze` 发送一个公开医学检索主题，会进入最多 3 次模型决策的异步 Agent Loop：
 
 ```json
 {"topic": "2 型糖尿病运动干预的公开证据"}
 ```
 
-服务启动后，可以重复执行第 1 周的 5 主题真实验收：
+主项目当前只注册了工具合同，真实公开数据后端未实现时会返回 `tool_unavailable` observation，因此不会用
+模拟数据生成真实证据答案。第 1 周的单轮结构化能力保留在 `POST /structure`。
+
+服务启动后，可以重复执行第 1 周的 5 主题结构化验收：
 
 ```bash
 uv run python labs/sprint_01/validate_public_topics.py
 ```
 
-## 推荐练习顺序
+## 历史练习入口（已冻结）
 
 1. `exercises/01_syntax`
 2. `exercises/02_collections`
@@ -259,27 +263,28 @@ uv run python labs/sprint_01/validate_public_topics.py
 9. `exercises/09_fastapi`
 10. `exercises/10_pytest`
 
-练习只验证单项知识；通过每周提炼评审后，把可复用代码迁入 `src/med_evidence_agent`，不要把每周 Demo 发展成新的主项目。
+这些练习只保留为历史学习资料。当前不继续完成练习、不新增 Sprint Demo，也不执行实验代码迁移；所有新能力
+直接进入 `src/med_evidence_agent/` 并在 `tests/` 验收。
 
 ## 多会话协作
 
-24 周保持同一个主项目，但不依赖一个超长聊天会话。新会话先阅读：
+面试 MVP 保持同一个主项目，但不依赖一个超长聊天会话。新会话先阅读：
 
 1. [`AGENTS.md`](AGENTS.md)
 2. [`docs/project-status.md`](docs/project-status.md)
-3. [`docs/roadmap.md`](docs/roadmap.md)
+3. [`docs/interview-mvp-plan.md`](docs/interview-mvp-plan.md)
 4. [`docs/architecture.md`](docs/architecture.md)
 5. [`docs/data-boundary.md`](docs/data-boundary.md)
-6. 当前 `labs/sprint_xx/README.md`
 
-每次编码会话结束时更新项目状态和当前 Sprint 验收结果；架构或重要技术取舍发生变化时，再更新架构与 [`docs/decisions/`](docs/decisions/)。Git、代码和这些文档是长期上下文，聊天记录只用于本次协作。
+每次编码会话结束时更新项目状态；达成里程碑、架构或重要技术取舍发生变化时，再更新面试计划、架构与
+[`docs/decisions/`](docs/decisions/)。Git、代码和这些文档是长期上下文，聊天记录只用于本次协作。
 
 ## 约定
 
 - 密钥只写入 `.env`。
-- 每个练习保留固定输入输出。
-- 每个 Sprint Demo 至少覆盖正常、非法输入和超时路径。
 - 主项目始终放在 `src/med_evidence_agent`。
+- 项目能力必须覆盖相称的正常、异常、安全和资源边界测试。
+- 不在 `exercises/` 或 `labs/` 新增当前功能实现。
 - 数据、日志与 Prompt 均不得包含真实患者信息、公司内部资料或私密账号信息。
 - 涉及症状、诊断、用药或治疗的个体化请求必须安全拒答。
 - 提交前运行 `make check`。

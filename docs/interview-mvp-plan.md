@@ -1,0 +1,75 @@
+# 20 天面试版 AI Agent 交付计划
+
+开始日期：2026-07-30
+
+## 目标
+
+在约 20 天内完成一条可以运行、测试、演示和深挖的公开医学证据 Agent 纵向主链：
+
+```text
+公开医学问题
+  -> 输入与医疗安全校验
+  -> 有界异步 Agent Loop
+  -> 真实公开资料工具
+  -> 统一证据模型与来源 metadata
+  -> 最小检索/RAG
+  -> 引用校验与证据不足拒答
+  -> 脱敏 trace 与离线 eval
+  -> FastAPI + Docker + CI
+```
+
+“完整”指核心链路闭环且每一层有失败处理和测试证据，不指把 24 周计划中的每项技术都实现一遍。
+
+## 冻结范围
+
+必须完成：
+
+- 自建有界异步 Agent Loop：最多 3 次模型决策、单次单工具、重复调用保护、timeout 和取消；
+- 至少一个真实公开医学资料后端，优先 PubMed；ClinicalTrials 可作为第二数据源；
+- 统一 `EvidenceSource` / `EvidenceRecord` 模型，保留来源 ID、URL、标题、摘要、发布日期和数据源；
+- 小规模可重建索引、确定性 chunk、BM25 baseline 和最小向量检索；
+- 只有已检索来源才能进入答案，证据不足时 `clarify/refuse`；
+- 15 条核心集成用例、golden set、离线 eval、脱敏 trace；
+- FastAPI、Docker、CI、README、架构说明和 5 分钟演示。
+
+暂不进入主线：
+
+- 多 Agent 协作；
+- LangGraph/Agents SDK 框架迁移；
+- MCP Server；
+- 流式 Tool Calls；
+- HNSW/IVFFlat、复杂 rerank 和大规模数据库；
+- 云平台部署、Kubernetes 和生产级分布式可观测系统。
+
+这些能力可在面试中说明演进方案，但不能宣称已经实现。
+
+## 20 天节奏
+
+| 时间 | 核心交付 | 验收 |
+| --- | --- | --- |
+| 第 1-5 天 | 收口 Agent Loop、API、安全边界和 15 条集成用例 | 离线全量回归；重复副作用、无来源答案和敏感日志为 0 |
+| 第 6-10 天 | 接入 PubMed，必要时补 ClinicalTrials；建立统一证据模型 | MockTransport 自动测试 + 少量真实公开查询；来源 URL/ID 可追踪 |
+| 第 11-14 天 | 最小本地 RAG：loader、chunk、BM25、向量检索、引用过滤 | 索引可重建；固定查询能命中预期 source ID |
+| 第 15-17 天 | golden set、检索/回答/安全分层 eval、脱敏 trace | 输出 Hit@K、引用正确率、安全通过率和失败 case |
+| 第 18-20 天 | Docker、CI、README、架构图、演示脚本和面试表达 | 新环境可启动；CI 绿；5 分钟完成成功与失败演示 |
+
+## 当前进度
+
+- [x] 有界异步 Agent Loop、工具白名单、参数校验、timeout/取消和重复调用保护；
+- [x] DeepSeek 非流式异步模型适配、逐轮预算和安全运行记录；
+- [x] FastAPI `/analyze` 接入 Agent 主链；
+- [x] 15 条主项目集成用例，覆盖正常、异常、安全和 trace 回放；
+- [x] Ruff、格式检查和全量 100 项测试通过；
+- [ ] 真实公开医学资料后端；
+- [ ] 统一证据模型与最小 RAG；
+- [ ] golden set、离线 eval 和质量报告；
+- [ ] Docker、CI 和面试演示收口。
+
+## 完成定义
+
+- 不依赖模拟数据即可完成至少一条真实公开资料检索与带引用回答；
+- 网络、模型或工具失败时有稳定、安全且可解释的终态；
+- 自动测试默认不读取 API Key、不访问网络；
+- 关键结论引用只能来自本次可信 observation；
+- 一条命令运行全量检查，一条命令启动 API；
+- README 中明确区分“已实现”“当前限制”和“后续设计”。

@@ -14,3 +14,5 @@ NNNN-short-title.md
 
 - [0001：选择公开医学证据整理作为主线](0001-public-medical-evidence-domain.md)
 - [0002：用仓库文档承载跨会话上下文](0002-repository-docs-as-memory.md)
+- [0003：采用自建有界异步 Agent Loop](0003-bounded-async-agent-loop.md)
+- [0004：切换为 20 天面试 MVP 交付范围](0004-interview-mvp-delivery-scope.md)
