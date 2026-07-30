@@ -37,7 +37,8 @@
 参考资料：
 
 - [OpenAI Applied AI Engineer, Codex Core Agent](https://openai.com/careers/applied-ai-engineer-codex-core-agent-san-francisco/)
-- [LangChain Deployed Engineer](https://jobs.ashbyhq.com/langchain/7ed7ca6f-2b4a-4dcd-8c14-c0f85fcf9ae2/)
+- [LangChain Careers（当前岗位入口）](https://www.langchain.com/careers)
+- [LangChain：State of Agent Engineering](https://www.langchain.com/state-of-agent-engineering)
 - [Anthropic：Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)
 
 ## 项目进度边界

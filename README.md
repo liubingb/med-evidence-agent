@@ -57,6 +57,109 @@ AiAgent/
 | eval、trace、安全、MCP 和生产化 | [第 16-20 周生产化与 MCP](study_materials/weeks_16_20/README.md) |
 | 简历、演示、系统设计和面试表达 | [第 21-24 周作品集与面试](study_materials/weeks_21_24/README.md) |
 
+### 第 4-6 周面试复习摘要
+
+下面内容直接放在本 README 中，不需要切换到其他对话才能看到。它们是预习和面试复习材料，不代表对应代码、
+Docker、CI 或 RAG 验收已经完成。
+
+#### 第 4 周：FastAPI、pytest 与故障回放
+
+目标：证明 Agent 的正常、异常和安全路径可以离线、稳定、重复验证。
+
+必须掌握：
+
+- 单元测试验证参数校验、调用指纹、错误映射和预算；
+- 组件测试使用 Fake Model + ToolRegistry + Agent Loop；
+- API 集成测试使用 FastAPI dependency override 和 HTTPX `ASGITransport`；
+- fixture 管理测试前置条件和清理，`tmp_path` 隔离临时文件；
+- mock 只替换网络、时间、文件位置、模型和慢工具等不稳定边界；
+- monkeypatch 临时修改环境变量或被测模块实际查找的对象；
+- 参数化展示合法、非法、timeout、重复调用和最大步数矩阵；
+- 异常 trace 只保存 case ID、固定输入编号、状态和步骤，不保存敏感正文。
+
+面试核心表达：
+
+> Agent 测试不能只断言 HTTP 200。还要验证响应合同、工具执行次数、错误终态、任务取消、最大步数、重复副作用
+> 和日志脱敏。真实模型验收用于确认 provider 兼容性，不能代替确定性的离线自动测试。
+
+需要能够回答：
+
+1. fixture 与 helper function 的区别；
+2. 为什么 patch 错导入位置会调用到真实函数；
+3. dependency override 与 monkeypatch 各适合什么；
+4. timeout 测试为什么必须确认任务取消；
+5. Agent trace 怎样同时满足回放和隐私要求。
+
+#### 第 5 周：Docker、CI 与工程化收口
+
+目标：让项目离开本人电脑后仍可安装、启动、检查和演示。
+
+三层可复现性：
+
+| 层次 | 载体 | 解决的问题 |
+| --- | --- | --- |
+| Python 依赖 | `pyproject.toml` + `uv.lock` | 安装哪组固定依赖 |
+| 运行环境 | Dockerfile + image | 使用什么 Python、OS 和系统依赖 |
+| 自动验收 | CI workflow | 每次提交执行哪些检查 |
+
+必须掌握：
+
+- Dockerfile 固定 Python 3.12 和 `uv`，使用 `uv sync --locked`；
+- 先复制 lockfile 安装依赖，再复制源码以利用构建缓存；
+- 使用非 root 用户和 exec form `CMD`；
+- `.dockerignore` 排除 `.env`、`.git`、缓存和本地运行账本；
+- 密钥只在容器运行时注入，不进入 image、build argument 或日志；
+- 日志写 stdout/stderr，健康检查不调用昂贵模型；
+- CI 依次执行 locked sync、Ruff、format check、pytest，可选 Docker smoke test；
+- 测试默认不使用生产密钥，真实模型验收单独手工触发并设置预算。
+
+面试核心表达：
+
+> `uv.lock`、Docker 和 CI 分别保证依赖、运行环境和自动验收，三者不能互相替代。缓存只负责提速，不是正确性
+> 来源；真实模型调用有成本和波动，不应该放进每次 push 的阻断测试。
+
+#### 第 6 周：RAG、BGE-M3、pgvector 与 BM25
+
+目标：用少量公开或明确授权资料完成可重建、可比较的最小检索实验。
+
+最小链路：
+
+```text
+公开资料
+  -> loader + 来源 metadata
+  -> 清洗与确定性 chunk
+  -> BGE-M3 dense embedding
+  -> pgvector 保存文本、metadata 与向量
+  -> query 使用同一模型向量化
+  -> exact top-k 检索
+  -> 与 BM25 baseline 比较
+```
+
+必须掌握：
+
+- document 保存 `source_id`、URL、发布日期、许可、checksum 和语言；
+- chunk 保存稳定 ID、原 source ID、顺序、文本、模型版本和 chunking version；
+- chunk 大小和 overlap 由固定查询的命中、上下文和成本实验决定；
+- 文档与 query 使用相同 embedding 模型、版本和归一化；
+- pgvector 的 L2、inner product、cosine distance 不能混用；
+- 10-50 篇小数据先使用 exact search，不急着上 HNSW/IVFFlat；
+- BM25 是精确术语、缩写和编号的重要 baseline，不是落后的摆设；
+- top-k 不等于相关，需要固定 query 和预期 `source_id`；
+- 初期至少观察 Hit@1/3/5、重复 chunk、语言差异和索引重建稳定性。
+
+面试核心表达：
+
+> RAG 不是把文件丢进向量库。loader、chunk、embedding、index、query 和 top-k 每一步都需要明确合同、版本和
+> 失败处理。当前项目尚未完成真实 RAG，因此这些属于设计与预习；完成真实索引和评估报告后才能称为项目经验。
+
+第 4-6 周完整内容仍保留在：
+
+- [集中资料与阅读顺序](study_materials/weeks_04_06/README.md)
+- [第 4 周完整测试讲义](study_materials/weeks_04_06/week_04_testing.md)
+- [第 5 周完整工程化讲义](study_materials/weeks_04_06/week_05_engineering.md)
+- [第 6 周完整 RAG 索引讲义](study_materials/weeks_04_06/week_06_rag_indexing.md)
+- [12 章完整版课程](study_materials/weeks_04_06/full_course/README.md)
+
 使用原则：
 
 > 先练面试专稿 → 找出答不稳的问题 → 回专题讲义补知识 → 再回专稿口述和追问。

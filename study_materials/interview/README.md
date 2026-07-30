@@ -36,7 +36,8 @@
 当前代表性岗位把能力重点放在：Python 与系统基础、多步工作流和工具使用、失败处理、eval、生产可靠性、成本/延迟、安全以及清晰说明技术取舍，而不是单纯会用某个框架。参考：
 
 - [OpenAI Applied AI Engineer, Codex Core Agent](https://openai.com/careers/applied-ai-engineer-codex-core-agent-san-francisco/)
-- [LangChain Deployed Engineer](https://jobs.ashbyhq.com/langchain/7ed7ca6f-2b4a-4dcd-8c14-c0f85fcf9ae2/)
+- [LangChain Careers（当前岗位入口）](https://www.langchain.com/careers)
+- [LangChain：State of Agent Engineering](https://www.langchain.com/state-of-agent-engineering)
 - [Anthropic：Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)
 
 ## 二、面试真实性边界
