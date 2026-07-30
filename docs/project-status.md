@@ -6,7 +6,7 @@
 
 ## 当前阶段
 
-- 当前执行模式：约 20 天的面试 MVP 纵向交付；24 周路线保留为知识地图，不再作为当前开发节奏。
+- 当前执行模式：MVP 纵向交付；24 周路线保留为历史知识地图，不再作为当前开发节奏。
 - 当前基线：有界 Agent Loop、15 条主项目集成用例、真实 PubMed 后端和统一证据模型已进入主项目。
 - 主项目：`med-evidence-agent`。
 - 当前目标：基于真实 `EvidenceRecord` 建立确定性 chunk 和 BM25 baseline，开始最小可重建 RAG。
@@ -14,7 +14,7 @@
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条 Agent 主链集成用例继续通过；PubMed 使用 `MockTransport` 覆盖正常、空结果、timeout、
   网络、HTTP、非法 JSON/XML 和记录缺失，并完成 1 次真实公开查询 smoke；全量 119 项测试通过。
-- 交付范围：[20 天面试版 AI Agent 交付计划](interview-mvp-plan.md)。
+- 交付范围：[AI Agent MVP 交付计划](mvp-delivery-plan.md)。
 
 ## 第 1 周收口结果
 
@@ -90,14 +90,15 @@
   `tool_unavailable`。
 - 已用公开主题 `type 2 diabetes exercise systematic review` 完成 1 次真实 smoke，成功解析
   `PMID-30553010`；自动测试仍默认完全离线。
+- 已将根 README 重写为产品说明，并将交付计划与 ADR 改为通用 MVP 命名；核心项目文档只保留产品能力、
+  工程边界、真实限制和交付状态。
+- 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
-  动手实验、答案、排错与面试表达；这不代表对应周代码或验收已完成。
+  动手实验、答案、排错与工程复盘；这不代表对应周代码或验收已完成。
 - 已完成 [第 6-10 周 RAG 与评估资料学习总结](learning-log/2026-07/2026-07-30-weeks-06-10-rag-eval-summary.md)，并建立[第 7-10 周详细讲义](../study_materials/weeks_07_10/README.md)，覆盖引用与服务端过滤、query rewrite/hybrid/rerank、Hit@K/MRR/P95、golden set、数据质量和失败复现；这不代表对应周代码或验收已完成。
 - 已完成 [第 11-15 周状态持久化与可靠性资料学习总结](learning-log/2026-07/2026-07-30-weeks-11-15-state-reliability-summary.md)，并建立[第 11-15 周详细讲义](../study_materials/weeks_11_15/README.md)，覆盖 LangGraph state/graph、checkpoint/interrupt、人工审批、幂等/重试/取消、Agents SDK + DeepSeek 兼容性比较和 v0.3 故障注入；这不代表对应周代码或验收已完成。
 - 已完成 [第 16-20 周生产化、评估、安全与 MCP 资料学习总结](learning-log/2026-07/2026-07-30-weeks-16-20-production-mcp-summary.md)，并建立[第 16-20 周详细讲义](../study_materials/weeks_16_20/README.md)，覆盖分层 eval/CI 门禁、OpenTelemetry 脱敏 trace、prompt injection/SSRF/MCP 威胁、Python MCP Server 和 v0.4 生产化收口；这不代表对应周代码或验收已完成。
-- 已完成 [第 21-24 周作品集、部署与面试表达资料学习总结](learning-log/2026-07/2026-07-30-weeks-21-24-portfolio-release-summary.md)，并建立[第 21-24 周详细讲义](../study_materials/weeks_21_24/README.md)，覆盖作品集 README、10 分钟空环境复现、唯一配套工具打包、20 题 Q&A、系统设计、5 分钟演示和 v1.0 发布清单；这不代表对应周代码、部署、面试或发布验收已完成。
-- 已完成 [AI Agent 面试可用性审计](learning-log/2026-07/2026-07-30-ai-agent-interview-review.md)，并在根 [README](../README.md) 增加统一入口；[面试专稿](../study_materials/interview/README.md)包含面向 8 年后端候选人的职业叙事、当前实现证据地图、36 个完整问答、代码题、系统设计、AI/生产 STAR、简历表达和 7 天冲刺；其中 RAG、LangGraph、eval、trace、MCP 与部署内容仍明确标记为学习/设计，不代表已经实现。
 
 ## 尚未完成
 
@@ -123,7 +124,7 @@ BM25 baseline，并用固定公开样例验证查询能够命中预期 `source_i
 
 - 每次编码会话结束时更新本文件。
 - 每个项目目标结束前必须更新完成项、阻塞项、验收结果和唯一下一步。
-- 达成或调整面试 MVP 里程碑时同步更新 `docs/interview-mvp-plan.md`。
-- 只有实际学习或面试总结才写入 `docs/learning-log/YYYY-MM/YYYY-MM-DD-topic.md`。
+- 达成或调整 MVP 里程碑时同步更新 `docs/mvp-delivery-plan.md`。
+- 只有实际技术学习总结才写入 `docs/learning-log/YYYY-MM/YYYY-MM-DD-topic.md`。
 - 只保留当前有效状态；已过时的详细过程移入相关项目文档、决策记录或 Git 历史。
 - 不在本文件中记录 API Key、患者信息、公司资料或大段模型输出。

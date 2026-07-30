@@ -1,13 +1,13 @@
 # med-evidence-agent 24 周执行路线图
 
 > 状态：历史知识地图。当前不再按周执行、不新增练习或 Sprint Demo；项目交付以
-> [`interview-mvp-plan.md`](interview-mvp-plan.md) 和 [`project-status.md`](project-status.md) 为准。
+> [`mvp-delivery-plan.md`](mvp-delivery-plan.md) 和 [`project-status.md`](project-status.md) 为准。
 
 这份文件保留完整能力地图和后续演进参考，不再承担当前会话的任务排序。
 
 ## 使用顺序
 
-1. 先读 `AGENTS.md`、`docs/project-status.md` 和 `docs/interview-mvp-plan.md`。
+1. 先读 `AGENTS.md`、`docs/project-status.md` 和 `docs/mvp-delivery-plan.md`。
 2. 一次只完成 `project-status.md` 记录的一个可验证项目目标。
 3. 需要了解后续能力时再查阅本路线图；不要据此启动每周练习或 Sprint Demo。
 
@@ -48,7 +48,7 @@
 | v0.2 | 6-10 | 公开资料 RAG、引用、来源白名单、安全拒答和 50 条 golden set |
 | v0.3 | 11-15 | 状态持久化、审批、中断恢复、幂等、取消和异常恢复 |
 | v0.4 | 16-20 | CI eval、Trace、成本/P95、安全测试和 Python MCP Server |
-| v1.0 | 21-24 | 部署、README、演示、简历项目段和面试 Q&A |
+| v1.0 | 21-24 | 部署、README、演示、系统设计说明和发布验收 |
 
 ## 阶段 1：Python、API 与最小 Agent 闭环（第 1-5 周）
 
@@ -90,13 +90,13 @@
 | 19 | MCP Architecture、Tools、Transports、Authorization 和 Python SDK；完成 stdio Server/Client | 用官方 Python MCP SDK 封装 1-2 个公开医学资料工具；记录协议版本和威胁边界 |
 | 20 | 只做配置、监控、预算、容器、健康检查、密钥和发布清单 | 一条命令执行 MCP + eval + trace + 安全回归；修复阻塞问题后打 v0.4 |
 
-## 阶段 5：作品集、部署与面试表达（第 21-24 周）
+## 阶段 5：作品集、部署与发布表达（第 21-24 周）
 
 | 周 | 学习与实验 | 接入主项目与验收 |
 | --- | --- | --- |
 | 21 | 阅读优秀 README 和 12-factor；让全新环境复现早期 Demo | 重写主 README：问题、方案、quickstart、架构、eval、trace、失败案例和安全边界；10 分钟内启动 |
 | 22 | Python packaging、pyproject、CLI/API 发布、版本和兼容性 | 打包一个 MCP/eval 配套工具，提供一条 uv 命令、3 个样例和自动测试 |
-| 23 | 复盘代码、架构决策和失败记录；完成 45 分钟系统设计模拟 | 形成 20 题 Q&A、系统设计讲稿和简历项目段，每题引用真实代码、trace 或指标 |
+| 23 | 复盘代码、架构决策和失败记录；完成系统设计推演 | 形成 Q&A、系统设计说明和项目摘要，每项引用真实代码、trace 或指标 |
 | 24 | 复查部署、健康检查、秘密管理、许可证和版本；完成 Sprint 12 | 从空环境运行 quickstart、smoke、eval 和安全测试；录制 5 分钟演示；全量通过后打 v1.0 |
 
 ## 贯穿全程的验收门槛

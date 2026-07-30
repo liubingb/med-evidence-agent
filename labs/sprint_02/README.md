@@ -11,16 +11,13 @@ Day 1 建立成功、重复调用和最大步数路径；Day 2 将非法参数�
 
 第 4-6 周的[集中预习资料](../../study_materials/weeks_04_06/README.md)已经整理，但只用于提前学习，不计入
 Sprint 02 或后续 Sprint 的代码进度与验收。主项目集成用例现已关闭；后续按
-[20 天面试 MVP 计划](../../docs/interview-mvp-plan.md)推进真实数据、RAG、eval 和工程化。
+[MVP 交付计划](../../docs/mvp-delivery-plan.md)推进真实数据、RAG、eval 和工程化。
 第 7-10 周的[RAG 可靠性学习总结](../../study_materials/weeks_07_10/README.md)也已完成，不改变当前真实进度。
 第 11-15 周的[状态持久化与可靠性学习总结](../../study_materials/weeks_11_15/README.md)也已完成，仍不代表后续
 Sprint 的代码或验收已经开始。
 第 16-20 周的[生产化、评估、安全与 MCP 学习总结](../../study_materials/weeks_16_20/README.md)也已完成；当前不提前
 接入 CI eval、OpenTelemetry 或 MCP。
-第 21-24 周的[作品集、部署与面试表达学习总结](../../study_materials/weeks_21_24/README.md)也已完成；这只是最终阶段
-预习，不代表 README 重构、配套工具打包、部署或 v1.0 已开始。
-基于当前真实代码证据整理的[AI Agent 面试专稿](../../study_materials/interview/README.md)也已完成；这项文档工作
-不改变 Sprint 02 状态。
+第 21-24 周的作品集与部署资料只作为历史参考，不代表 README 重构、配套工具打包、部署或 v1.0 已开始。
 
 ## Day 1 目标
 
