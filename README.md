@@ -1,7 +1,8 @@
 # med-evidence-agent
 
 一个使用 Python 3.12 构建的公开医学证据整理 Agent。项目通过有界异步 Agent Loop 调用公开资料工具，
-当前已连接 DeepSeek 和 PubMed，并在应用层校验工具参数、执行次数、来源引用和医疗安全边界。
+当前已连接 DeepSeek 和 PubMed，并建立版本化本地语料与 BM25 检索基线；应用层校验工具参数、执行次数、
+来源引用和医疗安全边界。
 
 本项目只整理公开医学资料，不是诊断或治疗系统，不提供个体化用药、剂量或治疗建议。
 
@@ -14,6 +15,9 @@
 - DeepSeek 逐轮 Token 预算与脱敏运行记录；
 - PubMed ESearch + EFetch 公开数据检索；
 - 统一 `EvidenceRecord` 来源模型；
+- NFKC + 空白规范化的版本化确定性清洗与字符窗口 chunk；
+- 可从固定公开 `EvidenceRecord` 重建的 UTF-8 JSONL 本地语料；
+- 不依赖外部服务的确定性 BM25 检索基线；
 - 答案引用必须来自本次可信工具 observation；
 - 对私密资料和个体化诊疗请求的输入拦截；
 - 默认离线的单元、组件和 API 集成测试。
@@ -21,7 +25,7 @@
 当前限制：
 
 - `search_trials` 和 `get_source_metadata` 尚未连接真实后端；
-- 本地 RAG、BM25、向量检索和离线 eval 尚未完成；
+- BM25 尚未接入 Agent Loop，向量检索和离线 eval 尚未完成；
 - 当前运行账本适合本地开发，不是生产级可观测系统；
 - DeepSeek + PubMed 真实链路会产生模型费用并访问外部公开 API。
 
@@ -42,6 +46,12 @@ POST /analyze
   -> role=tool observation
   -> answer / clarify / refuse
   -> 来源校验与脱敏运行记录
+
+公开 EvidenceRecord JSON
+  -> 版本化文本清洗与 chunk
+  -> 可重建 JSONL 语料
+  -> BM25Index
+  -> 带 EvidenceChunk 来源的检索命中
 ```
 
 详细设计见[架构文档](docs/architecture.md)和[技术决策](docs/decisions/README.md)。
@@ -83,6 +93,17 @@ curl -sS http://127.0.0.1:8000/analyze \
 
 `POST /structure` 保留不调用工具的单轮结构化入口。
 
+重建本地公开语料并执行固定 BM25 验收：
+
+```bash
+uv run python scripts/rebuild_corpus.py \
+  --verify-query "structured exercise insulin resistance type 2 diabetes" \
+  --expected-source-id PMID-30553010
+```
+
+命令只读取仓库内的固定公开 PubMed 题录，不访问网络；输出
+`data/corpus/pubmed_evidence.jsonl`，相同输入和配置生成相同字节。
+
 ## 测试与质量检查
 
 ```bash
@@ -100,6 +121,7 @@ uv run pytest
 src/med_evidence_agent/   核心应用、Agent Loop、模型适配和公开资料客户端
 tests/                    单元、组件和 API 集成测试
 scripts/                  数据、索引、eval、smoke 与运维命令
+data/                     固定公开输入与可重建的版本化本地语料
 docs/                     架构、安全边界、技术决策和项目状态
 ```
 

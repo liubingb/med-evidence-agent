@@ -1,19 +1,21 @@
 # 项目状态
 
-最后更新：2026-07-30
+最后更新：2026-07-31
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
 ## 当前阶段
 
 - 当前执行模式：MVP 纵向交付；24 周路线保留为历史知识地图，不再作为当前开发节奏。
-- 当前基线：有界 Agent Loop、15 条主项目集成用例、真实 PubMed 后端和统一证据模型已进入主项目。
+- 当前基线：有界 Agent Loop、真实 PubMed 后端、统一证据模型、版本化本地语料和 BM25 baseline 已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 当前目标：基于真实 `EvidenceRecord` 建立确定性 chunk 和 BM25 baseline，开始最小可重建 RAG。
+- 最近完成任务：`MVP-RAG-001`，建立确定性 chunk、可重建语料和 BM25 baseline。
+- 当前目标：在同一 `EvidenceChunk` 合同上建立最小本地向量检索，并与 BM25 固定查询结果比较。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条 Agent 主链集成用例继续通过；PubMed 使用 `MockTransport` 覆盖正常、空结果、timeout、
-  网络、HTTP、非法 JSON/XML 和记录缺失，并完成 1 次真实公开查询 smoke；全量 119 项测试通过。
+  网络、HTTP、非法 JSON/XML 和记录缺失，并完成 1 次真实公开查询 smoke；版本化语料重建为 3 个 chunk，
+  固定查询首位命中 `PMID-30553010`；全量 141 项测试通过。
 - 交付范围：[AI Agent MVP 交付计划](mvp-delivery-plan.md)。
 
 ## 第 1 周收口结果
@@ -65,7 +67,7 @@
 - 已确认 thinking mode 不支持指定函数 `tool_choice`，单轮确定性验收显式关闭 thinking；真实 Tool Call 的可选 `index` 字段已进入响应合同。
 - Tool Call 账本只记录 request ID、延迟、usage 和工具名，不记录 arguments、Prompt、密钥或工具结果正文。
 - 已新增 [第二周代码总结与调用链路](learning-log/2026-07/2026-07-23-week-02-code-summary.md)，集中说明文件职责、阅读顺序、注册/执行区别和真实单轮链路。
-- 当前仓库检查通过：Ruff 与格式无问题，`uv run pytest` 为 119 passed。
+- 当前仓库检查通过：Ruff 与格式无问题，`uv run pytest` 为 141 passed。
 - 已创建不含 `.env` 和运行日志的首次 Git 基线提交。
 - 已完成 [第 3 周知识地图与学习讲义](learning-log/2026-07/2026-07-26-week-03-agent-loop-theory.md)，按学习顺序整理多轮 Tool Calls、流式输出、asyncio、Agent Loop、超时、日志和测试。
 - 已建立 `labs/sprint_02/`，完成 Day 1 脚本化 Fake Model、有界异步 Loop、`role=tool` 消息回传、规范化重复指纹，以及成功/重复/最大步数自动测试。
@@ -92,6 +94,16 @@
   `PMID-30553010`；自动测试仍默认完全离线。
 - 已将根 README 重写为产品说明，并将交付计划与 ADR 改为通用 MVP 命名；核心项目文档只保留产品能力、
   工程边界、真实限制和交付状态。
+- 已完成 `MVP-RAG-001`：新增 `evidence-corpus-v1` 的 `EvidenceChunk`，以版本化 NFKC/控制字符/空白清洗
+  和有界字符窗口从 `EvidenceRecord` 生成稳定 chunk；`chunk_id` 绑定版本、参数、来源、顺序与内容摘要。
+- 已建立固定公开 PubMed 题录输入和可重建 JSONL 语料；构建按 `source_id` 排序、拒绝重复来源、使用固定
+  JSON 编码和原子替换，相同输入与配置生成相同字节。
+- 已实现不依赖外部服务的内存 Okapi BM25 baseline，固定 Unicode 字母数字 tokenizer、查询/索引资源上限
+  和 `chunk_id` 同分排序；命中保留完整 `EvidenceChunk` 来源。
+- `scripts/rebuild_corpus.py` 复用正式包能力，固定查询
+  `structured exercise insulin resistance type 2 diabetes` 首位命中公开来源 `PMID-30553010`。
+- 已记录 [版本化语料与 BM25 决策](decisions/0006-versioned-corpus-bm25-baseline.md)；自动测试新增清洗、
+  chunk、版本、确定性重建、损坏输入、资源边界和 BM25 正常/异常验证，全量达到 141 passed。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -103,12 +115,14 @@
 ## 尚未完成
 
 - ClinicalTrials 与来源详情真实后端未实现；对应 handler 继续返回 `tool_unavailable`。
-- 确定性 chunk、BM25、向量检索、golden set、离线 eval、Docker 和 CI 尚未实现。
+- 向量检索、golden set、离线 eval、Docker 和 CI 尚未实现。
 
 ## 下一次会话建议
 
-唯一下一步：为 `EvidenceRecord` 实现版本化、确定性的文本清洗与 chunk 模型，建立可重建的本地语料文件和
-BM25 baseline，并用固定公开样例验证查询能够命中预期 `source_id`。
+任务编号：`MVP-RAG-002`
+
+唯一下一步：在现有 `EvidenceChunk` 和可重建语料上实现不访问网络的最小本地向量检索，用固定公开查询验证
+预期 `source_id`，并输出与 BM25 baseline 可直接比较的排序结果；本任务不接入 Agent Loop。
 
 ## 已知风险与阻塞
 

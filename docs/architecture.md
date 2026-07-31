@@ -37,6 +37,35 @@ EFetch 获取标题、摘要和发布日期，再统一为包含 `source_id`、`
 `get_source_metadata` 后端仍返回 `tool_unavailable`。Sprint 01 的单轮结构化能力保留在
 `POST /structure`。
 
+## 本地检索基线
+
+当前已基于统一 `EvidenceRecord` 建立独立、可离线重建的 BM25 基线，尚未接入 Agent Loop：
+
+```text
+data/public_evidence_records.json
+   ↓ EvidenceRecord 合同校验 + source_id 去重
+NFKC / 控制字符 / 空白确定性清洗（nfkc-whitespace-v1）
+   ↓
+有界字符窗口 chunk（character-window-v1）
+   ↓ 来源、版本、窗口参数和内容哈希
+EvidenceChunk（evidence-corpus-v1）
+   ↓ source_id 排序 + 固定 JSON 编码
+data/corpus/pubmed_evidence.jsonl
+   ↓ Unicode 字母数字 tokenizer
+BM25Index
+   ↓
+BM25SearchHit（rank、score、完整 EvidenceChunk）
+```
+
+`scripts/rebuild_corpus.py` 只调用正式包能力，从固定公开 PubMed 题录重建 JSONL；写入使用同目录临时文件和
+原子替换，相同输入与参数生成相同字节。清洗删除控制/格式字符，将 Unicode 规范化为 NFKC 并折叠空白；
+chunk 默认最大 1200 字符、重叠 200 字符，边界、schema 和算法均显式版本化，`chunk_id` 包含来源、顺序和
+内容摘要。输入、语料文件、chunk 数量、查询长度和返回数量均有限制。
+
+BM25 使用固定 Unicode 字母数字切词、Okapi BM25 公式以及 `chunk_id` 同分排序。命中结果保留完整来源信息；
+固定公开样例查询可首位命中 `PMID-30553010`。该基线不访问网络、不调用模型，也不把检索结果注入回答；
+最小向量检索和 Agent Loop 接入仍属于后续任务。
+
 第 2 周另有一套尚未接入 DeepSeek 运行时的离线 Tool Calls 闭环：
 
 ```text
@@ -131,6 +160,12 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 - `src/med_evidence_agent/public_tools.py`：三个主项目工具合同的注册入口；连接真实 PubMed handler，未实现的
   ClinicalTrials 和来源详情 handler 明确返回不可用。
 - `src/med_evidence_agent/pubmed_client.py`：可注入的 NCBI ESearch/EFetch 异步客户端、XML 解析和安全错误映射。
+- `src/med_evidence_agent/corpus.py`：版本化文本清洗、确定性 chunk、`EvidenceChunk` 以及有界 JSON/JSONL
+  语料读写。
+- `src/med_evidence_agent/bm25.py`：固定 Unicode tokenizer、内存 BM25 索引和带来源检索命中。
+- `scripts/rebuild_corpus.py`：调用正式包能力重建本地语料并可选验证预期 `source_id`。
+- `data/public_evidence_records.json`：三条固定公开 PubMed 题录输入。
+- `data/corpus/pubmed_evidence.jsonl`：由脚本确定性重建的版本化小规模语料。
 - `src/med_evidence_agent/models.py`：`EvidenceQuery`、`EvidenceSource`、`EvidenceRecord`、Token usage
   和成功结果模型及 JSON Schema。
 - `src/med_evidence_agent/deepseek_client.py`：支持 JSON Output 分析和真实单轮 strict Tool Call，请求后提取并校验模型响应。

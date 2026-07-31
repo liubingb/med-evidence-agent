@@ -17,3 +17,4 @@ NNNN-short-title.md
 - [0003：采用自建有界异步 Agent Loop](0003-bounded-async-agent-loop.md)
 - [0004：采用纵向 MVP 交付范围](0004-mvp-delivery-scope.md)
 - [0005：使用 ESearch + EFetch 建立统一 PubMed 证据记录](0005-pubmed-eutilities-evidence-record.md)
+- [0006：采用版本化确定性语料和自实现 BM25 基线](0006-versioned-corpus-bm25-baseline.md)
