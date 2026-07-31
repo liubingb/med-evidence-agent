@@ -17,10 +17,12 @@
 
 1. 阅读 `README.md`、`docs/project-status.md`、`docs/mvp-delivery-plan.md`、`docs/architecture.md` 和
    `docs/data-boundary.md`。
-2. 检查 `git status` 和最近提交，保留用户已有修改，不覆盖无关文件。
-3. 从 `docs/project-status.md` 确认当前完成项、阻塞项和唯一下一步。
-4. 明确本次会话只处理一个可验证的项目目标，避免同时铺开后续能力。
-5. 只有维护历史代码时才阅读对应 `labs/sprint_xx/README.md`；正常项目开发不进入 `exercises/` 或 `labs/`。
+2. 如果本地存在 `.local/20-day-study-plan.md`，读取其中的当前学习日、掌握要求和复盘清单；该文件只用于
+   私人学习进度，不决定项目代码顺序。
+3. 检查 `git status` 和最近提交，保留用户已有修改，不覆盖无关文件。
+4. 从 `docs/project-status.md` 确认当前完成项、阻塞项和唯一下一步。
+5. 明确本次会话只处理一个可验证的项目目标，避免同时铺开后续能力。
+6. 只有维护历史代码时才阅读对应 `labs/sprint_xx/README.md`；正常项目开发不进入 `exercises/` 或 `labs/`。
 
 ## 项目级直接交付
 
