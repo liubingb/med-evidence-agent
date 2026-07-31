@@ -10,21 +10,21 @@
 1. [测试原理课](week_04/01_testing_theory.md)
 2. [现有仓库代码导读](week_04/02_repository_walkthrough.md)
 3. [动手实验](week_04/03_labs.md)
-4. [答案、排错与面试表达](week_04/04_answers_and_interview.md)
+4. [答案、排错与口述复盘](week_04/04_answers_and_review.md)
 
 ### 第 5 周：把项目变成可交付的 v0.1
 
 1. [Docker 与可复现构建原理](week_05/01_docker_reproducibility.md)
 2. [CI、配置、日志与 README](week_05/02_ci_operations.md)
 3. [带注释的工程化示例](week_05/03_annotated_examples.md)
-4. [实验、答案与面试表达](week_05/04_labs_answers_interview.md)
+4. [实验、答案与口述复盘](week_05/04_labs_answers_review.md)
 
 ### 第 6 周：从公开资料到可评估检索
 
 1. [RAG 与数据工程基础](week_06/01_rag_data_foundations.md)
 2. [chunk、embedding 与相似度](week_06/02_chunk_embedding_similarity.md)
 3. [pgvector、BM25 与检索评估](week_06/03_pgvector_bm25_evaluation.md)
-4. [完整实验、答案与面试表达](week_06/04_labs_answers_interview.md)
+4. [完整实验、答案与口述复盘](week_06/04_labs_answers_review.md)
 
 ## 怎么使用
 
@@ -36,7 +36,7 @@
   -> 跟着代码导读定位仓库文件
   -> 手写或运行最小实验
   -> 对照答案找认知差距
-  -> 用面试题口述本周能力
+  -> 用技术复盘题口述本周能力
 ```
 
 不要只复制示例。每一段示例都要能回答：
@@ -59,4 +59,3 @@
 
 这些是预习教材，不改变项目真实进度。当前仍先完成第 3 周提炼评审；到对应周时再把教材中的实验转成正式代码、
 测试和 Git 提交。
-

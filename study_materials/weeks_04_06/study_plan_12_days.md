@@ -1,4 +1,4 @@
-# 12 天离职前冲刺计划
+# 12 天集中学习计划
 
 适合每天投入 2-3 小时。目标是先能讲清楚和做出最小验证，不把三周正式验收压缩成“看过文档”。
 
@@ -45,7 +45,7 @@
 
 ### Day 4：trace 回放与 15 条用例
 
-- 完成[第 4 周答案与面试表达](full_course/week_04/04_answers_and_interview.md)；
+- 完成[第 4 周答案与口述复盘](full_course/week_04/04_answers_and_review.md)；
 - 设计不含敏感正文的 trace case；
 - 完成 8 个正例 + 7 个异常/安全用例清单；
 - 运行当前 `uv run pytest`，观察测试命名和输出；
@@ -87,7 +87,7 @@
 
 ### Day 8：v0.1 演示
 
-- 完成[第 5 周实验与答案](full_course/week_05/04_labs_answers_interview.md)；
+- 完成[第 5 周实验与答案](full_course/week_05/04_labs_answers_review.md)；
 - 按 5 分钟结构口述一次；
 - 准备一个正常场景和一个 timeout/拒绝场景；
 - 用 README 检查全新环境能否理解启动方式；
@@ -129,7 +129,7 @@
 
 ### Day 12：BM25 与检索对比
 
-- 完成[第 6 周完整实验与答案](full_course/week_06/04_labs_answers_interview.md)；
+- 完成[第 6 周完整实验与答案](full_course/week_06/04_labs_answers_review.md)；
 - 理解词频、稀有词和文档长度三个直觉；
 - 准备精确术语、同义表达、中英文三类查询；
 - 设计 dense vs BM25 top-5 对比表；

@@ -1,4 +1,4 @@
-# 第 6 周完整实验、答案与面试表达
+# 第 6 周完整实验、答案与口述复盘
 
 ## 实验总目标
 
@@ -289,7 +289,7 @@ ANN 主动牺牲部分 recall 换速度。没有 exact 结果就无法量化牺�
 检查模型 revision、依赖版本、chunking version、输入 checksum、浮点 dtype、数据库排序 tie-breaker。相同 distance 时应
 增加稳定次排序，例如 chunk ID。
 
-## 面试题
+## 技术复盘题
 
 ### 1. 你如何设计一个可重建的 RAG 索引？
 
@@ -330,4 +330,3 @@ ANN 主动牺牲部分 recall 换速度。没有 exact 结果就无法量化牺�
 > pgvector 在小数据上先 exact cosine search，HNSW/IVFFlat 只有在规模和 P95 证明需要时加入，并以 exact 测 recall。
 > 同时保留真正的 BM25 baseline，使用预先标注的固定 query 比较 Hit@1/3/5、排名、延迟和失败类型。索引在新版本
 > 构建验证后切换，失败不影响旧版本；所有资料都遵守公开许可和医疗安全边界。
-

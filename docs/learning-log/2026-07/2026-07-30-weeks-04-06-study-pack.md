@@ -11,12 +11,12 @@
 - 第 6 周公开资料合同、chunk、BGE-M3、pgvector、top-k 与 BM25 baseline；
 - 每天 2-3 小时的 12 天集中学习安排。
 
-资料把官方阅读、当前仓库代码入口、最小练习、自测题和验收标准放在一起，便于离职前先建立完整知识地图。
+资料把官方阅读、当前仓库代码入口、最小练习、自测题和验收标准放在一起，便于集中建立完整知识地图。
 
 收到“短版过于简单”的反馈后，又增加了
 [`full_course/`](../../../study_materials/weeks_04_06/full_course/) 完整版课程，共 12 个分章：
 
-- 第 4 周：Agent 测试不变量、Stub/Fake/Mock、fixture、仓库测试导读、10 个实验、答案与面试表达；
+- 第 4 周：Agent 测试不变量、Stub/Fake/Mock、fixture、仓库测试导读、10 个实验、答案与口述复盘；
 - 第 5 周：Docker 构建与缓存、uv 锁定、CI 权限、配置日志、带注释示例、10 个实验与答案；
 - 第 6 周：RAG 数据合同、许可/checksum、chunk、embedding、cosine、pgvector、BM25、评估、12 个实验与答案。
 
