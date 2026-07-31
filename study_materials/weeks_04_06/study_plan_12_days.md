@@ -132,6 +132,7 @@
 - 完成[第 6 周完整实验与答案](full_course/week_06/04_labs_answers_review.md)；
 - 补齐空输入、维度不匹配、非有限向量、非法 `top_k` 等错误测试；
 - 确认检索结果保留 `chunk_id`、`source_id`、原文和分数；
+- 统一完成[第 6 周思考题与口述复盘](full_course/week_06/05_weekly_thinking_review.md)；
 - 口述 `EvidenceRecord -> clean -> chunk -> JSONL -> BM25/dense -> top-k`；
 - 明确 hybrid、Agent 接入和 pgvector 都属于后续任务。
 

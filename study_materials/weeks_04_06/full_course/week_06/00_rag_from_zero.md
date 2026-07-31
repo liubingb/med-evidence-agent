@@ -637,18 +637,7 @@ hybrid / RRF
 
 它们是近似向量索引。只有 exact search 的延迟不满足要求时才需要，并且必须与 exact 结果比较召回率。
 
-## 18. 学完本课应该能回答
+## 18. 本周统一思考入口
 
-1. RAG 中 Retrieval 和 Generation 分别做什么？
-2. 为什么 document 要切成 chunk？
-3. `EvidenceChunk` 为什么必须保存来源？
-4. 为什么语料重建要确定性？
-5. BM25 和 dense retrieval 的核心区别是什么？
-6. 为什么文档和 query 必须使用同一个 embedding 模型？
-7. 为什么当前项目先做 exact search，不先做 pgvector？
-8. top-k 为什么不是质量指标？
-9. 为什么 BM25 score 和 cosine similarity 不能直接相加？
-10. 检索结果为什么还不能直接称为最终答案？
-
-如果这 10 题能脱稿说明，再继续阅读本周其他章节。
-
+本课不单独放自检题。读完本周章节并完成实验后，统一完成
+[第 6 周思考题与口述复盘](05_weekly_thinking_review.md)。

@@ -383,37 +383,7 @@ astronomy black hole
 
 错误。Fake 验证控制逻辑和资源边界；真实 adapter 用少量 smoke 验证兼容性，两者职责不同。
 
-## 技术复盘题
+## 本周统一思考与口述复盘
 
-### 1. 当前项目已经完成了 RAG 吗？
-
-> 还没有完成整条 RAG。当前已完成公开资料到 `EvidenceRecord`、确定性 `EvidenceChunk`、可重建 JSONL 和 BM25
-> baseline；正在实现 embedding 合同与 exact dense retrieval。检索服务、Agent 工具接入、generation 和引用评估
-> 属于后续任务。
-
-### 2. 为什么 `EvidenceChunk` 不能只是字符串？
-
-> 检索结果需要可追溯到来源，并且必须知道使用哪一版清洗和切分规则。完整合同保留 `source_id`、URL、chunk 顺序、
-> 版本和窗口参数，后续才能验证引用、重建语料和稳定比较。
-
-### 3. 为什么先 BM25，再 dense？
-
-> BM25 实现简单、确定、离线，对精确术语有优势；它建立了关键词 baseline。dense 完成后可以用同一 query 对比排序，
-> 判断语义检索到底解决了哪些 BM25 失败，而不是默认向量一定更好。
-
-### 4. 为什么先 exact，不先 pgvector？
-
-> 当前语料很小，exact search 简单且不牺牲召回，是验证 embedding、距离、排序和资源边界的最好基线。只有规模或 P95
-> 证明需要时，才迁移 pgvector/ANN，并用 exact 结果测 recall。
-
-### 5. 为什么检索结果不等于最终回答？
-
-> 检索结果只是相关证据候选。模型还需要基于证据生成，应用需要验证 source ID、拒绝未观察来源，并在证据不足或医疗
-> 越界时 clarify/refuse。
-
-## 60 秒总结
-
-> 当前 RAG 学习从数据流开始：公开资料统一成 `EvidenceRecord`，经过版本化确定性清洗与切分得到
-> `EvidenceChunk`，再写成可重建 JSONL。BM25 已提供关键词 baseline；下一步通过统一 embedding provider 把
-> document 和 query 映射到同一向量空间，用 cosine 做本地 exact top-k，并与 BM25 使用相同 query 比较。小语料
-> 暂时不需要 pgvector，检索结果也还不是最终回答；后续才接入 Agent、生成、引用和评估。
+实验完成后，统一进入[第 6 周思考题与口述复盘](05_weekly_thinking_review.md)。概念题、参考答案、原文定位和 60 秒
+总结都集中在该文件，不再分散在各章。

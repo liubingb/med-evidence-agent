@@ -25,7 +25,8 @@
 2. [RAG 数据合同、版本与重建](week_06/01_rag_data_foundations.md)
 3. [chunk、embedding 与相似度](week_06/02_chunk_embedding_similarity.md)
 4. [pgvector、BM25 与检索评估进阶](week_06/03_pgvector_bm25_evaluation.md)
-5. [完整实验、答案与口述复盘](week_06/04_labs_answers_review.md)
+5. [完整实验与答案](week_06/04_labs_answers_review.md)
+6. [本周统一思考题与口述复盘](week_06/05_weekly_thinking_review.md)
 
 ## 怎么使用
 
@@ -33,12 +34,14 @@
 
 ```text
 原理课
-  -> 不看答案做“停下来想一想”
   -> 跟着代码导读定位仓库文件
   -> 手写或运行最小实验
-  -> 对照答案找认知差距
-  -> 用技术复盘题口述本周能力
+  -> 一周结束时集中回答周级思考题
+  -> 对照参考答案和原文定位找认知差距
+  -> 用 60 秒模板口述本周能力
 ```
+
+第 6 周的思考题按周集中维护，不再散落在每个章节；后续整理其他周时也沿用这一结构。
 
 不要只复制示例。每一段示例都要能回答：
 

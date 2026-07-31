@@ -282,18 +282,10 @@ BM25 score != cosine similarity
 7. 再学习 hybrid、Agent 接入和检索评估；
 8. 数据量和 P95 证明需要时，才研究 pgvector/ANN。
 
-## 13. 自测
+## 13. 本周思考
 
-1. RAG 的 Retrieval 和 Generation 分别是什么？
-2. 为什么 document 需要切成 chunk？
-3. `EvidenceChunk` 为什么必须保留 `source_id`？
-4. 为什么相同输入必须重建出相同 JSONL？
-5. BM25 和 dense retrieval 的区别是什么？
-6. 为什么 document/query 必须使用同一个 embedding 模型？
-7. 为什么当前先做 exact search？
-8. 为什么 top-k 不是质量指标？
-9. 为什么 BM25 score 和 cosine 不能直接相加？
-10. 检索结果为什么还不能直接称作医学回答？
+第 6 周只维护一份集中思考题。完成主课、进阶章节和实验后，统一进入
+[第 6 周思考题与口述复盘](full_course/week_06/05_weekly_thinking_review.md)。
 
 ## 后续详细章节
 
@@ -301,5 +293,5 @@ BM25 score != cosine similarity
 2. [RAG 数据合同、版本与重建](full_course/week_06/01_rag_data_foundations.md)
 3. [chunk、embedding 与相似度](full_course/week_06/02_chunk_embedding_similarity.md)
 4. [pgvector、BM25 与检索评估进阶](full_course/week_06/03_pgvector_bm25_evaluation.md)
-5. [完整实验、答案与口述复盘](full_course/week_06/04_labs_answers_review.md)
-
+5. [完整实验与答案](full_course/week_06/04_labs_answers_review.md)
+6. [本周统一思考题与口述复盘](full_course/week_06/05_weekly_thinking_review.md)
