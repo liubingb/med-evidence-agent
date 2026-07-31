@@ -1,4 +1,9 @@
-# 第 6 周原理课：RAG 与数据工程基础
+# 第 6 周进阶：RAG 数据合同、版本与重建
+
+> 前置阅读：[用 3 条资料从零理解 RAG](00_rag_from_zero.md)。
+>
+> 本章深入解释 manifest、许可、checksum、稳定 ID 和版本切换。示例中的 `SourceDocument`、数据库索引版本和原子切换
+> 是通用设计知识；当前项目正式合同以 `EvidenceRecord`、`EvidenceChunk` 和 JSONL 语料为准。
 
 ## 1. RAG 到底解决什么问题
 
@@ -20,7 +25,7 @@ Retrieval-Augmented Generation 把外部资料检索加入回答过程：
   -> 输出引用或证据不足
 ```
 
-第 6 周只学习前半段：
+当前阶段先学习前半段：
 
 ```text
 资料 -> 规范化 -> chunk -> embedding/index -> query -> top-k
@@ -268,4 +273,3 @@ UNIQUE(index_version, chunk_id)
 
 能设计 manifest、document/chunk 合同、稳定 ID 和索引版本；能解释许可、checksum、幂等、rebuild 与数据统计之间的
 关系。
-

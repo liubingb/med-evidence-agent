@@ -1,4 +1,9 @@
-# 第 6 周原理课：pgvector、BM25 与检索评估
+# 第 6 周延伸：pgvector、BM25 与检索评估
+
+> 前置阅读：[用 3 条资料从零理解 RAG](00_rag_from_zero.md)。
+>
+> 本章是扩展知识，不是当前 `MVP-RAG-002` 的实施清单。当前先完成内存 exact dense 与 BM25 对比；只有数据规模、
+> 持久化需求或 P95 证明有必要时，再评估 PostgreSQL + pgvector 和近似索引。
 
 ## 1. 为什么使用 PostgreSQL + pgvector
 
@@ -10,7 +15,7 @@ pgvector 让向量与关系数据放在同一个 PostgreSQL 中：
 - 复用 PostgreSQL 的备份、约束和监控；
 - 后续可与 full-text search 组合。
 
-第 6 周数据很小，选择它主要是学习清晰的数据合同，不是因为已经需要大规模向量数据库。
+当前数据很小，暂不选择它作为实现依赖；这里学习它是为了理解未来迁移时哪些合同应保持不变。
 
 ## 2. 教学表结构
 
@@ -299,4 +304,3 @@ MRR = (1 + 1/2 + 0) / 3 = 0.5
 
 能写出 exact cosine SQL，解释 HNSW/IVFFlat 的使用条件；能说明 BM25 的词频饱和、IDF 和长度归一化；能人工计算
 Hit@k 与简单 MRR，并按失败类型比较 dense 和词法 baseline。
-

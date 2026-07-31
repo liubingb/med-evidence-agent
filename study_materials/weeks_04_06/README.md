@@ -18,15 +18,15 @@
 第 5 周：Docker、CI 与 v0.1 工程化收口
   保证同一套检查能在新机器和自动化环境重复执行
         ↓
-第 6 周：RAG 索引基础
-  把公开医学资料变成可追踪、可重建、可比较的检索索引
+第 6 周：RAG 检索基础
+  把公开医学资料变成可追踪、可重建、可比较的检索证据
 ```
 
 | 周次 | 核心问题 | 最小产物 | 暂时不要做 |
 | --- | --- | --- | --- |
 | 第 4 周 | 如何证明 API 与 Agent Loop 遇到失败也能安全收敛？ | fixture、依赖覆盖、mock、异常 trace 回放、smoke test | Docker、向量库、新 Agent 框架 |
 | 第 5 周 | 如何让项目离开本机后仍能一键构建和回归？ | Dockerfile、CI、配置/日志说明、5 分钟演示、v0.1 | RAG、工作流框架、部署平台 |
-| 第 6 周 | 如何把公开资料切分、向量化并稳定检索？ | loader/chunk/index/rebuild、BM25 baseline、10 篇资料实验 | 让模型直接回答、复杂 rerank、LangChain |
+| 第 6 周 | 如何把公开资料变成稳定、可追溯的检索证据？ | EvidenceRecord、EvidenceChunk、BM25、embedding 合同与 exact dense | 先上 pgvector、复杂 rerank、大型框架 |
 
 ## 推荐阅读顺序
 
@@ -49,10 +49,11 @@
 
 ## 与当前仓库的关系
 
-- 当前真实进度仍是第 3 周 Day 1-2，唯一下一步仍是第 3 周主项目提炼评审。
-- 第 4 周直接复用 `tests/test_api.py`、`tests/test_agent_loop*.py` 和 `tests/test_smoke.py`。
-- 第 5 周围绕现有 `pyproject.toml`、`uv.lock`、`Makefile`、FastAPI 入口和安全日志收口。
-- 第 6 周只使用公开、明确授权或自行编写的模拟资料；每条资料都保留来源、日期和许可信息。
+- 当前项目已切换为纵向 MVP 交付，周次资料只作为知识地图。
+- 第 4 周内容可用于复盘 `tests/test_api.py`、Agent Loop 集成测试和失败 trace。
+- 第 5 周内容用于后续工程化收口，不决定当前项目顺序。
+- 第 6 周应紧贴正式 `EvidenceRecord -> EvidenceChunk -> BM25 -> exact dense` 数据流学习。
+- 所有资料只使用公开、明确授权或自行编写的模拟内容，并保留来源。
 - 资料中的命令默认在仓库根目录执行；真实外部调用、模型下载和 Docker 镜像下载会消耗网络或磁盘，
   到对应实验时再执行。
 
@@ -61,6 +62,6 @@
 - fixture、mock、monkeypatch 和 FastAPI dependency override 各解决什么问题；
 - 单元测试、API 集成测试、smoke test 和异常 trace 回放如何分工；
 - `uv.lock`、Docker image 和 CI 各自保证哪一层可复现性；
-- chunk、embedding、metadata、top-k、BM25 和向量检索如何串成最小 RAG 检索链；
+- `EvidenceRecord`、`EvidenceChunk`、BM25、embedding、cosine 和 top-k 如何串成最小检索链；
 - 为什么小数据集先做 exact search 和 BM25 baseline，而不是先调 HNSW；
 - 如何保证公开医学资料的来源、许可、安全边界和重建过程可追踪。

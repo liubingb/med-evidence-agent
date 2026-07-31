@@ -1,4 +1,9 @@
-# 第 6 周原理课：chunk、embedding 与相似度
+# 第 6 周进阶：chunk、embedding 与相似度
+
+> 前置阅读：[用 3 条资料从零理解 RAG](00_rag_from_zero.md)。
+>
+> 当前项目先定义供应商无关的 embedding 合同，并用确定性 Fake 验证 exact search。BGE-M3 只作为未来真实 adapter
+> 的候选示例，不是理解或完成当前任务的前置条件。
 
 ## 1. chunk 为什么决定检索上限
 
@@ -106,13 +111,13 @@ f(text) -> [x1, x2, ..., xd]
 - 模型无法自动理解你的许可和白名单；
 - 分数只在相同模型、相同处理和相同度量下比较。
 
-## 7. BGE-M3 的三个能力
+## 7. 真实模型候选示例：BGE-M3
 
 - dense：每段文本形成一个稠密向量，适合语义检索；
 - lexical：生成词项权重，适合稀疏词法匹配；
 - multi-vector：保留 token 级多向量交互。
 
-第 6 周只用 dense，原因：
+如果后续选择 BGE-M3，第一步也只使用 dense，原因：
 
 - 容易建立最小闭环；
 - 能与独立 BM25 baseline 清楚比较；
@@ -259,7 +264,7 @@ cache 中不应出现未经授权的敏感文本；本项目根本不允许真�
 
 ## 15. 停下来想一想
 
-1. BGE-M3 支持长输入，为什么仍要 chunk？
+1. 一个 embedding 模型支持长输入，为什么仍要 chunk？
 2. 两个向量维度相同，为什么不一定能比较？
 3. cosine distance 0.1 与 0.7 哪个更相似？
 4. overlap 提高上下文后为什么可能降低 top-k 多样性？
@@ -269,4 +274,3 @@ cache 中不应出现未经授权的敏感文本；本项目根本不允许真�
 
 能解释并手算小向量的 cosine；能设计确定性 chunk baseline、两组参数对比和 embedding smoke；能明确记录模型、
 revision、预处理、维度、距离与 batch 配置。
-

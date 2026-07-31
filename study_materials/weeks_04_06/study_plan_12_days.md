@@ -97,52 +97,55 @@
 
 ## Day 9-12：第 6 周 RAG
 
-### Day 9：数据与 chunk
+### Day 9：用 3 条资料走通 RAG
 
-- 阅读[RAG 与数据工程基础](full_course/week_06/01_rag_data_foundations.md)；
-- 读最小 RAG 链和数据合同；
-- 为 3 条模拟公开资料写 manifest 样例；
-- 比较两组 chunk 参数；
-- 说明每个 chunk 如何追溯到 source。
+- 阅读[用 3 条资料从零理解 RAG](full_course/week_06/00_rag_from_zero.md)；
+- 分清 retrieval、augmentation 和 generation，本阶段只实现 retrieval；
+- 画出 `EvidenceRecord -> EvidenceChunk -> JSONL -> retriever -> top-k`；
+- 用 3 条模拟公开资料解释清洗、切分和来源追溯；
+- 阅读[RAG 数据合同、版本与重建](full_course/week_06/01_rag_data_foundations.md)作为进阶。
 
-完成标志：删除索引后仍能从 manifest 重建。
+完成标志：不看笔记也能用一条资料讲清 RAG 输入、输出和可追溯字段。
 
-### Day 10：BGE-M3 与向量
+### Day 10：embedding 与 exact dense
 
 - 阅读[chunk、embedding 与相似度](full_course/week_06/02_chunk_embedding_similarity.md)；
-- 阅读 BGE-M3 模型卡的 dense 用法；
-- 理解 query/document 同模型、维度和归一化；
-- 设计两个相似句和一个不相似句的 smoke test；
-- 记录 CPU/Apple Silicon 下对 FP16 的谨慎点。
+- 理解 embedding provider 合同、向量维度和归一化；
+- 手算两个二维向量的 cosine similarity；
+- 用确定性 Fake provider 设计两个相似句和一个不相似句的 smoke test；
+- 对 3 个 chunk 执行 exact top-k，并验证分数降序和稳定 tie-break。
 
-完成标志：能解释 embedding 是表示，不是事实或答案。
+完成标志：能解释 embedding 是表示，不是事实或答案，并能说清 exact search 为什么适合当前小语料。
 
-### Day 11：pgvector 与 exact search
+### Day 11：BM25 与 dense 对比
 
-- 阅读[pgvector、BM25 与检索评估](full_course/week_06/03_pgvector_bm25_evaluation.md)；
-- 理解 vector 列、cosine distance、`ORDER BY ... LIMIT k`；
-- 比较 exact、HNSW、IVFFlat；
-- 为 10 篇资料选择 exact search 并写出理由；
-- 设计维度不匹配和空向量错误测试。
+- 阅读[pgvector、BM25 与检索评估进阶](full_course/week_06/03_pgvector_bm25_evaluation.md)，先读 BM25 和评估部分；
+- 准备精确术语、同义表达、中英文三类查询；
+- 对同一份固定语料比较 BM25 与 dense 的 top-k；
+- 记录命中、漏检、排序差异和原因；
+- 把 pgvector/HNSW/IVFFlat 当作规模增长后的延伸知识，不作为当前实现目标。
 
-完成标志：不会在小数据集上先调 ANN 参数。
+完成标志：能举例解释 BM25 和 dense 各自擅长什么，并且不会在小数据集上先调 ANN 参数。
 
-### Day 12：BM25 与检索对比
+### Day 12：实现练习与复盘
 
 - 完成[第 6 周完整实验与答案](full_course/week_06/04_labs_answers_review.md)；
-- 理解词频、稀有词和文档长度三个直觉；
-- 准备精确术语、同义表达、中英文三类查询；
-- 设计 dense vs BM25 top-5 对比表；
-- 口述 loader -> chunk -> embed -> index -> retrieve -> rebuild。
+- 补齐空输入、维度不匹配、非有限向量、非法 `top_k` 等错误测试；
+- 确认检索结果保留 `chunk_id`、`source_id`、原文和分数；
+- 口述 `EvidenceRecord -> clean -> chunk -> JSONL -> BM25/dense -> top-k`；
+- 明确 hybrid、Agent 接入和 pgvector 都属于后续任务。
 
-完成标志：能解释 dense 和 BM25 为什么是互补 baseline。
+完成标志：能从输入合同讲到失败边界，并解释 dense 和 BM25 为什么是互补 baseline。
 
 ## 冲刺后的正确接续
 
 冲刺完成不等于第 4-6 周已验收。回到仓库时仍按真实进度执行：
 
-1. 先完成第 3 周主项目提炼评审与接入；
-2. 第 4 周把测试设计变成代码并完成 Sprint 02；
-3. 第 5 周再新增 Docker/CI 并打 v0.1；
-4. 第 6 周才把 RAG 实验写入新的 Sprint 目录；
-5. 每周都执行主项目提炼评审、更新状态并形成提交。
+这份 12 天计划现在只作为历史学习地图，不决定主项目开发顺序。回到仓库时，以
+[`docs/project-status.md`](../../docs/project-status.md) 和私有的 `.local/20-day-study-plan.md` 为准：
+
+1. 新能力直接进入 `src/med_evidence_agent/` 和 `tests/`；
+2. 当前先完成 embedding 合同与本地 exact dense retrieval；
+3. 然后再公平比较 BM25 与 dense，评估 hybrid/RRF；
+4. 不在 `exercises/` 或 `labs/` 新建第二套实现；
+5. pgvector/ANN 只有在语料规模和延迟数据证明需要时再引入。

@@ -17,7 +17,7 @@
 
 详细讲义：
 
-- [第 6 周：RAG、BGE-M3、pgvector 与 BM25](../../../study_materials/weeks_04_06/week_06_rag_indexing.md)
+- [第 6 周：从公开资料到可检索证据](../../../study_materials/weeks_04_06/week_06_rag_indexing.md)
 - [第 7-10 周总览](../../../study_materials/weeks_07_10/README.md)
 - [第 7 周：引用、metadata filtering 与证据不足拒答](../../../study_materials/weeks_07_10/week_07_citations_filtering.md)
 - [第 8 周：query rewrite、hybrid search、rerank 与指标](../../../study_materials/weeks_07_10/week_08_retrieval_optimization.md)
@@ -73,8 +73,7 @@
 
 ## 对主项目的约束
 
-- 当前真实进度仍是第 3 周 Day 1-2，不能因为完成预习就跳过第 3-5 周验收。
+- 当前真实进度统一以 `docs/project-status.md` 为准；预习资料不决定纵向 MVP 的代码顺序。
 - 第 6 周先建立检索 baseline；第 7 周后才允许回答层消费检索结果。
 - 非白名单引用、患者/公司私密资料、个体化诊疗输出必须始终为 0。
 - 每周仍需单独完成实验、验收、主项目提炼评审、测试、状态更新和 Git 提交。
-

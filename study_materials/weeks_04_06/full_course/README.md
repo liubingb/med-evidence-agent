@@ -21,10 +21,11 @@
 
 ### 第 6 周：从公开资料到可评估检索
 
-1. [RAG 与数据工程基础](week_06/01_rag_data_foundations.md)
-2. [chunk、embedding 与相似度](week_06/02_chunk_embedding_similarity.md)
-3. [pgvector、BM25 与检索评估](week_06/03_pgvector_bm25_evaluation.md)
-4. [完整实验、答案与口述复盘](week_06/04_labs_answers_review.md)
+1. [主课：用 3 条资料从零理解 RAG](week_06/00_rag_from_zero.md)
+2. [RAG 数据合同、版本与重建](week_06/01_rag_data_foundations.md)
+3. [chunk、embedding 与相似度](week_06/02_chunk_embedding_similarity.md)
+4. [pgvector、BM25 与检索评估进阶](week_06/03_pgvector_bm25_evaluation.md)
+5. [完整实验、答案与口述复盘](week_06/04_labs_answers_review.md)
 
 ## 怎么使用
 
@@ -57,5 +58,6 @@
 
 ## 当前进度提醒
 
-这些是预习教材，不改变项目真实进度。当前仍先完成第 3 周提炼评审；到对应周时再把教材中的实验转成正式代码、
-测试和 Git 提交。
+这些教材不决定项目开发顺序。当前正式项目已经完成 `EvidenceRecord`、确定性 chunk、可重建语料和 BM25 baseline，
+正在执行 `MVP-RAG-002`：embedding 合同与本地 exact dense retrieval。项目顺序以
+`docs/project-status.md` 和 `.local/20-day-study-plan.md` 为准。
