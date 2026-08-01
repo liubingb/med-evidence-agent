@@ -1,16 +1,22 @@
-"""从公开 EvidenceRecord JSON 重建版本化语料并可选执行 BM25 验收。"""
+"""重建公开证据语料并可选比较 BM25 与 exact vector 排名。"""
 
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
-from med_evidence_agent.bm25 import BM25Index
+from med_evidence_agent.bm25 import BM25Index, BM25SearchHit
 from med_evidence_agent.corpus import (
     ChunkingConfig,
     build_corpus,
     load_evidence_records_json,
     write_corpus_jsonl,
+)
+from med_evidence_agent.vector_search import (
+    ExactVectorIndex,
+    HashingEmbeddingProvider,
+    VectorSearchHit,
 )
 
 DEFAULT_INPUT = Path("data/public_evidence_records.json")
@@ -45,14 +51,35 @@ def main() -> None:
     print(f"rebuilt {len(chunks)} chunks from {len(records)} records: {args.output}")
 
     if args.verify_query:
-        hits = BM25Index(chunks).search(args.verify_query, limit=1)
-        actual_source_id = hits[0].chunk.source_id if hits else None
-        if actual_source_id != args.expected_source_id:
-            raise SystemExit(
-                f"BM25 verification failed: expected {args.expected_source_id}, "
-                f"got {actual_source_id}"
-            )
-        print(f"BM25 verification passed: {actual_source_id}")
+        bm25_hits = BM25Index(chunks).search(args.verify_query, limit=3)
+        vector_index = ExactVectorIndex(chunks, HashingEmbeddingProvider())
+        vector_hits = vector_index.search(args.verify_query, limit=3)
+        comparison = {
+            "query": args.verify_query,
+            "embedding": vector_index.metadata.model_dump(mode="json"),
+            "rankings": {
+                "bm25": [_ranking_item(hit) for hit in bm25_hits],
+                "vector": [_ranking_item(hit) for hit in vector_hits],
+            },
+        }
+        print(json.dumps(comparison, ensure_ascii=False, sort_keys=True))
+        for name, hits in (("BM25", bm25_hits), ("vector", vector_hits)):
+            actual_source_id = hits[0].chunk.source_id if hits else None
+            if actual_source_id != args.expected_source_id:
+                raise SystemExit(
+                    f"{name} verification failed: expected {args.expected_source_id}, "
+                    f"got {actual_source_id}"
+                )
+            print(f"{name} verification passed: {actual_source_id}")
+
+
+def _ranking_item(hit: BM25SearchHit | VectorSearchHit) -> dict[str, object]:
+    return {
+        "rank": hit.rank,
+        "score": hit.score,
+        "chunk_id": hit.chunk.chunk_id,
+        "source_id": hit.chunk.source_id,
+    }
 
 
 if __name__ == "__main__":

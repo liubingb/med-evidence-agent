@@ -39,7 +39,8 @@ EFetch 获取标题、摘要和发布日期，再统一为包含 `source_id`、`
 
 ## 本地检索基线
 
-当前已基于统一 `EvidenceRecord` 建立独立、可离线重建的 BM25 基线，尚未接入 Agent Loop：
+当前已基于统一 `EvidenceRecord` 建立独立、可离线重建的 BM25 和 exact vector 基线，均尚未接入
+Agent Loop：
 
 ```text
 data/public_evidence_records.json
@@ -51,10 +52,14 @@ NFKC / 控制字符 / 空白确定性清洗（nfkc-whitespace-v1）
 EvidenceChunk（evidence-corpus-v1）
    ↓ source_id 排序 + 固定 JSON 编码
 data/corpus/pubmed_evidence.jsonl
-   ↓ Unicode 字母数字 tokenizer
-BM25Index
+   ├─ Unicode 字母数字 tokenizer → BM25Index → BM25SearchHit
+   └─ EmbeddingProvider 合同
+        ↓ token-hashing-l2-v1（本地确定性基线）
+      VectorRecord（metadata、向量、完整 EvidenceChunk）
+        ↓ exhaustive cosine + chunk_id 同分排序
+      ExactVectorIndex → VectorSearchHit
    ↓
-BM25SearchHit（rank、score、完整 EvidenceChunk）
+统一 rank / score / chunk_id / source_id 对比输出
 ```
 
 `scripts/rebuild_corpus.py` 只调用正式包能力，从固定公开 PubMed 题录重建 JSONL；写入使用同目录临时文件和
@@ -62,9 +67,15 @@ BM25SearchHit（rank、score、完整 EvidenceChunk）
 chunk 默认最大 1200 字符、重叠 200 字符，边界、schema 和算法均显式版本化，`chunk_id` 包含来源、顺序和
 内容摘要。输入、语料文件、chunk 数量、查询长度和返回数量均有限制。
 
-BM25 使用固定 Unicode 字母数字切词、Okapi BM25 公式以及 `chunk_id` 同分排序。命中结果保留完整来源信息；
-固定公开样例查询可首位命中 `PMID-30553010`。该基线不访问网络、不调用模型，也不把检索结果注入回答；
-最小向量检索和 Agent Loop 接入仍属于后续任务。
+BM25 使用固定 Unicode 字母数字切词、Okapi BM25 公式以及 `chunk_id` 同分排序。向量侧用
+`EmbeddingProvider` 分离 embedding 生成与索引逻辑，并把 provider、模型、版本、维度和 L2 归一化写入
+`EmbeddingMetadata`；文档和查询必须共享同一 metadata。当前 `token-hashing-l2-v1` 只提供无需下载模型、
+无需网络的确定性向量基线，不声称具有预训练语义能力。
+
+`ExactVectorIndex` 分批生成文档向量，拒绝重复 chunk、数量/维度不一致、NaN、Infinity、零向量和未归一化
+向量；查询使用 L2 向量内积计算 cosine，对全量小语料 exhaustive search，并用 `chunk_id` 稳定处理同分。
+两类命中都保留完整 `EvidenceChunk` 来源信息，重建脚本以相同字段输出两套排名；固定公开样例查询均首位
+命中 `PMID-30553010`。检索仍未注入回答，hybrid retrieval 和 Agent Loop 接入属于后续任务。
 
 第 2 周另有一套尚未接入 DeepSeek 运行时的离线 Tool Calls 闭环：
 
@@ -163,7 +174,10 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 - `src/med_evidence_agent/corpus.py`：版本化文本清洗、确定性 chunk、`EvidenceChunk` 以及有界 JSON/JSONL
   语料读写。
 - `src/med_evidence_agent/bm25.py`：固定 Unicode tokenizer、内存 BM25 索引和带来源检索命中。
-- `scripts/rebuild_corpus.py`：调用正式包能力重建本地语料并可选验证预期 `source_id`。
+- `src/med_evidence_agent/vector_search.py`：embedding provider/metadata 合同、确定性 hashing embedding、
+  有界 exact cosine 索引和带来源命中。
+- `scripts/rebuild_corpus.py`：调用正式包能力重建本地语料，并可选对比 BM25 与向量排名、验证预期
+  `source_id`。
 - `data/public_evidence_records.json`：三条固定公开 PubMed 题录输入。
 - `data/corpus/pubmed_evidence.jsonl`：由脚本确定性重建的版本化小规模语料。
 - `src/med_evidence_agent/models.py`：`EvidenceQuery`、`EvidenceSource`、`EvidenceRecord`、Token usage

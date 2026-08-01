@@ -18,3 +18,4 @@ NNNN-short-title.md
 - [0004：采用纵向 MVP 交付范围](0004-mvp-delivery-scope.md)
 - [0005：使用 ESearch + EFetch 建立统一 PubMed 证据记录](0005-pubmed-eutilities-evidence-record.md)
 - [0006：采用版本化确定性语料和自实现 BM25 基线](0006-versioned-corpus-bm25-baseline.md)
+- [0007：采用可替换 embedding 合同和 exact vector baseline](0007-exact-vector-retrieval-baseline.md)

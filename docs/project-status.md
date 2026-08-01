@@ -1,21 +1,23 @@
 # 项目状态
 
-最后更新：2026-07-31
+最后更新：2026-08-01
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
 ## 当前阶段
 
 - 当前执行模式：MVP 纵向交付；24 周路线保留为历史知识地图，不再作为当前开发节奏。
-- 当前基线：有界 Agent Loop、真实 PubMed 后端、统一证据模型、版本化本地语料和 BM25 baseline 已进入主项目。
+- 当前基线：有界 Agent Loop、真实 PubMed 后端、统一证据模型、版本化本地语料、BM25 和 exact vector
+  baseline 已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`MVP-RAG-001`，建立确定性 chunk、可重建语料和 BM25 baseline。
-- 当前目标：在同一 `EvidenceChunk` 合同上建立最小本地向量检索，并与 BM25 固定查询结果比较。
+- 最近完成任务：`MVP-RAG-002`，建立可替换 embedding 合同、确定性本地 hashing embedding、exact cosine
+  检索和 BM25 对比输出。
+- 当前目标：在现有 BM25 与 exact vector 稳定排名上实现最小 hybrid fusion。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条 Agent 主链集成用例继续通过；PubMed 使用 `MockTransport` 覆盖正常、空结果、timeout、
   网络、HTTP、非法 JSON/XML 和记录缺失，并完成 1 次真实公开查询 smoke；版本化语料重建为 3 个 chunk，
-  固定查询首位命中 `PMID-30553010`；全量 141 项测试通过。
+  固定查询在 BM25 与向量检索中均首位命中 `PMID-30553010`；全量 163 项测试通过。
 - 交付范围：[AI Agent MVP 交付计划](mvp-delivery-plan.md)。
 
 ## 第 1 周收口结果
@@ -104,6 +106,14 @@
   `structured exercise insulin resistance type 2 diabetes` 首位命中公开来源 `PMID-30553010`。
 - 已记录 [版本化语料与 BM25 决策](decisions/0006-versioned-corpus-bm25-baseline.md)；自动测试新增清洗、
   chunk、版本、确定性重建、损坏输入、资源边界和 BM25 正常/异常验证，全量达到 141 passed。
+- 已完成 `MVP-RAG-002`：新增 `EmbeddingProvider` / `EmbeddingMetadata` 合同，以 provider、模型、版本、
+  维度和 L2 归一化约束文档与查询必须处于同一向量空间。
+- 已实现无需网络或模型下载的 `token-hashing-l2-v1` 确定性基线和小语料 `ExactVectorIndex`；索引绑定完整
+  `EvidenceChunk`，用 exhaustive cosine 与 `chunk_id` 同分排序返回稳定 top-k。
+- 向量路径覆盖批次和索引上限、重复 chunk、空查询/索引、非法 top-k、数量/维度不一致、NaN/Infinity、
+  零向量、非 L2 向量、metadata 漂移和 provider 失败；内部错误不进入稳定错误消息。
+- 重建命令现在输出字段一致的 BM25 / vector JSON 排名，固定公开查询均首位命中 `PMID-30553010`；已记录
+  [exact vector baseline 决策](decisions/0007-exact-vector-retrieval-baseline.md)，全量达到 163 passed。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -115,14 +125,14 @@
 ## 尚未完成
 
 - ClinicalTrials 与来源详情真实后端未实现；对应 handler 继续返回 `tool_unavailable`。
-- 向量检索、golden set、离线 eval、Docker 和 CI 尚未实现。
+- Hybrid retrieval、Agent Loop 检索接入、golden set、离线 eval、Docker 和 CI 尚未实现。
 
 ## 下一次会话建议
 
-任务编号：`MVP-RAG-002`
+任务编号：`MVP-RAG-003`
 
-唯一下一步：在现有 `EvidenceChunk` 和可重建语料上实现不访问网络的最小本地向量检索，用固定公开查询验证
-预期 `source_id`，并输出与 BM25 baseline 可直接比较的排序结果；本任务不接入 Agent Loop。
+唯一下一步：在现有 BM25 与 exact vector 命中合同上实现确定性的最小 RRF hybrid fusion，保留完整
+`EvidenceChunk` 来源和稳定同分排序，用固定公开查询验证预期 `source_id`；本任务不接入 Agent Loop。
 
 ## 已知风险与阻塞
 
