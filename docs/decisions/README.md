@@ -20,3 +20,4 @@ NNNN-short-title.md
 - [0006：采用版本化确定性语料和自实现 BM25 基线](0006-versioned-corpus-bm25-baseline.md)
 - [0007：采用可替换 embedding 合同和 exact vector baseline](0007-exact-vector-retrieval-baseline.md)
 - [0008：采用确定性 RRF 融合 BM25 与向量排名](0008-deterministic-rrf-hybrid-fusion.md)
+- [0009：以启动期内存索引封装本地 hybrid 检索服务](0009-local-hybrid-retrieval-service.md)

@@ -1,8 +1,8 @@
 # med-evidence-agent
 
 一个使用 Python 3.12 构建的公开医学证据整理 Agent。项目通过有界异步 Agent Loop 调用公开资料工具，
-当前已连接 DeepSeek 和 PubMed，并建立版本化本地语料、BM25、exact vector 与 RRF hybrid 检索基线；
-应用层校验工具参数、执行次数、来源引用和医疗安全边界。
+当前已连接 DeepSeek 和 PubMed，并将版本化本地语料、BM25、exact vector 与 RRF hybrid 封装为可复用的
+本地检索服务；应用层校验工具参数、执行次数、来源引用和医疗安全边界。
 
 本项目只整理公开医学资料，不是诊断或治疗系统，不提供个体化用药、剂量或治疗建议。
 
@@ -20,6 +20,8 @@
 - 不依赖外部服务的确定性 BM25 检索基线；
 - 不下载模型的版本化 hashing embedding 和 exact cosine 向量检索基线；
 - 不直接混合原始分数的确定性 RRF hybrid fusion；
+- 一次加载语料并建立两路索引的项目级 `HybridRetrievalService`；
+- 严格查询输入、带完整来源的 hybrid 输出和脱敏语料/索引失败状态；
 - BM25、向量与 hybrid 检索可输出字段一致、可直接比较的稳定排名；
 - 答案引用必须来自本次可信工具 observation；
 - 对私密资料和个体化诊疗请求的输入拦截；
@@ -28,7 +30,7 @@
 当前限制：
 
 - `search_trials` 和 `get_source_metadata` 尚未连接真实后端；
-- 本地检索尚未封装为检索服务或接入 Agent Loop，离线 eval 尚未完成；
+- 本地检索服务尚未接入 Agent Loop，离线 eval 尚未完成；
 - 当前运行账本适合本地开发，不是生产级可观测系统；
 - DeepSeek + PubMed 真实链路会产生模型费用并访问外部公开 API。
 
@@ -53,9 +55,10 @@ POST /analyze
 公开 EvidenceRecord JSON
   -> 版本化文本清洗与 chunk
   -> 可重建 JSONL 语料
+  -> HybridRetrievalService
   -> BM25Index / ExactVectorIndex
   -> Reciprocal Rank Fusion
-  -> 带 EvidenceChunk 来源的可比较 hybrid 命中
+  -> 带版本 metadata 和 EvidenceChunk 来源的 hybrid 结果
 ```
 
 详细设计见[架构文档](docs/architecture.md)和[技术决策](docs/decisions/README.md)。
@@ -109,6 +112,28 @@ uv run python scripts/rebuild_corpus.py \
 `data/corpus/pubmed_evidence.jsonl`，相同输入和配置生成相同字节。验收结果以 JSON 输出三路排名的
 `rank`、`score`、`chunk_id` 和 `source_id`。RRF 只使用两路名次，不直接相加不同量纲的原始分数；当前
 hashing embedding 只用于离线合同与 exact search 基线，不等同于预训练语义模型。
+
+项目代码可直接加载已重建语料并执行 hybrid 查询：
+
+```python
+from med_evidence_agent.retrieval_service import (
+    HybridRetrievalQuery,
+    HybridRetrievalService,
+)
+
+service = HybridRetrievalService.from_corpus_jsonl(
+    "data/corpus/pubmed_evidence.jsonl"
+)
+result = service.search(
+    HybridRetrievalQuery(
+        query="structured exercise insulin resistance type 2 diabetes",
+        limit=3,
+    )
+)
+```
+
+语料缺失、语料损坏、索引构建失败和查询期索引失效分别提供稳定状态；错误记录不包含文件路径、查询正文或
+底层 provider 消息。服务当前仍是同步小语料内存基线，尚未注册为 Agent 工具。
 
 ## 测试与质量检查
 

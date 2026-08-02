@@ -7,16 +7,17 @@
 ## 当前阶段
 
 - 当前执行模式：MVP 纵向交付；24 周路线保留为历史知识地图，不再作为当前开发节奏。
-- 当前基线：有界 Agent Loop、真实 PubMed 后端、统一证据模型、版本化本地语料、BM25、exact vector 和
-  RRF hybrid baseline 已进入主项目。
+- 当前基线：有界 Agent Loop、真实 PubMed 后端、统一证据模型，以及封装版本化本地语料、BM25、exact
+  vector 和 RRF 的项目级 hybrid 检索服务已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`MVP-RAG-003`，在 BM25 与 exact vector 稳定排名上建立确定性 RRF hybrid fusion。
-- 当前目标：将三条离线检索路径封装为有明确输入、输出和失败状态的项目级检索服务。
+- 最近完成任务：`MVP-RAG-004`，将三条离线检索路径封装为有严格输入、带来源输出和稳定失败状态的项目级
+  hybrid 检索服务。
+- 当前目标：把本地检索服务接入 strict 工具 handler 与有界 Agent Loop。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条 Agent 主链集成用例继续通过；PubMed 使用 `MockTransport` 覆盖正常、空结果、timeout、
   网络、HTTP、非法 JSON/XML 和记录缺失，并完成 1 次真实公开查询 smoke；版本化语料重建为 3 个 chunk，
-  固定查询在 BM25、向量与 hybrid 检索中均首位命中 `PMID-30553010`；全量 174 项测试通过。
+  固定查询通过项目级服务首位命中 `PMID-30553010`；全量 188 项测试通过。
 - 交付范围：[AI Agent MVP 交付计划](mvp-delivery-plan.md)。
 
 ## 第 1 周收口结果
@@ -121,6 +122,16 @@
   结果，固定公开查询首位命中 `PMID-30553010`。
 - 重建命令现在并排输出 BM25 / vector / hybrid 排名与 fusion 版本；已记录
   [RRF hybrid 决策](decisions/0008-deterministic-rrf-hybrid-fusion.md)，Ruff、格式检查和全量 174 项测试通过。
+- 已完成 `MVP-RAG-004`：新增 `HybridRetrievalQuery` / `HybridRetrievalResult` 和
+  `HybridRetrievalService`，一次加载版本化 JSONL，在同一 chunk 集合上构建 BM25 与 exact vector 索引并
+  返回最终 RRF hybrid 命中。
+- 查询限制为最长 1000 字符和 1-100 条命中，拒绝不可检索文本与额外字段；结果保留语料 schema、embedding
+  metadata、fusion 版本、`rrf_k` 和完整 `EvidenceChunk` 来源。
+- 缺失/不可读语料、损坏/非法 UTF-8 语料、索引构建失败和查询期索引失效分别提供稳定脱敏状态；错误记录不
+  包含语料路径、查询正文或 provider 内部消息。
+- 固定提交语料经服务重复查询得到相同结果并首位命中 `PMID-30553010`；已记录
+  [本地 hybrid 检索服务决策](decisions/0009-local-hybrid-retrieval-service.md)，Ruff、格式检查和全量 188 项
+  测试通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -132,14 +143,15 @@
 ## 尚未完成
 
 - ClinicalTrials 与来源详情真实后端未实现；对应 handler 继续返回 `tool_unavailable`。
-- 项目级检索服务、Agent Loop 检索接入、golden set、离线 eval、Docker 和 CI 尚未实现。
+- Agent Loop 检索接入、golden set、离线 eval、Docker 和 CI 尚未实现。
 
 ## 下一次会话建议
 
-任务编号：`MVP-RAG-004`
+任务编号：`MVP-RAG-005`
 
-唯一下一步：将版本化 JSONL 语料、BM25、exact vector 和 RRF 封装为可复用的项目级检索服务，定义明确的
-查询输入、hybrid 命中输出以及语料/索引失败状态，并用固定公开语料完成离线验收；本任务不接入 Agent Loop。
+唯一下一步：将 `HybridRetrievalService` 接入新的 strict 本地证据检索工具 handler 并注册进有界 Agent
+Loop；用固定语料和 Fake Model 验证成功 observation、可信来源引用、检索失败与安全收敛，本任务不接在线
+embedding、golden set 或 eval。
 
 ## 已知风险与阻塞
 

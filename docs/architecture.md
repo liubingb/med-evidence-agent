@@ -39,8 +39,8 @@ EFetch 获取标题、摘要和发布日期，再统一为包含 `source_id`、`
 
 ## 本地检索基线
 
-当前已基于统一 `EvidenceRecord` 建立独立、可离线重建的 BM25、exact vector 和 RRF hybrid 基线，均尚未
-接入 Agent Loop：
+当前已基于统一 `EvidenceRecord` 建立可离线重建的 BM25、exact vector 和 RRF hybrid 基线，并封装为尚未
+接入 Agent Loop 的项目级检索服务：
 
 ```text
 data/public_evidence_records.json
@@ -52,6 +52,8 @@ NFKC / 控制字符 / 空白确定性清洗（nfkc-whitespace-v1）
 EvidenceChunk（evidence-corpus-v1）
    ↓ source_id 排序 + 固定 JSON 编码
 data/corpus/pubmed_evidence.jsonl
+   ↓ HybridRetrievalService.from_corpus_jsonl
+版本合同、唯一 chunk_id 与资源边界校验
    ├─ Unicode 字母数字 tokenizer → BM25Index → BM25SearchHit
    └─ EmbeddingProvider 合同
         ↓ token-hashing-l2-v1（本地确定性基线）
@@ -63,7 +65,7 @@ Reciprocal Rank Fusion（k=60）
    ↓ 重复 chunk_id 合并 + chunk_id 同分排序
 HybridSearchHit（完整 EvidenceChunk + 两路贡献 rank）
    ↓
-统一 rank / score / chunk_id / source_id 三路对比输出
+HybridRetrievalResult（版本 metadata + 最终 hybrid hits）
 ```
 
 `scripts/rebuild_corpus.py` 只调用正式包能力，从固定公开 PubMed 题录重建 JSONL；写入使用同目录临时文件和
@@ -81,8 +83,13 @@ BM25 使用固定 Unicode 字母数字切词、Okapi BM25 公式以及 `chunk_id
 两类基础命中都保留完整 `EvidenceChunk` 来源信息。RRF 使用固定 `k=60`，每路贡献为
 `1 / (k + rank)`，不直接相加 BM25 与 cosine 原始分数；同一 `chunk_id` 跨路线只计一次各路线贡献，来源
 内容冲突时拒绝融合，同分按 `chunk_id` 排序。`HybridSearchHit` 同时保留完整 chunk 和两路贡献排名，重建
-脚本以相同字段输出三套排名；固定公开样例查询均首位命中 `PMID-30553010`。检索仍未封装为应用服务或注入
-回答，属于后续任务。
+脚本以相同字段输出三套排名；固定公开样例查询均首位命中 `PMID-30553010`。
+
+`HybridRetrievalService` 在构建时只加载一次 JSONL，并在同一 chunk 集合上建立 BM25 与 exact vector
+内存索引。它只接受拒绝额外字段的 `HybridRetrievalQuery`，两路使用相同 query/limit，返回包含语料 schema、
+embedding metadata、fusion 版本、`rrf_k` 和完整 `HybridSearchHit` 的 `HybridRetrievalResult`。文件缺失或
+不可读、语料合同损坏、索引构建失败和查询期索引失效分别映射为稳定脱敏状态；错误记录不含文件路径、查询
+正文或底层 provider 消息。空 JSONL 不能建立服务；服务当前仍是同步小语料内存实现，尚未注册为 Agent 工具。
 
 第 2 周另有一套尚未接入 DeepSeek 运行时的离线 Tool Calls 闭环：
 
@@ -185,6 +192,8 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
   有界 exact cosine 索引和带来源命中。
 - `src/med_evidence_agent/hybrid_search.py`：校验两路排名合同，以有界 RRF 合并重复 chunk，并输出带来源和
   路线贡献排名的稳定 hybrid 命中。
+- `src/med_evidence_agent/retrieval_service.py`：一次加载版本化 JSONL、构建两路索引、执行 RRF，并提供严格
+  查询/结果模型和稳定脱敏的语料、索引失败状态。
 - `scripts/rebuild_corpus.py`：调用正式包能力重建本地语料，并可选对比 BM25、向量与 hybrid 排名、验证预期
   `source_id`。
 - `data/public_evidence_records.json`：三条固定公开 PubMed 题录输入。
