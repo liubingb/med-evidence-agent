@@ -19,3 +19,4 @@ NNNN-short-title.md
 - [0005：使用 ESearch + EFetch 建立统一 PubMed 证据记录](0005-pubmed-eutilities-evidence-record.md)
 - [0006：采用版本化确定性语料和自实现 BM25 基线](0006-versioned-corpus-bm25-baseline.md)
 - [0007：采用可替换 embedding 合同和 exact vector baseline](0007-exact-vector-retrieval-baseline.md)
+- [0008：采用确定性 RRF 融合 BM25 与向量排名](0008-deterministic-rrf-hybrid-fusion.md)

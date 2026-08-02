@@ -1,4 +1,4 @@
-"""重建公开证据语料并可选比较 BM25 与 exact vector 排名。"""
+"""重建公开证据语料并可选比较 BM25、exact vector 与 RRF hybrid 排名。"""
 
 from __future__ import annotations
 
@@ -12,6 +12,12 @@ from med_evidence_agent.corpus import (
     build_corpus,
     load_evidence_records_json,
     write_corpus_jsonl,
+)
+from med_evidence_agent.hybrid_search import (
+    DEFAULT_RRF_K,
+    RRF_VERSION,
+    HybridSearchHit,
+    reciprocal_rank_fusion,
 )
 from med_evidence_agent.vector_search import (
     ExactVectorIndex,
@@ -54,16 +60,23 @@ def main() -> None:
         bm25_hits = BM25Index(chunks).search(args.verify_query, limit=3)
         vector_index = ExactVectorIndex(chunks, HashingEmbeddingProvider())
         vector_hits = vector_index.search(args.verify_query, limit=3)
+        hybrid_hits = reciprocal_rank_fusion(bm25_hits, vector_hits, limit=3)
         comparison = {
             "query": args.verify_query,
             "embedding": vector_index.metadata.model_dump(mode="json"),
+            "fusion": {"version": RRF_VERSION, "rrf_k": DEFAULT_RRF_K},
             "rankings": {
                 "bm25": [_ranking_item(hit) for hit in bm25_hits],
                 "vector": [_ranking_item(hit) for hit in vector_hits],
+                "hybrid": [_ranking_item(hit) for hit in hybrid_hits],
             },
         }
         print(json.dumps(comparison, ensure_ascii=False, sort_keys=True))
-        for name, hits in (("BM25", bm25_hits), ("vector", vector_hits)):
+        for name, hits in (
+            ("BM25", bm25_hits),
+            ("vector", vector_hits),
+            ("hybrid", hybrid_hits),
+        ):
             actual_source_id = hits[0].chunk.source_id if hits else None
             if actual_source_id != args.expected_source_id:
                 raise SystemExit(
@@ -73,7 +86,9 @@ def main() -> None:
             print(f"{name} verification passed: {actual_source_id}")
 
 
-def _ranking_item(hit: BM25SearchHit | VectorSearchHit) -> dict[str, object]:
+def _ranking_item(
+    hit: BM25SearchHit | VectorSearchHit | HybridSearchHit,
+) -> dict[str, object]:
     return {
         "rank": hit.rank,
         "score": hit.score,

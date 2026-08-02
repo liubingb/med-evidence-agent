@@ -39,8 +39,8 @@ EFetch 获取标题、摘要和发布日期，再统一为包含 `source_id`、`
 
 ## 本地检索基线
 
-当前已基于统一 `EvidenceRecord` 建立独立、可离线重建的 BM25 和 exact vector 基线，均尚未接入
-Agent Loop：
+当前已基于统一 `EvidenceRecord` 建立独立、可离线重建的 BM25、exact vector 和 RRF hybrid 基线，均尚未
+接入 Agent Loop：
 
 ```text
 data/public_evidence_records.json
@@ -58,8 +58,12 @@ data/corpus/pubmed_evidence.jsonl
       VectorRecord（metadata、向量、完整 EvidenceChunk）
         ↓ exhaustive cosine + chunk_id 同分排序
       ExactVectorIndex → VectorSearchHit
+   ↓ 两路 rank；不混合原始 score
+Reciprocal Rank Fusion（k=60）
+   ↓ 重复 chunk_id 合并 + chunk_id 同分排序
+HybridSearchHit（完整 EvidenceChunk + 两路贡献 rank）
    ↓
-统一 rank / score / chunk_id / source_id 对比输出
+统一 rank / score / chunk_id / source_id 三路对比输出
 ```
 
 `scripts/rebuild_corpus.py` 只调用正式包能力，从固定公开 PubMed 题录重建 JSONL；写入使用同目录临时文件和
@@ -74,8 +78,11 @@ BM25 使用固定 Unicode 字母数字切词、Okapi BM25 公式以及 `chunk_id
 
 `ExactVectorIndex` 分批生成文档向量，拒绝重复 chunk、数量/维度不一致、NaN、Infinity、零向量和未归一化
 向量；查询使用 L2 向量内积计算 cosine，对全量小语料 exhaustive search，并用 `chunk_id` 稳定处理同分。
-两类命中都保留完整 `EvidenceChunk` 来源信息，重建脚本以相同字段输出两套排名；固定公开样例查询均首位
-命中 `PMID-30553010`。检索仍未注入回答，hybrid retrieval 和 Agent Loop 接入属于后续任务。
+两类基础命中都保留完整 `EvidenceChunk` 来源信息。RRF 使用固定 `k=60`，每路贡献为
+`1 / (k + rank)`，不直接相加 BM25 与 cosine 原始分数；同一 `chunk_id` 跨路线只计一次各路线贡献，来源
+内容冲突时拒绝融合，同分按 `chunk_id` 排序。`HybridSearchHit` 同时保留完整 chunk 和两路贡献排名，重建
+脚本以相同字段输出三套排名；固定公开样例查询均首位命中 `PMID-30553010`。检索仍未封装为应用服务或注入
+回答，属于后续任务。
 
 第 2 周另有一套尚未接入 DeepSeek 运行时的离线 Tool Calls 闭环：
 
@@ -176,7 +183,9 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 - `src/med_evidence_agent/bm25.py`：固定 Unicode tokenizer、内存 BM25 索引和带来源检索命中。
 - `src/med_evidence_agent/vector_search.py`：embedding provider/metadata 合同、确定性 hashing embedding、
   有界 exact cosine 索引和带来源命中。
-- `scripts/rebuild_corpus.py`：调用正式包能力重建本地语料，并可选对比 BM25 与向量排名、验证预期
+- `src/med_evidence_agent/hybrid_search.py`：校验两路排名合同，以有界 RRF 合并重复 chunk，并输出带来源和
+  路线贡献排名的稳定 hybrid 命中。
+- `scripts/rebuild_corpus.py`：调用正式包能力重建本地语料，并可选对比 BM25、向量与 hybrid 排名、验证预期
   `source_id`。
 - `data/public_evidence_records.json`：三条固定公开 PubMed 题录输入。
 - `data/corpus/pubmed_evidence.jsonl`：由脚本确定性重建的版本化小规模语料。

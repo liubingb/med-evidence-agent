@@ -5,7 +5,7 @@ from pathlib import Path
 from scripts import rebuild_corpus
 
 
-def test_rebuild_cli_outputs_comparable_bm25_and_vector_rankings(
+def test_rebuild_cli_outputs_comparable_bm25_vector_and_hybrid_rankings(
     tmp_path: Path,
     monkeypatch,
     capsys,
@@ -37,16 +37,22 @@ def test_rebuild_cli_outputs_comparable_bm25_and_vector_rankings(
         "provider": "local",
         "version": "token-hashing-l2-v1",
     }
-    assert set(comparison["rankings"]) == {"bm25", "vector"}
+    assert comparison["fusion"] == {
+        "rrf_k": 60,
+        "version": "reciprocal-rank-fusion-v1",
+    }
+    assert set(comparison["rankings"]) == {"bm25", "vector", "hybrid"}
     assert comparison["rankings"]["bm25"][0]["source_id"] == "PMID-30553010"
     assert comparison["rankings"]["vector"][0]["source_id"] == "PMID-30553010"
+    assert comparison["rankings"]["hybrid"][0]["source_id"] == "PMID-30553010"
     assert set(comparison["rankings"]["vector"][0]) == {
         "chunk_id",
         "rank",
         "score",
         "source_id",
     }
-    assert lines[-2:] == [
+    assert lines[-3:] == [
         "BM25 verification passed: PMID-30553010",
         "vector verification passed: PMID-30553010",
+        "hybrid verification passed: PMID-30553010",
     ]
