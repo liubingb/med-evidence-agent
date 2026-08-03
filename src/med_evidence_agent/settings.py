@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     pubmed_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
     pubmed_tool_name: str = "med_evidence_agent"
     pubmed_email: str | None = None
+    local_evidence_corpus_path: Path = Path("data/corpus/pubmed_evidence.jsonl")
 
     @field_validator("deepseek_base_url", "deepseek_tool_base_url", "pubmed_base_url")
     @classmethod

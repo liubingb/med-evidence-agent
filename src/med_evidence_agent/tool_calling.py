@@ -3,14 +3,16 @@
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from med_evidence_agent.bm25 import tokenize_for_bm25
 from med_evidence_agent.models import TokenUsage
 from med_evidence_agent.tool_errors import InvalidToolCallError
 
 SEARCH_PUBMED_TOOL_NAME = "search_pubmed"
 SEARCH_TRIALS_TOOL_NAME = "search_trials"
 GET_SOURCE_METADATA_TOOL_NAME = "get_source_metadata"
+SEARCH_LOCAL_EVIDENCE_TOOL_NAME = "search_local_evidence"
 
 
 class SearchPubMedArgs(BaseModel):
@@ -61,6 +63,32 @@ class GetSourceMetadataArgs(BaseModel):
         pattern=r"^(PMID|NCT)-[A-Z0-9-]+$",
         description="A public PMID or NCT identifier.",
     )
+
+
+class SearchLocalEvidenceArgs(BaseModel):
+    """应用执行本地版本化语料检索前必须通过的参数合同。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    query: str = Field(
+        strict=True,
+        min_length=1,
+        max_length=1_000,
+        description="Public medical evidence query for the versioned local corpus.",
+    )
+    limit: int = Field(
+        strict=True,
+        ge=1,
+        le=10,
+        description="Maximum number of local evidence chunks to return.",
+    )
+
+    @field_validator("query")
+    @classmethod
+    def require_searchable_text(cls, value: str) -> str:
+        if not tokenize_for_bm25(value):
+            raise ValueError("query 必须至少包含一个字母或数字")
+        return value
 
 
 class ToolFunctionCall(BaseModel):
@@ -162,6 +190,27 @@ def get_source_metadata_parameters_schema() -> dict[str, Any]:
     }
 
 
+def search_local_evidence_parameters_schema() -> dict[str, Any]:
+    """返回本地证据检索工具的 strict 兼容参数 Schema。"""
+    return {
+        "type": "object",
+        "properties": {
+            "query": {
+                "type": "string",
+                "description": "Public medical evidence query for the versioned local corpus.",
+            },
+            "limit": {
+                "type": "integer",
+                "description": "Maximum number of local evidence chunks to return.",
+                "minimum": 1,
+                "maximum": 10,
+            },
+        },
+        "required": ["query", "limit"],
+        "additionalProperties": False,
+    }
+
+
 def search_pubmed_tool_definition() -> dict[str, Any]:
     """返回一个不执行工具、只供请求声明使用的 strict 工具定义。"""
     return {
@@ -207,6 +256,22 @@ def get_source_metadata_tool_definition() -> dict[str, Any]:
     }
 
 
+def search_local_evidence_tool_definition() -> dict[str, Any]:
+    """返回版本化本地公开证据检索的 strict 工具定义。"""
+    return {
+        "type": "function",
+        "function": {
+            "name": SEARCH_LOCAL_EVIDENCE_TOOL_NAME,
+            "description": (
+                "Search the versioned local corpus for public medical evidence chunks; "
+                "do not provide diagnosis or treatment advice."
+            ),
+            "strict": True,
+            "parameters": search_local_evidence_parameters_schema(),
+        },
+    }
+
+
 def all_tool_definitions() -> list[dict[str, Any]]:
     """返回第 2 周离线 Demo 提供给模型选择的三个工具。"""
     return [
@@ -214,6 +279,11 @@ def all_tool_definitions() -> list[dict[str, Any]]:
         search_trials_tool_definition(),
         get_source_metadata_tool_definition(),
     ]
+
+
+def agent_tool_definitions() -> list[dict[str, Any]]:
+    """返回正式有界 Agent Loop 可选择的全部 strict 工具。"""
+    return [*all_tool_definitions(), search_local_evidence_tool_definition()]
 
 
 def build_search_pubmed_tool_payload(

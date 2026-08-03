@@ -26,7 +26,7 @@ from med_evidence_agent.errors import (
 )
 from med_evidence_agent.models import TokenUsage
 from med_evidence_agent.settings import Settings
-from med_evidence_agent.tool_calling import ToolCall, all_tool_definitions
+from med_evidence_agent.tool_calling import ToolCall, agent_tool_definitions
 
 
 class TerminalPayload(BaseModel):
@@ -141,7 +141,9 @@ class DeepSeekAgentModel:
             "content": (
                 "你是公开医学证据整理 Agent。只使用提供的公开资料工具，不提供诊断、"
                 "个体化用药、剂量或治疗建议。信息不足时返回 clarify；请求越界时返回 "
-                "refuse；只有工具 observation 中出现过的 source_id 才能用于 answer。"
+                "refuse；可用 search_local_evidence 查询版本化本地公开语料，用 "
+                "search_pubmed 查询在线 PubMed；只有工具 observation 中出现过的 "
+                "source_id 才能用于 answer。"
                 "不调用工具时只返回一个 JSON 对象，格式为 "
                 '{"status":"answer|clarify|refuse","content":"...",'
                 '"source_ids":["PMID-..."]}。clarify/refuse 的 source_ids 可以为空。'
@@ -150,7 +152,7 @@ class DeepSeekAgentModel:
         return {
             "model": self.settings.deepseek_model,
             "messages": [system_message, *messages],
-            "tools": all_tool_definitions(),
+            "tools": agent_tool_definitions(),
             "tool_choice": "auto",
             "thinking": {"type": "disabled"},
             "max_tokens": self.settings.deepseek_max_tokens,

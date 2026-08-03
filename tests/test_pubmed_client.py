@@ -14,6 +14,7 @@ from med_evidence_agent.pubmed_client import (
     PubMedTimeoutError,
 )
 from med_evidence_agent.tool_calling import (
+    SEARCH_LOCAL_EVIDENCE_TOOL_NAME,
     SEARCH_PUBMED_TOOL_NAME,
     SEARCH_TRIALS_TOOL_NAME,
 )
@@ -191,6 +192,12 @@ async def test_registry_executes_real_pubmed_handler_with_mock_transport() -> No
         await registry.execute(
             SEARCH_TRIALS_TOOL_NAME,
             json.dumps({"condition": "diabetes", "status": "all", "limit": 1}),
+        )
+
+    with pytest.raises(ToolUnavailableError):
+        await registry.execute(
+            SEARCH_LOCAL_EVIDENCE_TOOL_NAME,
+            json.dumps({"query": "diabetes exercise", "limit": 1}),
         )
 
 

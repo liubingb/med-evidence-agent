@@ -1,6 +1,6 @@
 # 项目状态
 
-最后更新：2026-08-02
+最后更新：2026-08-03
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
@@ -8,16 +8,17 @@
 
 - 当前执行模式：MVP 纵向交付；24 周路线保留为历史知识地图，不再作为当前开发节奏。
 - 当前基线：有界 Agent Loop、真实 PubMed 后端、统一证据模型，以及封装版本化本地语料、BM25、exact
-  vector 和 RRF 的项目级 hybrid 检索服务已进入主项目。
+  vector 和 RRF 的项目级 hybrid 检索服务及 strict 本地检索工具已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`MVP-RAG-004`，将三条离线检索路径封装为有严格输入、带来源输出和稳定失败状态的项目级
-  hybrid 检索服务。
-- 当前目标：把本地检索服务接入 strict 工具 handler 与有界 Agent Loop。
+- 最近完成任务：`MVP-RAG-005`，将本地 hybrid 检索服务接入 strict `search_local_evidence` handler 与
+  有界 Agent Loop，并保留可信来源校验和安全失败收敛。
+- 当前目标：建立版本化项目级 golden set，为后续分层离线 eval 提供稳定输入合同。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
-- 当前验收：15 条 Agent 主链集成用例继续通过；PubMed 使用 `MockTransport` 覆盖正常、空结果、timeout、
-  网络、HTTP、非法 JSON/XML 和记录缺失，并完成 1 次真实公开查询 smoke；版本化语料重建为 3 个 chunk，
-  固定查询通过项目级服务首位命中 `PMID-30553010`；全量 188 项测试通过。
+- 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
+  缺失语料安全拒答；PubMed 使用 `MockTransport` 覆盖正常、空结果、timeout、网络、HTTP、非法 JSON/XML
+  和记录缺失，并完成 1 次真实公开查询 smoke；版本化语料重建为 3 个 chunk，固定查询经 Agent 工具首位
+  命中并允许引用 `PMID-30553010`；Ruff、格式检查和全量 193 项测试通过。
 - 交付范围：[AI Agent MVP 交付计划](mvp-delivery-plan.md)。
 
 ## 第 1 周收口结果
@@ -132,6 +133,15 @@
 - 固定提交语料经服务重复查询得到相同结果并首位命中 `PMID-30553010`；已记录
   [本地 hybrid 检索服务决策](decisions/0009-local-hybrid-retrieval-service.md)，Ruff、格式检查和全量 188 项
   测试通过。
+- 已完成 `MVP-RAG-005`：新增 strict `search_local_evidence(query, limit)` 合同，独立限制可检索文本、最多
+  10 个 chunk 和额外字段，正式 Agent 模型现在可在在线 PubMed 与版本化本地语料之间选择。
+- 本地工具 handler 只调用 `HybridRetrievalService`，成功 observation 保留语料/embedding/fusion 版本、
+  chunk 正文、来源 URL 和 `source_id`；Loop 继续拒绝发布本轮 observation 未出现的来源。
+- `LOCAL_EVIDENCE_CORPUS_PATH` 已进入 Settings 和 `.env.example`；缺失/损坏语料、索引构建或查询故障会在
+  工具边界转换为稳定脱敏 observation，让 Fake Model 在下一轮安全 `clarify/refuse`。
+- 固定提交语料已完成 `tool_call -> observation -> answer` 验收，首位来源为 `PMID-30553010`；伪造来源被
+  应用层拒绝，缺失语料 observation 不含路径和查询正文。已记录
+  [本地检索 Agent 工具决策](decisions/0010-local-retrieval-agent-tool.md)，Ruff、格式检查和全量 193 项测试通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -143,15 +153,15 @@
 ## 尚未完成
 
 - ClinicalTrials 与来源详情真实后端未实现；对应 handler 继续返回 `tool_unavailable`。
-- Agent Loop 检索接入、golden set、离线 eval、Docker 和 CI 尚未实现。
+- golden set、离线 eval、Docker 和 CI 尚未实现。
 
 ## 下一次会话建议
 
-任务编号：`MVP-RAG-005`
+任务编号：`MVP-EVAL-001`
 
-唯一下一步：将 `HybridRetrievalService` 接入新的 strict 本地证据检索工具 handler 并注册进有界 Agent
-Loop；用固定语料和 Fake Model 验证成功 observation、可信来源引用、检索失败与安全收敛，本任务不接在线
-embedding、golden set 或 eval。
+唯一下一步：建立版本化项目级 golden set 合同和首批固定公开/模拟 case，覆盖本地检索预期来源、允许终态
+与医疗安全标签，并校验重复 case ID、来源格式和数据边界；本任务只交付数据模型、固定数据与校验测试，不实现
+指标计算、模型 grader、CI 门禁或在线评估。
 
 ## 已知风险与阻塞
 
@@ -162,6 +172,8 @@ embedding、golden set 或 eval。
 - `/analyze` 的 DeepSeek + PubMed 路径会产生真实模型 Token 成本并访问 NCBI；默认自动测试只使用 Fake、
   dependency override 和 `MockTransport`。
 - 当前未实现跨请求速率限制；NCBI 无 API key 的调用应保持每秒不超过 3 次，高并发前需要增加限速或配置 API key。
+- 当前本地语料索引在每次构造 Agent 依赖时同步重建；固定小语料可接受，扩大语料或进入并发部署前需要应用级
+  生命周期缓存或持久化索引。
 
 ## 更新规则
 

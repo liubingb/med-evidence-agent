@@ -6,16 +6,21 @@ from pydantic import ValidationError
 
 from med_evidence_agent.tool_calling import (
     GET_SOURCE_METADATA_TOOL_NAME,
+    SEARCH_LOCAL_EVIDENCE_TOOL_NAME,
     SEARCH_PUBMED_TOOL_NAME,
     SEARCH_TRIALS_TOOL_NAME,
     GetSourceMetadataArgs,
+    SearchLocalEvidenceArgs,
     SearchPubMedArgs,
     SearchTrialsArgs,
     TrialStatus,
+    agent_tool_definitions,
     build_search_pubmed_tool_payload,
     build_tool_selection_payload,
     extract_first_tool_call,
     get_source_metadata_tool_definition,
+    search_local_evidence_parameters_schema,
+    search_local_evidence_tool_definition,
     search_pubmed_parameters_schema,
     search_trials_tool_definition,
     validate_search_pubmed_arguments,
@@ -75,6 +80,38 @@ def test_auto_selection_payload_declares_all_three_tools() -> None:
         GET_SOURCE_METADATA_TOOL_NAME,
     }
     assert all(tool["function"]["strict"] is True for tool in payload["tools"])
+
+
+def test_agent_declares_strict_local_evidence_tool_in_addition_to_legacy_tools() -> None:
+    definitions = agent_tool_definitions()
+    local_definition = search_local_evidence_tool_definition()
+
+    assert len(definitions) == 4
+    assert local_definition in definitions
+    assert local_definition["function"]["name"] == SEARCH_LOCAL_EVIDENCE_TOOL_NAME
+    assert local_definition["function"]["strict"] is True
+
+
+def test_local_evidence_schema_matches_bounded_local_arguments_model() -> None:
+    schema = search_local_evidence_parameters_schema()
+
+    assert set(schema["properties"]) == set(SearchLocalEvidenceArgs.model_fields)
+    assert set(schema["required"]) == set(SearchLocalEvidenceArgs.model_fields)
+    assert schema["additionalProperties"] is False
+    assert schema["properties"]["limit"]["maximum"] == 10
+    assert not {"minLength", "maxLength"}.intersection(_nested_keys(schema))
+
+    assert SearchLocalEvidenceArgs.model_validate(
+        {"query": "  structured exercise evidence  ", "limit": 3}
+    ) == SearchLocalEvidenceArgs(query="structured exercise evidence", limit=3)
+
+    for payload in (
+        {"query": "---", "limit": 1},
+        {"query": "public evidence", "limit": 11},
+        {"query": "public evidence", "limit": 1, "private": True},
+    ):
+        with pytest.raises(ValidationError):
+            SearchLocalEvidenceArgs.model_validate(payload)
 
 
 @pytest.mark.parametrize(

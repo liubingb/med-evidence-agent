@@ -77,6 +77,7 @@ def get_analyzer() -> AgentAnalyzer:
                 email=settings.pubmed_email,
             ),
             pubmed_handler_timeout_seconds=(settings.pubmed_timeout_seconds * 2) + 1,
+            local_corpus_path=settings.local_evidence_corpus_path,
         ),
         recorder=recorder,
     )

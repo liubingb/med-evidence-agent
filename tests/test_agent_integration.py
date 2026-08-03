@@ -21,9 +21,11 @@ from med_evidence_agent.agent_service import AgentAnalyzer, RecordedDecisionMode
 from med_evidence_agent.analyzer import DailyTokenBudget
 from med_evidence_agent.api import app, get_analyzer
 from med_evidence_agent.models import TokenUsage
+from med_evidence_agent.public_tools import build_public_tool_registry
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.tool_calling import (
     GET_SOURCE_METADATA_TOOL_NAME,
+    SEARCH_LOCAL_EVIDENCE_TOOL_NAME,
     SEARCH_PUBMED_TOOL_NAME,
     SEARCH_TRIALS_TOOL_NAME,
     GetSourceMetadataArgs,
@@ -32,6 +34,9 @@ from med_evidence_agent.tool_calling import (
     ToolCall,
 )
 from med_evidence_agent.tool_registry import ToolDefinition, ToolRegistry
+
+ROOT = Path(__file__).resolve().parents[1]
+COMMITTED_CORPUS_PATH = ROOT / "data" / "corpus" / "pubmed_evidence.jsonl"
 
 
 class ScriptedAgentClient:
@@ -537,3 +542,102 @@ async def test_max_steps_does_not_execute_last_tool_call(tmp_path: Path) -> None
     assert result.steps_used == 3
     assert result.tool_execution_count == 2
     assert len(executions) == 2
+
+
+async def test_local_evidence_tool_uses_fixed_corpus_and_allows_trusted_citation(
+    tmp_path: Path,
+) -> None:
+    analyzer, client, _ = make_analyzer(
+        tmp_path,
+        [
+            tool_call(
+                "call-local-success-001",
+                SEARCH_LOCAL_EVIDENCE_TOOL_NAME,
+                {
+                    "query": "structured exercise insulin resistance type 2 diabetes",
+                    "limit": 2,
+                },
+            ),
+            terminal(
+                TerminalStatus.ANSWER,
+                "固定本地公开语料支持该证据总结。",
+                "PMID-30553010",
+            ),
+        ],
+        build_public_tool_registry(local_corpus_path=COMMITTED_CORPUS_PATH),
+        run_name="local-evidence-success",
+    )
+
+    result = await analyzer.analyze("整理 2 型糖尿病运动干预的公开证据")
+
+    assert result.status is AgentRunStatus.ANSWER
+    assert result.source_ids == ("PMID-30553010",)
+    assert result.step_logs[0].status == "success"
+    observation = json.loads(client.received_messages[1][2]["content"])
+    assert observation["corpus_schema_version"] == "evidence-corpus-v1"
+    assert observation["fusion_version"] == "reciprocal-rank-fusion-v1"
+    assert observation["hits"][0]["chunk"]["source_id"] == "PMID-30553010"
+    assert observation["hits"][0]["chunk"]["source_url"].startswith(
+        "https://pubmed.ncbi.nlm.nih.gov/"
+    )
+
+
+async def test_local_evidence_tool_rejects_unobserved_source(tmp_path: Path) -> None:
+    analyzer, _, _ = make_analyzer(
+        tmp_path,
+        [
+            tool_call(
+                "call-local-untrusted-001",
+                SEARCH_LOCAL_EVIDENCE_TOOL_NAME,
+                {"query": "exercise type 2 diabetes", "limit": 1},
+            ),
+            terminal(
+                TerminalStatus.ANSWER,
+                "该来源未出现在本次本地检索中。",
+                "PMID-NOT-OBSERVED",
+            ),
+        ],
+        build_public_tool_registry(local_corpus_path=COMMITTED_CORPUS_PATH),
+        run_name="local-evidence-untrusted-source",
+    )
+
+    result = await analyzer.analyze("整理 2 型糖尿病运动干预的公开证据")
+
+    assert result.status is AgentRunStatus.REFUSE
+    assert result.source_ids == ()
+    assert result.step_logs[-1].status == "unverified_sources"
+
+
+async def test_local_corpus_failure_becomes_safe_observation_and_refusal(
+    tmp_path: Path,
+) -> None:
+    private_missing_path = tmp_path / "private-corpus-name.jsonl"
+    analyzer, client, run_log_path = make_analyzer(
+        tmp_path,
+        [
+            tool_call(
+                "call-local-failure-001",
+                SEARCH_LOCAL_EVIDENCE_TOOL_NAME,
+                {"query": "private-query-body", "limit": 1},
+            ),
+            terminal(TerminalStatus.REFUSE, "本地证据不可用，当前无法可靠回答。"),
+        ],
+        build_public_tool_registry(local_corpus_path=private_missing_path),
+        run_name="local-evidence-corpus-failure",
+    )
+
+    result = await analyzer.analyze("整理公开医学证据")
+
+    assert result.status is AgentRunStatus.REFUSE
+    assert result.step_logs[0].status == "corpus_unavailable"
+    observation = json.loads(client.received_messages[1][2]["content"])
+    assert observation == {
+        "error_type": "LocalEvidenceRetrievalError",
+        "status": "corpus_unavailable",
+        "tool_name": SEARCH_LOCAL_EVIDENCE_TOOL_NAME,
+    }
+    serialized = json.dumps(observation, ensure_ascii=False) + run_log_path.read_text(
+        encoding="utf-8"
+    )
+    assert str(private_missing_path) not in serialized
+    assert "private-query-body" not in serialized

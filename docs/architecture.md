@@ -14,8 +14,8 @@ RecordedDecisionModel → DailyTokenBudget → DeepSeekAgentModel（httpx.AsyncC
 Tool Call / answer / clarify / refuse
    ↓ Tool Call
 ToolRegistry → 参数校验 → timeout → 公开资料 handler
-   ↓ search_pubmed
-PubMedClient → NCBI ESearch(JSON) → EFetch(XML) → EvidenceRecord
+   ├─ search_pubmed → PubMedClient → NCBI ESearch/EFetch → EvidenceRecord
+   └─ search_local_evidence → HybridRetrievalService → EvidenceChunk
    ↓
 role=tool observation → 下一次模型决策
    ↓
@@ -26,20 +26,21 @@ role=tool observation → 下一次模型决策
 3 次；第三次仍请求工具时不执行。工具错误只以安全 observation 回传，最终 `answer` 的来源 ID 必须来自此前
 可信工具结果，否则应用拒绝发布。
 
-三个工具合同已经注册。`search_pubmed` 使用真实公开 NCBI E-utilities 后端：ESearch 获取相关 PMID，
+四个工具合同已经注册。`search_pubmed` 使用真实公开 NCBI E-utilities 后端：ESearch 获取相关 PMID，
 EFetch 获取标题、摘要和发布日期，再统一为包含 `source_id`、`source_url`、`source`、`title`、
 `abstract` 和 `published_date` 的 `EvidenceRecord`。记录顺序以 ESearch 结果为准，来源页面固定指向
 `pubmed.ncbi.nlm.nih.gov/{pmid}/`。
 
 客户端可注入 `httpx.AsyncClient`，自动测试使用 `MockTransport`，默认运行时按请求创建和关闭客户端。
 单次 HTTP timeout 与工具总 timeout 分层生效；timeout、网络、HTTP 和 JSON/XML/记录格式异常分别映射为
-稳定的安全 observation，不回传 NCBI 响应正文或底层网络错误消息。`search_trials` 和
-`get_source_metadata` 后端仍返回 `tool_unavailable`。Sprint 01 的单轮结构化能力保留在
+稳定的安全 observation，不回传 NCBI 响应正文或底层网络错误消息。`search_local_evidence` 使用严格的
+`query` / `limit` 参数合同调用版本化本地检索服务；`search_trials` 和 `get_source_metadata` 后端仍返回
+`tool_unavailable`。Sprint 01 的单轮结构化能力保留在
 `POST /structure`。
 
 ## 本地检索基线
 
-当前已基于统一 `EvidenceRecord` 建立可离线重建的 BM25、exact vector 和 RRF hybrid 基线，并封装为尚未
+当前已基于统一 `EvidenceRecord` 建立可离线重建的 BM25、exact vector 和 RRF hybrid 基线，并封装为已
 接入 Agent Loop 的项目级检索服务：
 
 ```text
@@ -66,6 +67,10 @@ Reciprocal Rank Fusion（k=60）
 HybridSearchHit（完整 EvidenceChunk + 两路贡献 rank）
    ↓
 HybridRetrievalResult（版本 metadata + 最终 hybrid hits）
+   ↓ search_local_evidence strict handler
+role=tool observation（chunk 正文 + source_id + source_url）
+   ↓
+Agent Loop 可信来源集合 → answer 引用校验
 ```
 
 `scripts/rebuild_corpus.py` 只调用正式包能力，从固定公开 PubMed 题录重建 JSONL；写入使用同目录临时文件和
@@ -89,7 +94,14 @@ BM25 使用固定 Unicode 字母数字切词、Okapi BM25 公式以及 `chunk_id
 内存索引。它只接受拒绝额外字段的 `HybridRetrievalQuery`，两路使用相同 query/limit，返回包含语料 schema、
 embedding metadata、fusion 版本、`rrf_k` 和完整 `HybridSearchHit` 的 `HybridRetrievalResult`。文件缺失或
 不可读、语料合同损坏、索引构建失败和查询期索引失效分别映射为稳定脱敏状态；错误记录不含文件路径、查询
-正文或底层 provider 消息。空 JSONL 不能建立服务；服务当前仍是同步小语料内存实现，尚未注册为 Agent 工具。
+正文或底层 provider 消息。空 JSONL 不能建立服务；服务当前仍是同步小语料内存实现。
+
+正式运行时从 `LOCAL_EVIDENCE_CORPUS_PATH` 构建服务并注册 `search_local_evidence`。工具参数先经独立
+`SearchLocalEvidenceArgs` 校验，最多返回 10 个 chunk；handler 不复制检索逻辑，只把参数转换为
+`HybridRetrievalQuery` 并序列化正式结果。语料缺失/损坏、索引构建和查询故障会转换为保留原稳定状态的
+`LocalEvidenceRetrievalError` observation，内容不包含语料路径、查询正文或底层 provider 消息，模型可在
+下一轮安全 `clarify/refuse`。成功 observation 中嵌套的 `source_id` 由 Loop 收入可信来源集合，未观察来源
+仍会被应用层拒绝。旧的单轮三工具学习 payload 保持冻结，正式 Agent 独立声明第四个本地工具。
 
 第 2 周另有一套尚未接入 DeepSeek 运行时的离线 Tool Calls 闭环：
 
@@ -172,7 +184,7 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 `reasoning_content` 与 `content` delta，保存 `finish_reason` 和 usage，并要求以 `[DONE]` 正常结束。它尚未
 接入 Agent Loop 或真实 HTTP Client。
 
-15 条主项目集成用例已完成；流式输出没有接入当前 Agent Loop。
+18 条主项目集成用例已完成；流式输出没有接入当前 Agent Loop。
 
 ## 代码职责
 
@@ -182,8 +194,8 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 - `src/med_evidence_agent/agent_loop.py`：有界状态循环、工具 observation、重复保护、来源验证和脱敏 step 日志。
 - `src/med_evidence_agent/agent_model.py`：基于 `httpx.AsyncClient` 的 DeepSeek 非流式决策适配，校验单 Tool Call 或结构化终态。
 - `src/med_evidence_agent/agent_service.py`：逐轮预算、模型元数据记录、Loop 调用与公开 API 响应装配。
-- `src/med_evidence_agent/public_tools.py`：三个主项目工具合同的注册入口；连接真实 PubMed handler，未实现的
-  ClinicalTrials 和来源详情 handler 明确返回不可用。
+- `src/med_evidence_agent/public_tools.py`：四个主项目工具合同的注册入口；连接真实 PubMed 与本地检索
+  handler，未实现的 ClinicalTrials 和来源详情 handler 明确返回不可用。
 - `src/med_evidence_agent/pubmed_client.py`：可注入的 NCBI ESearch/EFetch 异步客户端、XML 解析和安全错误映射。
 - `src/med_evidence_agent/corpus.py`：版本化文本清洗、确定性 chunk、`EvidenceChunk` 以及有界 JSON/JSONL
   语料读写。
@@ -201,7 +213,8 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 - `src/med_evidence_agent/models.py`：`EvidenceQuery`、`EvidenceSource`、`EvidenceRecord`、Token usage
   和成功结果模型及 JSON Schema。
 - `src/med_evidence_agent/deepseek_client.py`：支持 JSON Output 分析和真实单轮 strict Tool Call，请求后提取并校验模型响应。
-- `src/med_evidence_agent/tool_calling.py`：三个 strict 工具合同、强制单工具或 `auto` 请求体、`ToolCall` 响应模型和首个调用提取；不执行网络请求。
+- `src/med_evidence_agent/tool_calling.py`：历史三工具合同、正式 Agent 使用的 `search_local_evidence`
+  strict schema、强制单工具或 `auto` 请求体、`ToolCall` 响应模型和首个调用提取。
 - `src/med_evidence_agent/tool_registry.py`：用冻结 `dataclass` 保存工具定义与超时，按精确名称查找白名单，校验 JSON 参数后限时执行异步 handler。
 - `src/med_evidence_agent/tool_errors.py`：无效 Tool Call、未知工具、非法参数、工具超时和后端不可用的稳定安全错误。
 - `src/med_evidence_agent/errors.py`：HTTP、超时、网络和响应错误的统一分类。
@@ -221,7 +234,7 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 - `labs/sprint_02/stream_reader.py`：离线聚合 SSE chunk/delta，并返回稳定流协议错误。
 - `labs/sprint_02/day_02_stream_demo.py`：演示 content、reasoning、finish reason 和 usage 聚合。
 - `tests/`：主项目自动化测试。
-- `tests/test_agent_integration.py`：15 条离线主项目集成用例，组合脚本化模型、正式服务、工具注册表、
+- `tests/test_agent_integration.py`：18 条离线主项目集成用例，组合脚本化模型、正式服务、工具注册表、
   FastAPI dependency override、timeout 取消和脱敏 trace 回放。
 
 ## 计划中的演进

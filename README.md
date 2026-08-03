@@ -2,7 +2,7 @@
 
 一个使用 Python 3.12 构建的公开医学证据整理 Agent。项目通过有界异步 Agent Loop 调用公开资料工具，
 当前已连接 DeepSeek 和 PubMed，并将版本化本地语料、BM25、exact vector 与 RRF hybrid 封装为可复用的
-本地检索服务；应用层校验工具参数、执行次数、来源引用和医疗安全边界。
+本地检索服务及 strict Agent 工具；应用层校验工具参数、执行次数、来源引用和医疗安全边界。
 
 本项目只整理公开医学资料，不是诊断或治疗系统，不提供个体化用药、剂量或治疗建议。
 
@@ -21,6 +21,7 @@
 - 不下载模型的版本化 hashing embedding 和 exact cosine 向量检索基线；
 - 不直接混合原始分数的确定性 RRF hybrid fusion；
 - 一次加载语料并建立两路索引的项目级 `HybridRetrievalService`；
+- 注册进正式 Agent Loop 的 strict `search_local_evidence` 工具；
 - 严格查询输入、带完整来源的 hybrid 输出和脱敏语料/索引失败状态；
 - BM25、向量与 hybrid 检索可输出字段一致、可直接比较的稳定排名；
 - 答案引用必须来自本次可信工具 observation；
@@ -30,7 +31,7 @@
 当前限制：
 
 - `search_trials` 和 `get_source_metadata` 尚未连接真实后端；
-- 本地检索服务尚未接入 Agent Loop，离线 eval 尚未完成；
+- golden set 和离线 eval 尚未完成；
 - 当前运行账本适合本地开发，不是生产级可观测系统；
 - DeepSeek + PubMed 真实链路会产生模型费用并访问外部公开 API。
 
@@ -80,6 +81,7 @@ cp .env.example .env
 ```dotenv
 DEEPSEEK_API_KEY=your-deepseek-api-key
 PUBMED_EMAIL=your-public-contact@example.com
+LOCAL_EVIDENCE_CORPUS_PATH=data/corpus/pubmed_evidence.jsonl
 ```
 
 `PUBMED_EMAIL` 用于按照 NCBI E-utilities 的使用约定标识调用方。不要提交 `.env`。
@@ -133,7 +135,9 @@ result = service.search(
 ```
 
 语料缺失、语料损坏、索引构建失败和查询期索引失效分别提供稳定状态；错误记录不包含文件路径、查询正文或
-底层 provider 消息。服务当前仍是同步小语料内存基线，尚未注册为 Agent 工具。
+底层 provider 消息。正式 Agent 可通过 `search_local_evidence` 查询该服务，工具 observation 保留 chunk
+正文、来源 URL、`source_id` 和检索版本 metadata；只有本轮 observation 中出现的来源才能进入最终答案。
+服务当前仍是同步小语料内存基线，每次构造 Agent 依赖时从配置路径建立索引。
 
 ## 测试与质量检查
 

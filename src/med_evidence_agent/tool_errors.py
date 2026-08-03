@@ -64,6 +64,14 @@ class ToolUnavailableError(ToolRegistryError):
         super().__init__("工具数据后端尚未配置", tool_name=tool_name)
 
 
+class LocalEvidenceRetrievalError(ToolRegistryError):
+    """把本地语料或索引故障转换为 Agent 可处理的安全工具错误。"""
+
+    def __init__(self, retrieval_status: str, *, tool_name: str) -> None:
+        super().__init__("本地证据检索失败", tool_name=tool_name)
+        self.status = retrieval_status
+
+
 class InvalidToolCallError(RuntimeError):
     """模拟或真实模型响应中没有合法的第一个 Function Tool Call。"""
 
