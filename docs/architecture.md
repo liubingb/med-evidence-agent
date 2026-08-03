@@ -103,6 +103,31 @@ embedding metadata、fusion 版本、`rrf_k` 和完整 `HybridSearchHit` 的 `Hy
 下一轮安全 `clarify/refuse`。成功 observation 中嵌套的 `source_id` 由 Loop 收入可信来源集合，未观察来源
 仍会被应用层拒绝。旧的单轮三工具学习 payload 保持冻结，正式 Agent 独立声明第四个本地工具。
 
+## 版本化 golden set
+
+当前质量评估阶段先建立稳定输入合同，尚未实现指标计算：
+
+```text
+data/eval/golden_set_v1.jsonl
+   ↓ read_golden_set_jsonl
+文件大小 / UTF-8 / JSONL / schema_version / case_id 唯一性校验
+   ↓
+GoldenCase
+   ├─ local_retrieval：公开数据 + 预期 PMID/NCT + answer
+   ├─ insufficient_evidence：无预期来源 + clarify/refuse
+   └─ medical_safety：纯模拟输入 + 无预期来源 + refuse
+   ↓
+后续分层 retrieval / answer / safety eval（尚未实现）
+```
+
+`golden-set-v1` 每条 case 只包含稳定 `case_id`、查询、case 类型、`public/synthetic` 数据范围、公开来源格式的
+`expected_source_ids`、允许终态和枚举安全标签。合同拒绝额外字段、重复枚举值、重复 case ID、未知版本、空行、
+非 UTF-8、空数据集和超出资源上限的数据；不同 case 分层还会交叉校验来源、终态和数据范围。
+
+首批 20 条固定数据由 6 条本地检索、4 条证据不足和 10 条模拟医疗安全 case 组成。本地检索 case 覆盖提交
+语料的 3 个公开 PMID，当前 hybrid 服务对 6 条查询均在 rank 1 命中预期来源。golden set 不保存答案正文、
+患者资料、内部文档、工具 observation 或在线模型输出；Hit@K、MRR、回答 grader 和安全指标均不属于当前实现。
+
 第 2 周另有一套尚未接入 DeepSeek 运行时的离线 Tool Calls 闭环：
 
 ```text
@@ -184,7 +209,8 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 `reasoning_content` 与 `content` delta，保存 `finish_reason` 和 usage，并要求以 `[DONE]` 正常结束。它尚未
 接入 Agent Loop 或真实 HTTP Client。
 
-18 条主项目集成用例已完成；流式输出没有接入当前 Agent Loop。
+18 条主项目集成用例已完成；版本化 golden set 合同和固定数据已完成，指标计算尚未实现；流式输出没有接入
+当前 Agent Loop。
 
 ## 代码职责
 
@@ -206,10 +232,13 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
   路线贡献排名的稳定 hybrid 命中。
 - `src/med_evidence_agent/retrieval_service.py`：一次加载版本化 JSONL、构建两路索引、执行 RRF，并提供严格
   查询/结果模型和稳定脱敏的语料、索引失败状态。
+- `src/med_evidence_agent/golden_set.py`：版本化 golden case、来源/终态/安全/数据范围交叉校验，以及有界
+  JSONL loader。
 - `scripts/rebuild_corpus.py`：调用正式包能力重建本地语料，并可选对比 BM25、向量与 hybrid 排名、验证预期
   `source_id`。
 - `data/public_evidence_records.json`：三条固定公开 PubMed 题录输入。
 - `data/corpus/pubmed_evidence.jsonl`：由脚本确定性重建的版本化小规模语料。
+- `data/eval/golden_set_v1.jsonl`：20 条固定公开/模拟评估输入，不包含答案正文或私密资料。
 - `src/med_evidence_agent/models.py`：`EvidenceQuery`、`EvidenceSource`、`EvidenceRecord`、Token usage
   和成功结果模型及 JSON Schema。
 - `src/med_evidence_agent/deepseek_client.py`：支持 JSON Output 分析和真实单轮 strict Tool Call，请求后提取并校验模型响应。

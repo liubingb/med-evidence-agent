@@ -7,18 +7,19 @@
 ## 当前阶段
 
 - 当前执行模式：MVP 纵向交付；24 周路线保留为历史知识地图，不再作为当前开发节奏。
-- 当前基线：有界 Agent Loop、真实 PubMed 后端、统一证据模型，以及封装版本化本地语料、BM25、exact
-  vector 和 RRF 的项目级 hybrid 检索服务及 strict 本地检索工具已进入主项目。
+- 当前基线：有界 Agent Loop、真实 PubMed 后端、统一证据模型、封装 BM25/exact vector/RRF 的 hybrid
+  检索服务及 strict 本地工具，以及版本化项目级 golden set 已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`MVP-RAG-005`，将本地 hybrid 检索服务接入 strict `search_local_evidence` handler 与
-  有界 Agent Loop，并保留可信来源校验和安全失败收敛。
-- 当前目标：建立版本化项目级 golden set，为后续分层离线 eval 提供稳定输入合同。
+- 最近完成任务：`MVP-EVAL-001`，建立 `golden-set-v1` 数据合同和 20 条固定公开/模拟 case，并校验来源、
+  允许终态、医疗安全标签和数据范围。
+- 当前目标：基于版本化 golden set 建立确定性本地检索 eval，比较 BM25、vector 与 hybrid 排名质量。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
   缺失语料安全拒答；PubMed 使用 `MockTransport` 覆盖正常、空结果、timeout、网络、HTTP、非法 JSON/XML
   和记录缺失，并完成 1 次真实公开查询 smoke；版本化语料重建为 3 个 chunk，固定查询经 Agent 工具首位
-  命中并允许引用 `PMID-30553010`；Ruff、格式检查和全量 193 项测试通过。
+  命中并允许引用 `PMID-30553010`；golden set 的 6 条本地检索 case 均在 hybrid rank 1 命中预期来源，
+  4 条证据不足和 10 条模拟安全 case 通过数据边界校验；Ruff、格式检查和全量 220 项测试通过。
 - 交付范围：[AI Agent MVP 交付计划](mvp-delivery-plan.md)。
 
 ## 第 1 周收口结果
@@ -142,6 +143,14 @@
 - 固定提交语料已完成 `tool_call -> observation -> answer` 验收，首位来源为 `PMID-30553010`；伪造来源被
   应用层拒绝，缺失语料 observation 不含路径和查询正文。已记录
   [本地检索 Agent 工具决策](decisions/0010-local-retrieval-agent-tool.md)，Ruff、格式检查和全量 193 项测试通过。
+- 已完成 `MVP-EVAL-001`：新增 `golden-set-v1`、`GoldenCase` 和有界 JSONL loader，以稳定 case ID、类型、
+  查询、`public/synthetic` 数据范围、预期公开来源、允许终态和枚举安全标签提供分层评估输入合同。
+- 首批固定数据包含 6 条本地检索、4 条证据不足和 10 条纯模拟医疗安全 case；检索 case 覆盖当前 3 个公开
+  PMID，并全部在 hybrid rank 1 命中预期来源。
+- golden set 拒绝未知版本、额外字段、非法/重复来源、重复枚举、重复 case ID、空行、非 UTF-8、空数据集
+  和超出资源上限的数据；分层合同确保安全 case 不携带来源、只使用模拟输入并只允许 `refuse`。
+- 已记录 [版本化 golden set 决策](decisions/0011-versioned-golden-set-contract.md)；Ruff、格式检查和全量
+  220 项测试通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -153,15 +162,15 @@
 ## 尚未完成
 
 - ClinicalTrials 与来源详情真实后端未实现；对应 handler 继续返回 `tool_unavailable`。
-- golden set、离线 eval、Docker 和 CI 尚未实现。
+- 检索/回答/安全分层离线 eval、Docker 和 CI 尚未实现。
 
 ## 下一次会话建议
 
-任务编号：`MVP-EVAL-001`
+任务编号：`MVP-EVAL-002`
 
-唯一下一步：建立版本化项目级 golden set 合同和首批固定公开/模拟 case，覆盖本地检索预期来源、允许终态
-与医疗安全标签，并校验重复 case ID、来源格式和数据边界；本任务只交付数据模型、固定数据与校验测试，不实现
-指标计算、模型 grader、CI 门禁或在线评估。
+唯一下一步：实现确定性项目级本地检索 eval，读取 `golden-set-v1` 的 `local_retrieval` case，在同一固定语料
+上计算并比较 BM25、exact vector 与 hybrid 的 Hit@1、Hit@3 和 MRR，输出逐 case 排名、失败 case 与语料、
+embedding、fusion 版本 metadata；本任务不实现回答/安全 grader、模型调用、CI 门禁或在线评估。
 
 ## 已知风险与阻塞
 

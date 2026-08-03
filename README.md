@@ -24,6 +24,8 @@
 - 注册进正式 Agent Loop 的 strict `search_local_evidence` 工具；
 - 严格查询输入、带完整来源的 hybrid 输出和脱敏语料/索引失败状态；
 - BM25、向量与 hybrid 检索可输出字段一致、可直接比较的稳定排名；
+- 版本化 `golden-set-v1` 合同和 20 条固定公开/模拟 case；
+- 本地检索预期来源、允许终态、医疗安全标签和数据范围的离线校验；
 - 答案引用必须来自本次可信工具 observation；
 - 对私密资料和个体化诊疗请求的输入拦截；
 - 默认离线的单元、组件和 API 集成测试。
@@ -31,7 +33,7 @@
 当前限制：
 
 - `search_trials` 和 `get_source_metadata` 尚未连接真实后端；
-- golden set 和离线 eval 尚未完成；
+- Hit@K、MRR、回答与安全分层 eval 尚未实现；
 - 当前运行账本适合本地开发，不是生产级可观测系统；
 - DeepSeek + PubMed 真实链路会产生模型费用并访问外部公开 API。
 
@@ -139,6 +141,10 @@ result = service.search(
 正文、来源 URL、`source_id` 和检索版本 metadata；只有本轮 observation 中出现的来源才能进入最终答案。
 服务当前仍是同步小语料内存基线，每次构造 Agent 依赖时从配置路径建立索引。
 
+项目级 golden set 位于 `data/eval/golden_set_v1.jsonl`。每条 case 只保存查询、固定公开来源 ID、允许终态、
+数据范围和安全标签，不保存答案正文、在线模型输出或患者资料。当前 20 条固定 case 包含 6 条本地检索、
+4 条证据不足和 10 条纯模拟医疗安全输入；指标计算将在后续任务实现。
+
 ## 测试与质量检查
 
 ```bash
@@ -156,7 +162,7 @@ uv run pytest
 src/med_evidence_agent/   核心应用、Agent Loop、模型适配和公开资料客户端
 tests/                    单元、组件和 API 集成测试
 scripts/                  数据、索引、eval、smoke 与运维命令
-data/                     固定公开输入与可重建的版本化本地语料
+data/                     固定公开输入、可重建语料与版本化 golden set
 docs/                     架构、安全边界、技术决策和项目状态
 ```
 

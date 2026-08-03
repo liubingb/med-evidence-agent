@@ -22,3 +22,4 @@ NNNN-short-title.md
 - [0008：采用确定性 RRF 融合 BM25 与向量排名](0008-deterministic-rrf-hybrid-fusion.md)
 - [0009：以启动期内存索引封装本地 hybrid 检索服务](0009-local-hybrid-retrieval-service.md)
 - [0010：以 strict 本地工具接入版本化检索服务](0010-local-retrieval-agent-tool.md)
+- [0011：采用版本化分层 golden set 合同](0011-versioned-golden-set-contract.md)
