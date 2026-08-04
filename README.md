@@ -84,6 +84,7 @@ cp .env.example .env
 
 ```dotenv
 DEEPSEEK_API_KEY=your-deepseek-api-key
+DEEPSEEK_MAX_TOKENS=10240
 PUBMED_EMAIL=your-public-contact@example.com
 LOCAL_EVIDENCE_CORPUS_PATH=data/corpus/pubmed_evidence.jsonl
 ```

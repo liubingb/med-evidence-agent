@@ -188,6 +188,8 @@
 - 当前预算按 UTC 日期和已完成调用的实际 `usage` 统计；并发请求可能竞态，且预算下方的最后一次调用可能使实际值超过上限，正式系统需要原子预留。
 - 默认预算提高到 50000 后，单日潜在用量也随之提高；需要时通过环境变量主动调低。
 - HTTP 200 但本地响应解析失败时也可能消耗 Token；当前账本只累计成功记录中的 usage，可能低估真实消耗。
+- `DEEPSEEK_MAX_TOKENS` 当前为 10240；较长输出会增加单次延迟与潜在费用，且不能替代 Tool Call 数量和
+  终态 JSON 合同校验。
 - `/analyze` 的 DeepSeek + PubMed 路径会产生真实模型 Token 成本并访问 NCBI；默认自动测试只使用 Fake、
   dependency override 和 `MockTransport`。
 - 当前未实现跨请求速率限制；NCBI 无 API key 的调用应保持每秒不超过 3 次，高并发前需要增加限速或配置 API key。
