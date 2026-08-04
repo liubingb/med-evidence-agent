@@ -16,7 +16,7 @@ from med_evidence_agent.agent_loop import (
 from med_evidence_agent.agent_model import AgentModelCall, DeepSeekAgentModel
 from med_evidence_agent.analyzer import DailyTokenBudget
 from med_evidence_agent.errors import DeepSeekClientError
-from med_evidence_agent.models import TokenUsage
+from med_evidence_agent.models import CompletionTokenDetails, TokenUsage
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.tool_registry import ToolRegistry
 
@@ -77,7 +77,7 @@ class RecordedDecisionModel:
             request_id=call.request_id,
             model=call.model,
             latency_ms=call.latency_ms,
-            usage=call.usage.model_dump(),
+            usage=call.usage.model_dump(exclude_none=True),
             decision_type=(
                 "tool_call" if isinstance(call.decision, ToolCallDecision) else "terminal"
             ),
@@ -140,8 +140,14 @@ class AgentAnalyzer:
 
     @staticmethod
     def _total_usage(calls: Sequence[AgentModelCall]) -> TokenUsage:
+        reasoning_tokens = sum(call.usage.reasoning_tokens for call in calls)
         return TokenUsage(
             prompt_tokens=sum(call.usage.prompt_tokens for call in calls),
             completion_tokens=sum(call.usage.completion_tokens for call in calls),
             total_tokens=sum(call.usage.total_tokens for call in calls),
+            completion_tokens_details=(
+                CompletionTokenDetails(reasoning_tokens=reasoning_tokens)
+                if reasoning_tokens
+                else None
+            ),
         )

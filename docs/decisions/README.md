@@ -24,3 +24,4 @@ NNNN-short-title.md
 - [0010：以 strict 本地工具接入版本化检索服务](0010-local-retrieval-agent-tool.md)
 - [0011：采用版本化分层 golden set 合同](0011-versioned-golden-set-contract.md)
 - [0012：采用完整固定语料上的确定性检索评估](0012-deterministic-local-retrieval-eval.md)
+- [0013：以可配置 Thinking 扩展有界 Agent Loop](0013-configurable-deepseek-thinking.md)

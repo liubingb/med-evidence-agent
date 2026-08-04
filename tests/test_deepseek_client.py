@@ -112,6 +112,8 @@ def test_request_contains_schema_timeout_and_max_tokens() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
         assert payload["max_tokens"] == 256
+        assert payload["thinking"] == {"type": "enabled"}
+        assert payload["reasoning_effort"] == "high"
         assert "research_topic" in payload["messages"][1]["content"]
         assert request.headers["authorization"] == "Bearer test-key"
         return success_response(request, content)

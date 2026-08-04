@@ -123,6 +123,7 @@ class DeepSeekAgentModel:
             envelope,
             request_id=request_id,
             latency_ms=latency_ms,
+            thinking_enabled=self.settings.deepseek_thinking_enabled,
         )
         completion_id = envelope.get("id") if isinstance(envelope, dict) else None
         response_model = envelope.get("model") if isinstance(envelope, dict) else None
@@ -149,14 +150,19 @@ class DeepSeekAgentModel:
                 '"source_ids":["PMID-..."]}。clarify/refuse 的 source_ids 可以为空。'
             ),
         }
-        return {
+        payload: dict[str, Any] = {
             "model": self.settings.deepseek_model,
             "messages": [system_message, *messages],
             "tools": agent_tool_definitions(),
             "tool_choice": "auto",
-            "thinking": {"type": "disabled"},
+            "thinking": {
+                "type": "enabled" if self.settings.deepseek_thinking_enabled else "disabled"
+            },
             "max_tokens": self.settings.deepseek_max_tokens,
         }
+        if self.settings.deepseek_thinking_enabled:
+            payload["reasoning_effort"] = self.settings.deepseek_reasoning_effort
+        return payload
 
     @staticmethod
     def _extract_decision(
@@ -164,6 +170,7 @@ class DeepSeekAgentModel:
         *,
         request_id: str | None,
         latency_ms: int,
+        thinking_enabled: bool,
     ) -> AgentDecision:
         try:
             choice = envelope["choices"][0]
@@ -186,8 +193,37 @@ class DeepSeekAgentModel:
                     request_id=request_id,
                     latency_ms=latency_ms,
                 )
+            content = message.get("content") if isinstance(message, dict) else None
+            reasoning_content = (
+                message.get("reasoning_content") if isinstance(message, dict) else None
+            )
+            if content is not None and not isinstance(content, str):
+                raise DeepSeekResponseError(
+                    "DeepSeek Agent Tool Call content 类型非法",
+                    response_error_code="invalid_tool_call_content",
+                    request_id=request_id,
+                    latency_ms=latency_ms,
+                )
+            if reasoning_content is not None and not isinstance(reasoning_content, str):
+                raise DeepSeekResponseError(
+                    "DeepSeek Agent reasoning_content 类型非法",
+                    response_error_code="invalid_reasoning_content",
+                    request_id=request_id,
+                    latency_ms=latency_ms,
+                )
+            if thinking_enabled and reasoning_content is None:
+                raise DeepSeekResponseError(
+                    "DeepSeek Agent thinking Tool Call 缺少 reasoning_content",
+                    response_error_code="missing_reasoning_content",
+                    request_id=request_id,
+                    latency_ms=latency_ms,
+                )
             try:
-                return ToolCallDecision(ToolCall.model_validate(tool_calls[0]))
+                return ToolCallDecision(
+                    ToolCall.model_validate(tool_calls[0]),
+                    content=content,
+                    reasoning_content=reasoning_content,
+                )
             except ValidationError as error:
                 raise DeepSeekResponseError(
                     "DeepSeek Agent Tool Call 未通过合同校验",

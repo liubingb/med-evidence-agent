@@ -2,12 +2,26 @@ import pytest
 from pydantic import ValidationError
 
 from med_evidence_agent.models import (
+    CompletionTokenDetails,
     EvidenceQuery,
     EvidenceRecord,
     EvidenceSource,
     QuestionType,
+    TokenUsage,
     evidence_query_schema,
 )
+
+
+def test_token_usage_exposes_optional_reasoning_tokens() -> None:
+    usage = TokenUsage(
+        prompt_tokens=20,
+        completion_tokens=12,
+        total_tokens=32,
+        completion_tokens_details=CompletionTokenDetails(reasoning_tokens=9),
+    )
+
+    assert usage.reasoning_tokens == 9
+    assert TokenUsage(total_tokens=5).reasoning_tokens == 0
 
 
 def test_evidence_query_normalizes_and_deduplicates_keywords() -> None:

@@ -197,7 +197,7 @@ class DeepSeekClient:
 
     def _build_payload(self, topic: str) -> dict[str, Any]:
         schema_text = json.dumps(evidence_query_schema(), ensure_ascii=False)
-        return {
+        payload: dict[str, Any] = {
             "model": self.settings.deepseek_model,
             "messages": [
                 {
@@ -213,8 +213,14 @@ class DeepSeekClient:
                 },
             ],
             "response_format": {"type": "json_object"},
+            "thinking": {
+                "type": "enabled" if self.settings.deepseek_thinking_enabled else "disabled"
+            },
             "max_tokens": self.settings.deepseek_max_tokens,
         }
+        if self.settings.deepseek_thinking_enabled:
+            payload["reasoning_effort"] = self.settings.deepseek_reasoning_effort
+        return payload
 
     @staticmethod
     def _extract_content(

@@ -13,6 +13,8 @@
 - strict Tool Call 合同、Pydantic 参数校验和工具白名单；
 - 工具 timeout、任务取消、重复调用保护和最大步数保护；
 - DeepSeek 逐轮 Token 预算与脱敏运行记录；
+- 可配置 DeepSeek Thinking（默认 `high`），Tool Call 后完整回传内部 reasoning 上下文；
+- `usage.completion_tokens_details.reasoning_tokens` 推理用量观测，思维正文不进入 API 或日志；
 - PubMed ESearch + EFetch 公开数据检索；
 - 统一 `EvidenceRecord` 来源模型；
 - NFKC + 空白规范化的版本化确定性清洗与字符窗口 chunk；
@@ -37,6 +39,7 @@
 - `search_trials` 和 `get_source_metadata` 尚未连接真实后端；
 - 回答、引用正确性与医疗安全分层 eval 尚未实现；
 - 当前运行账本适合本地开发，不是生产级可观测系统；
+- Thinking 会增加生成 Token、延迟与费用，多轮 Tool Call 还会把 reasoning 上下文计入后续输入；
 - DeepSeek + PubMed 真实链路会产生模型费用并访问外部公开 API。
 
 准确进度和下一步见[项目状态](docs/project-status.md)。
@@ -85,6 +88,8 @@ cp .env.example .env
 ```dotenv
 DEEPSEEK_API_KEY=your-deepseek-api-key
 DEEPSEEK_MAX_TOKENS=10240
+DEEPSEEK_THINKING_ENABLED=true
+DEEPSEEK_REASONING_EFFORT=high
 PUBMED_EMAIL=your-public-contact@example.com
 LOCAL_EVIDENCE_CORPUS_PATH=data/corpus/pubmed_evidence.jsonl
 ```

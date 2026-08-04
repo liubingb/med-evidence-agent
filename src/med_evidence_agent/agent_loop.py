@@ -42,13 +42,18 @@ class ToolCallDecision:
     """模型提出的一次工具调用决策。"""
 
     tool_call: ToolCall
+    content: str | None = None
+    reasoning_content: str | None = None
 
     def to_assistant_message(self) -> Message:
-        return {
+        message: Message = {
             "role": "assistant",
-            "content": None,
+            "content": self.content,
             "tool_calls": [self.tool_call.model_dump(exclude_none=True)],
         }
+        if self.reasoning_content is not None:
+            message["reasoning_content"] = self.reasoning_content
+        return message
 
 
 @dataclass(frozen=True, slots=True)

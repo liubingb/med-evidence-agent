@@ -1,6 +1,7 @@
 """项目配置：从环境变量或根目录 .env 读取，不在日志中暴露密钥。"""
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -24,6 +25,8 @@ class Settings(BaseSettings):
     deepseek_model: str = "deepseek-v4-flash"
     deepseek_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
     deepseek_max_tokens: int = Field(default=10_240, ge=64, le=10_240)
+    deepseek_thinking_enabled: bool = True
+    deepseek_reasoning_effort: Literal["high", "max"] = "high"
     deepseek_daily_token_budget: int = Field(default=50_000, ge=1)
     deepseek_run_log_path: Path = Path("labs/sprint_01/runs.jsonl")
     pubmed_base_url: str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"

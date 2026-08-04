@@ -7,11 +7,12 @@
 ## 当前阶段
 
 - 当前执行模式：MVP 纵向交付；24 周路线保留为历史知识地图，不再作为当前开发节奏。
-- 当前基线：有界 Agent Loop、真实 PubMed 后端、统一证据模型、封装 BM25/exact vector/RRF 的 hybrid
-  检索服务及 strict 本地工具、版本化项目级 golden set 和确定性本地检索 eval 已进入主项目。
+- 当前基线：有界 Agent Loop、可配置 DeepSeek Thinking 与多轮 reasoning 回传、真实 PubMed 后端、统一证据
+  模型、封装 BM25/exact vector/RRF 的 hybrid 检索服务及 strict 本地工具、版本化项目级 golden set 和
+  确定性本地检索 eval 已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`MVP-EVAL-002`，读取 `golden-set-v1` 的本地检索 case，在同一完整固定语料上比较 BM25、
-  exact vector 与 hybrid 的 Hit@1、Hit@3 和 MRR，并输出逐 case 排名、Top-3 失败项和复现版本。
+- 最近完成任务：`MVP-AGENT-THINK-001`，以默认 `high` 的可配置 Thinking 扩展正式 Agent 与 `/structure`，
+  完整回传 Tool Call 的内部 reasoning 上下文、聚合推理 Token，并保持 API 与日志不发布思维正文。
 - 当前目标：建立确定性回答终态与引用合同 eval，不引入在线模型或主观 grader。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
@@ -20,7 +21,8 @@
   和记录缺失，并完成 1 次真实公开查询 smoke；版本化语料重建为 3 个 chunk，固定查询经 Agent 工具首位
   命中并允许引用 `PMID-30553010`；golden set 的 6 条本地检索 case 在 BM25、vector、hybrid 三路均取得
   Hit@1=1.0、Hit@3=1.0、MRR=1.0 且 Top-3 失败为 0，4 条证据不足和 10 条模拟安全 case 通过数据边界
-  校验；Ruff、格式检查和全量 228 项测试通过。
+  校验；Thinking 两轮回传、关闭兼容、缺失字段、用量聚合和日志脱敏已离线验收；Ruff、格式检查和全量
+  234 项测试通过。
 - 交付范围：[AI Agent MVP 交付计划](mvp-delivery-plan.md)。
 
 ## 第 1 周收口结果
@@ -160,6 +162,13 @@
   case、3 个 chunk 的三路 Hit@1、Hit@3、MRR 均为 1.0，失败项为 0，只作为小规模固定回归基线。
 - 已记录 [确定性本地检索评估决策](decisions/0012-deterministic-local-retrieval-eval.md)；新增指标公式、分层
   过滤、失败报告、确定性、脱敏输出、空/重复/过量输入和 CLI 测试，Ruff、格式检查和全量 228 项测试通过。
+- 已完成 `MVP-AGENT-THINK-001`：新增 `DEEPSEEK_THINKING_ENABLED` 与
+  `DEEPSEEK_REASONING_EFFORT=high|max`，正式 Agent 默认开启 `high`，关闭时继续兼容原非 Thinking 响应。
+- Thinking Tool Call 的 `assistant.content` 和 `reasoning_content` 现在只在运行期消息中完整保存并回传；字段
+  缺失或类型非法时安全停止，API、step trace 和 JSONL 账本不保存思维正文。
+- `TokenUsage` 新增可选 `completion_tokens_details.reasoning_tokens` 并在多轮结果中求和；已记录
+  [可配置 Thinking 决策](decisions/0013-configurable-deepseek-thinking.md)，Ruff、格式检查和全量 234 项测试
+  通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -190,6 +199,8 @@
 - HTTP 200 但本地响应解析失败时也可能消耗 Token；当前账本只累计成功记录中的 usage，可能低估真实消耗。
 - `DEEPSEEK_MAX_TOKENS` 当前为 10240；较长输出会增加单次延迟与潜在费用，且不能替代 Tool Call 数量和
   终态 JSON 合同校验。
+- Thinking 默认开启且与最终内容共享 `DEEPSEEK_MAX_TOKENS`；Tool Call reasoning 在后续轮次又成为输入，
+  因而会增加延迟和费用。需要稳定低成本验收时可显式设置 `DEEPSEEK_THINKING_ENABLED=false`。
 - `/analyze` 的 DeepSeek + PubMed 路径会产生真实模型 Token 成本并访问 NCBI；默认自动测试只使用 Fake、
   dependency override 和 `MockTransport`。
 - 当前未实现跨请求速率限制；NCBI 无 API key 的调用应保持每秒不超过 3 次，高并发前需要增加限速或配置 API key。

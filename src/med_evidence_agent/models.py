@@ -90,6 +90,14 @@ class EvidenceQuery(BaseModel):
         return normalized
 
 
+class CompletionTokenDetails(BaseModel):
+    """DeepSeek completion usage 的可选细分。"""
+
+    model_config = ConfigDict(extra="allow")
+
+    reasoning_tokens: int = Field(default=0, ge=0)
+
+
 class TokenUsage(BaseModel):
     """DeepSeek usage 中本阶段关心的 Token 计数。"""
 
@@ -98,6 +106,14 @@ class TokenUsage(BaseModel):
     prompt_tokens: int = Field(default=0, ge=0)
     completion_tokens: int = Field(default=0, ge=0)
     total_tokens: int = Field(default=0, ge=0)
+    completion_tokens_details: CompletionTokenDetails | None = None
+
+    @property
+    def reasoning_tokens(self) -> int:
+        """返回 thinking 推理 Token；旧响应未提供细分时为 0。"""
+        if self.completion_tokens_details is None:
+            return 0
+        return self.completion_tokens_details.reasoning_tokens
 
 
 class EvidenceQueryResult(BaseModel):

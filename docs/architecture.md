@@ -9,7 +9,7 @@ FastAPI POST /analyze
    ↓
 AgentAnalyzer → AgentLoop（最多 3 次模型决策）
    ↓
-RecordedDecisionModel → DailyTokenBudget → DeepSeekAgentModel（httpx.AsyncClient）
+RecordedDecisionModel → DailyTokenBudget → DeepSeekAgentModel（Thinking + httpx.AsyncClient）
    ↓
 Tool Call / answer / clarify / refuse
    ↓ Tool Call
@@ -25,6 +25,16 @@ role=tool observation → 下一次模型决策
 `POST /analyze` 已接入非流式异步 Agent Loop。每次真实模型请求前都检查本地每日 Token 预算，模型最多决策
 3 次；第三次仍请求工具时不执行。工具错误只以安全 observation 回传，最终 `answer` 的来源 ID 必须来自此前
 可信工具结果，否则应用拒绝发布。
+
+正式 Agent 默认通过 `DEEPSEEK_THINKING_ENABLED=true` 开启 Thinking，默认强度为 `high`，可显式关闭或将
+强度提高到 `max`。Thinking Tool Call 响应中的 `assistant.content` 与 `reasoning_content` 只保存在运行期
+内部消息中，并随对应 Tool Call 完整回传到后续 DeepSeek 请求；开启 Thinking 却缺少 reasoning 字段时，
+适配层以稳定响应错误停止，避免下一轮形成无效上下文。API、step trace 和运行账本均不发布思维正文，账本只
+记录供应商 `usage` 中的 `completion_tokens_details.reasoning_tokens` 数值。`max_tokens` 同时约束推理与最终
+内容，多轮回传还会增加下一轮输入 Token，因此 Thinking 的延迟和费用高于非 Thinking 模式。
+
+兼容的单轮 `POST /structure` 使用同一 Thinking 配置，但不需要回传 reasoning；历史
+`real_single_tool_call` 学习 CLI 继续显式关闭 Thinking，保持原单轮指定工具验收合同不变。
 
 四个工具合同已经注册。`search_pubmed` 使用真实公开 NCBI E-utilities 后端：ESearch 获取相关 PMID，
 EFetch 获取标题、摘要和发布日期，再统一为包含 `source_id`、`source_url`、`source`、`title`、
@@ -226,11 +236,13 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 
 ## 代码职责
 
-- `src/med_evidence_agent/settings.py`：项目级配置入口，读取密钥、模型、超时、单次输出上限、每日 Token 预算和账本路径。
+- `src/med_evidence_agent/settings.py`：项目级配置入口，读取密钥、模型、Thinking 开关/强度、超时、单次输出
+  上限、每日 Token 预算和账本路径。
 - `src/med_evidence_agent/analyzer.py`：在结构化分析或真实 Tool Call 前检查 UTC 当日 Token 预算，并统一记录成功与错误。
 - `src/med_evidence_agent/api.py`：FastAPI `POST /analyze` 异步 Agent 入口与兼容的 `POST /structure` 单轮结构化入口。
 - `src/med_evidence_agent/agent_loop.py`：有界状态循环、工具 observation、重复保护、来源验证和脱敏 step 日志。
-- `src/med_evidence_agent/agent_model.py`：基于 `httpx.AsyncClient` 的 DeepSeek 非流式决策适配，校验单 Tool Call 或结构化终态。
+- `src/med_evidence_agent/agent_model.py`：基于 `httpx.AsyncClient` 的 DeepSeek 非流式决策适配，校验单 Tool
+  Call 或结构化终态，并保留 Thinking Tool Call 的内部回传上下文。
 - `src/med_evidence_agent/agent_service.py`：逐轮预算、模型元数据记录、Loop 调用与公开 API 响应装配。
 - `src/med_evidence_agent/public_tools.py`：四个主项目工具合同的注册入口；连接真实 PubMed 与本地检索
   handler，未实现的 ClinicalTrials 和来源详情 handler 明确返回不可用。
@@ -254,8 +266,8 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 - `data/public_evidence_records.json`：三条固定公开 PubMed 题录输入。
 - `data/corpus/pubmed_evidence.jsonl`：由脚本确定性重建的版本化小规模语料。
 - `data/eval/golden_set_v1.jsonl`：20 条固定公开/模拟评估输入，不包含答案正文或私密资料。
-- `src/med_evidence_agent/models.py`：`EvidenceQuery`、`EvidenceSource`、`EvidenceRecord`、Token usage
-  和成功结果模型及 JSON Schema。
+- `src/med_evidence_agent/models.py`：`EvidenceQuery`、`EvidenceSource`、`EvidenceRecord`、含 reasoning 明细
+  的 Token usage 和成功结果模型及 JSON Schema。
 - `src/med_evidence_agent/deepseek_client.py`：支持 JSON Output 分析和真实单轮 strict Tool Call，请求后提取并校验模型响应。
 - `src/med_evidence_agent/tool_calling.py`：历史三工具合同、正式 Agent 使用的 `search_local_evidence`
   strict schema、强制单工具或 `auto` 请求体、`ToolCall` 响应模型和首个调用提取。

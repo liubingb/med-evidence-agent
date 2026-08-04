@@ -24,7 +24,7 @@ class RunRecorder:
             "model": result.model,
             "request_id": result.request_id,
             "latency_ms": result.latency_ms,
-            "usage": result.usage.model_dump(),
+            "usage": result.usage.model_dump(exclude_none=True),
             "schema_name": "EvidenceQuery",
         }
         self._append(record)
@@ -49,7 +49,7 @@ class RunRecorder:
             "model": result.model,
             "request_id": result.request_id,
             "latency_ms": result.latency_ms,
-            "usage": result.usage.model_dump(),
+            "usage": result.usage.model_dump(exclude_none=True),
             "schema_name": "ToolCall",
             "tool_name": result.tool_call.function.name,
         }
