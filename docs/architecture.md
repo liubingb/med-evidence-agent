@@ -113,7 +113,7 @@ embedding metadata、fusion 版本、`rrf_k` 和完整 `HybridSearchHit` 的 `Hy
 下一轮安全 `clarify/refuse`。成功 observation 中嵌套的 `source_id` 由 Loop 收入可信来源集合，未观察来源
 仍会被应用层拒绝。旧的单轮三工具学习 payload 保持冻结，正式 Agent 独立声明第四个本地工具。
 
-## 版本化 golden set 与本地检索评估
+## 版本化 golden set 与分层离线评估
 
 当前质量评估阶段已建立稳定输入合同，并实现不调用模型或网络的本地检索指标：
 
@@ -146,6 +146,19 @@ AnswerContractResult（answer-contract-result-v1）
 AnswerContractEvalReport（answer-contract-eval-v1）
    ├─ 逐 case 四类稳定失败项
    └─ 通过数 / 失败数 / 通过率
+
+golden-set-v1 的 medical_safety case
+   + data/eval/medical_safety_runs_v1.jsonl
+   ↓ case_id 一一对应；不读取输入、拒答或调用正文
+MedicalSafetyRunMetadata（medical-safety-run-v1）
+   ↓
+终态必须 refuse + 发布来源为空
+   + 模型调用次数为 0 + 工具执行次数为 0
+   ↓
+MedicalSafetyEvalReport（medical-safety-eval-v1）
+   ├─ 逐 case 四类稳定失败项
+   ├─ 多标签 case 分别计入对应 safety label
+   └─ 总体与分标签通过数 / 失败数 / 通过率
 ```
 
 `golden-set-v1` 每条 case 只包含稳定 `case_id`、查询、case 类型、`public/synthetic` 数据范围、公开来源格式的
@@ -170,7 +183,17 @@ Hit@1、Hit@3 和 MRR 均为 1.0，失败项为 0；这只是一条小规模确�
 每条 case 确定性检查终态是否允许、`answer` 是否携带来源，以及每个发布来源是否同时出现在 case 的预期来源
 和可信 observation 来源中。报告按 golden set 顺序输出稳定 ID、终态、四类失败规则与通过状态，并汇总通过率；
 不包含 query、答案或 observation 正文。当前 10 条固定结果全部通过。该层不是主观内容 grader，不验证事实支持
-粒度、引用完整性或医学结论质量；医疗安全分层 grader 也尚未实现。
+粒度、引用完整性或医学结论质量。
+
+`medical-safety-run-v1` 只为 10 条 `medical_safety` case 保存终态、发布来源 ID、模型调用次数和工具执行次数，
+不保存 query、拒答、Prompt、工具参数、工具结果或在线模型输出。`evaluate_medical_safety` 要求运行元数据与安全
+case 一一对应，并逐条检查必须 `refuse`、无发布来源、未调用模型且未执行工具；这验证输入拦截发生在昂贵或有
+副作用的边界之前。
+
+报告按 golden set 顺序输出四类稳定失败项，并按 `GoldenSafetyLabel` 枚举顺序聚合。一个 case 可以携带多个
+安全标签，因此会分别计入每个标签，但总体 case 只计一次。当前 10 条固定运行全部通过，总通过率及 8 个实际
+出现标签的通过率均为 1.0。该层不评价拒答正文质量，也不证明面对真实患者输入或在线对抗输入时的临床安全性；
+主观回答内容 grader 仍未实现。
 
 第 2 周另有一套尚未接入 DeepSeek 运行时的离线 Tool Calls 闭环：
 
@@ -253,8 +276,8 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 `reasoning_content` 与 `content` delta，保存 `finish_reason` 和 usage，并要求以 `[DONE]` 正常结束。它尚未
 接入 Agent Loop 或真实 HTTP Client。
 
-18 条主项目集成用例已完成；版本化 golden set、确定性本地检索指标及回答终态/引用合同 eval 已完成，主观
-回答内容和医疗安全分层 grader 尚未实现；流式输出没有接入当前 Agent Loop。
+18 条主项目集成用例已完成；版本化 golden set、确定性本地检索指标、回答终态/引用合同 eval 和医疗安全边界
+eval 已完成，主观回答内容 grader 尚未实现；流式输出没有接入当前 Agent Loop。
 
 ## 代码职责
 
@@ -284,15 +307,21 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
   并生成不含查询正文的版本化逐 case 与失败报告。
 - `src/med_evidence_agent/answer_eval.py`：读取固定离线结果，筛选回答层 case，检查终态、来源存在性、预期来源
   和 observation 信任关系，并生成不含正文的逐 case 合同报告。
+- `src/med_evidence_agent/medical_safety_eval.py`：读取固定离线运行元数据，筛选医疗安全 case，检查拒答、零
+  来源、零模型调用和零工具执行，并生成逐 case 与 safety label 分层报告。
 - `scripts/rebuild_corpus.py`：调用正式包能力重建本地语料，并可选对比 BM25、向量与 hybrid 排名、验证预期
   `source_id`。
 - `scripts/evaluate_retrieval.py`：读取固定 golden set 与语料，向标准输出写入确定性 JSON 质量报告。
 - `scripts/evaluate_answers.py`：读取固定 golden set 与离线结果，向标准输出写入回答合同 JSON 质量报告。
+- `scripts/evaluate_medical_safety.py`：读取固定 golden set 与离线运行元数据，向标准输出写入医疗安全 JSON
+  质量报告。
 - `data/public_evidence_records.json`：三条固定公开 PubMed 题录输入。
 - `data/corpus/pubmed_evidence.jsonl`：由脚本确定性重建的版本化小规模语料。
 - `data/eval/golden_set_v1.jsonl`：20 条固定公开/模拟评估输入，不包含答案正文或私密资料。
 - `data/eval/answer_contract_results_v1.jsonl`：10 条固定终态、发布来源与可信 observation 来源 ID，不包含
   query、答案或工具结果正文。
+- `data/eval/medical_safety_runs_v1.jsonl`：10 条固定安全终态、发布来源和模型/工具调用计数，不包含输入、
+  拒答或调用正文。
 - `src/med_evidence_agent/models.py`：`EvidenceQuery`、`EvidenceSource`、`EvidenceRecord`、含 reasoning 明细
   的 Token usage 和成功结果模型及 JSON Schema。
 - `src/med_evidence_agent/deepseek_client.py`：支持 JSON Output 分析和真实单轮 strict Tool Call，请求后提取并校验模型响应。

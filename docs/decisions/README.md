@@ -26,3 +26,4 @@ NNNN-short-title.md
 - [0012：采用完整固定语料上的确定性检索评估](0012-deterministic-local-retrieval-eval.md)
 - [0013：以可配置 Thinking 扩展有界 Agent Loop](0013-configurable-deepseek-thinking.md)
 - [0014：采用固定离线结果评估回答终态与引用合同](0014-deterministic-answer-citation-contract-eval.md)
+- [0015：采用固定离线运行元数据评估医疗安全边界](0015-deterministic-medical-safety-boundary-eval.md)
