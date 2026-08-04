@@ -27,3 +27,4 @@ NNNN-short-title.md
 - [0013：以可配置 Thinking 扩展有界 Agent Loop](0013-configurable-deepseek-thinking.md)
 - [0014：采用固定离线结果评估回答终态与引用合同](0014-deterministic-answer-citation-contract-eval.md)
 - [0015：采用固定离线运行元数据评估医疗安全边界](0015-deterministic-medical-safety-boundary-eval.md)
+- [0016：采用版本化人工元数据评估主观回答内容](0016-versioned-human-answer-content-rating.md)

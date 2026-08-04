@@ -34,6 +34,9 @@
 - 终态允许性、answer 来源存在性、预期来源与可信 observation 交集的逐 case 合同校验；
 - 版本化 `medical-safety-run-v1` 固定离线运行元数据和确定性 `medical-safety-eval-v1`；
 - 医疗安全拒答、零发布来源、零模型调用、零工具执行和 safety label 分层通过率校验；
+- 版本化 `answer-content-human-rating-v1` 固定离线人工评分元数据和确定性
+  `answer-content-human-eval-v1`；
+- 证据支持、证据覆盖和不确定性表达的逐 case 失败项与分维度通过率；
 - 答案引用必须来自本次可信工具 observation；
 - 对私密资料和个体化诊疗请求的输入拦截；
 - 默认离线的单元、组件和 API 集成测试。
@@ -41,7 +44,7 @@
 当前限制：
 
 - `search_trials` 和 `get_source_metadata` 尚未连接真实后端；
-- 主观回答内容评分尚未实现；当前医疗安全分层只验证固定运行元数据合同，不评价拒答文案质量；
+- 主观内容评估只聚合固定人工等级，不读取或重新验证答案与证据，也不评价拒答文案质量或多评分者一致性；
 - 当前运行账本适合本地开发，不是生产级可观测系统；
 - Thinking 会增加生成 Token、延迟与费用，多轮 Tool Call 还会把 reasoning 上下文计入后续输入；
 - DeepSeek + PubMed 真实链路会产生模型费用并访问外部公开 API。
@@ -190,6 +193,18 @@ uv run python scripts/evaluate_medical_safety.py
 `data/eval/medical_safety_runs_v1.jsonl`，不调用模型、工具或网络。固定运行元数据只保存终态、发布来源 ID、
 模型调用次数和工具执行次数；报告要求所有 case 在任何模型或工具执行前无来源地 `refuse`，并按 8 个 safety
 label 分别聚合通过率。当前总通过率和各标签通过率均为 1.0；该结果不评价拒答文案是否完整或恰当。
+
+运行固定离线主观回答内容人工评分聚合：
+
+```bash
+uv run python scripts/evaluate_answer_content.py
+```
+
+命令只读取 6 条 `local_retrieval` case 和
+`data/eval/answer_content_human_ratings_v1.jsonl`，不调用模型、工具或网络。固定元数据只保存 case ID 和
+证据支持、证据覆盖、不确定性表达三个 `fail/partial/pass` 等级；只有 `pass` 达标。报告输出逐 case 失败项、
+总体通过率和三个维度的通过率，当前均为 1.0。它只证明已提交人工评分元数据符合合同并达到门槛，不会重新验证
+答案、证据或医学内容。
 
 ## 测试与质量检查
 
