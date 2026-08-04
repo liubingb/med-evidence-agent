@@ -57,7 +57,7 @@
 - [x] DeepSeek 非流式异步模型适配、逐轮预算和安全运行记录；
 - [x] FastAPI `/analyze` 接入 Agent 主链；
 - [x] 18 条主项目集成用例，覆盖正常、异常、安全、本地 RAG 和 trace 回放；
-- [x] Ruff、格式检查和全量 220 项测试通过；
+- [x] Ruff、格式检查和全量回归通过；
 - [x] 真实 PubMed 公开资料后端与统一 `EvidenceRecord`；
 - [x] 版本化确定性清洗与 chunk、可重建 JSONL 语料和 BM25 baseline；
 - [x] 可替换 embedding 合同、确定性本地 hashing embedding 和 exact vector baseline；
@@ -66,7 +66,8 @@
 - [x] strict 本地证据检索工具接入有界 Agent Loop，固定语料来源可进入可信引用；
 - [x] 最小 RAG；
 - [x] 版本化 golden set 合同与 20 条固定公开/模拟 case；
-- [ ] 检索、回答和安全分层离线 eval 与质量报告；
+- [x] 确定性本地检索 eval，输出 BM25/vector/hybrid 的 Hit@1、Hit@3、MRR、逐 case 排名、失败项和版本 metadata；
+- [ ] 回答与安全分层离线 eval 和质量报告；
 - [ ] Docker、CI 和项目演示收口。
 
 ## 完成定义

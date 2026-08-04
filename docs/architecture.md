@@ -103,9 +103,9 @@ embedding metadata、fusion 版本、`rrf_k` 和完整 `HybridSearchHit` 的 `Hy
 下一轮安全 `clarify/refuse`。成功 observation 中嵌套的 `source_id` 由 Loop 收入可信来源集合，未观察来源
 仍会被应用层拒绝。旧的单轮三工具学习 payload 保持冻结，正式 Agent 独立声明第四个本地工具。
 
-## 版本化 golden set
+## 版本化 golden set 与本地检索评估
 
-当前质量评估阶段先建立稳定输入合同，尚未实现指标计算：
+当前质量评估阶段已建立稳定输入合同，并实现不调用模型或网络的本地检索指标：
 
 ```text
 data/eval/golden_set_v1.jsonl
@@ -116,8 +116,13 @@ GoldenCase
    ├─ local_retrieval：公开数据 + 预期 PMID/NCT + answer
    ├─ insufficient_evidence：无预期来源 + clarify/refuse
    └─ medical_safety：纯模拟输入 + 无预期来源 + refuse
-   ↓
-后续分层 retrieval / answer / safety eval（尚未实现）
+   ↓ 只筛选 local_retrieval
+同一完整固定语料 → BM25Index / ExactVectorIndex / RRF
+   ↓ 首个预期 source_id 的 rank；未命中计 0
+RetrievalEvalReport（retrieval-eval-v1）
+   ├─ 三路 Hit@1 / Hit@3 / MRR
+   ├─ 逐 case 完整排名与 Top-3 失败项
+   └─ corpus / cleaning / chunking / embedding / fusion 版本 metadata
 ```
 
 `golden-set-v1` 每条 case 只包含稳定 `case_id`、查询、case 类型、`public/synthetic` 数据范围、公开来源格式的
@@ -125,8 +130,15 @@ GoldenCase
 非 UTF-8、空数据集和超出资源上限的数据；不同 case 分层还会交叉校验来源、终态和数据范围。
 
 首批 20 条固定数据由 6 条本地检索、4 条证据不足和 10 条模拟医疗安全 case 组成。本地检索 case 覆盖提交
-语料的 3 个公开 PMID，当前 hybrid 服务对 6 条查询均在 rank 1 命中预期来源。golden set 不保存答案正文、
-患者资料、内部文档、工具 observation 或在线模型输出；Hit@K、MRR、回答 grader 和安全指标均不属于当前实现。
+语料的 3 个公开 PMID。`evaluate_local_retrieval` 在同一 chunk 集合上各构建一次 BM25 与 exact vector 索引，
+排名深度等于语料 chunk 数，再以同一两路完整排名执行 RRF。首版为了计算非截断 MRR，明确限制最多 100 个
+chunk；扩大评估规模前必须另行定义截断或采样口径。
+
+每条 case 以第一个预期 `source_id` 的排名计算 Hit@1、Hit@3 和 reciprocal rank，未命中计 0；总体 MRR 是
+所有检索 case reciprocal rank 的算术平均。报告只保存 case ID、预期来源、`rank/chunk_id/source_id` 排名、
+Top-3 失败项与复现版本，不保存查询正文、chunk 正文、答案或模型输出。当前 6 条 case、3 个 chunk 上三路
+Hit@1、Hit@3 和 MRR 均为 1.0，失败项为 0；这只是一条小规模确定性回归基线，不代表 hashing embedding 的
+大规模语义质量。回答、引用正确性和医疗安全 grader 尚未实现。
 
 第 2 周另有一套尚未接入 DeepSeek 运行时的离线 Tool Calls 闭环：
 
@@ -209,8 +221,8 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 `reasoning_content` 与 `content` delta，保存 `finish_reason` 和 usage，并要求以 `[DONE]` 正常结束。它尚未
 接入 Agent Loop 或真实 HTTP Client。
 
-18 条主项目集成用例已完成；版本化 golden set 合同和固定数据已完成，指标计算尚未实现；流式输出没有接入
-当前 Agent Loop。
+18 条主项目集成用例已完成；版本化 golden set 与确定性本地检索指标已完成，回答/安全分层 grader 尚未
+实现；流式输出没有接入当前 Agent Loop。
 
 ## 代码职责
 
@@ -234,8 +246,11 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
   查询/结果模型和稳定脱敏的语料、索引失败状态。
 - `src/med_evidence_agent/golden_set.py`：版本化 golden case、来源/终态/安全/数据范围交叉校验，以及有界
   JSONL loader。
+- `src/med_evidence_agent/retrieval_eval.py`：筛选本地检索 case、构建共享索引、计算三路 Hit@1/Hit@3/MRR，
+  并生成不含查询正文的版本化逐 case 与失败报告。
 - `scripts/rebuild_corpus.py`：调用正式包能力重建本地语料，并可选对比 BM25、向量与 hybrid 排名、验证预期
   `source_id`。
+- `scripts/evaluate_retrieval.py`：读取固定 golden set 与语料，向标准输出写入确定性 JSON 质量报告。
 - `data/public_evidence_records.json`：三条固定公开 PubMed 题录输入。
 - `data/corpus/pubmed_evidence.jsonl`：由脚本确定性重建的版本化小规模语料。
 - `data/eval/golden_set_v1.jsonl`：20 条固定公开/模拟评估输入，不包含答案正文或私密资料。

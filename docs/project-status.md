@@ -1,6 +1,6 @@
 # 项目状态
 
-最后更新：2026-08-03
+最后更新：2026-08-04
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
@@ -8,18 +8,19 @@
 
 - 当前执行模式：MVP 纵向交付；24 周路线保留为历史知识地图，不再作为当前开发节奏。
 - 当前基线：有界 Agent Loop、真实 PubMed 后端、统一证据模型、封装 BM25/exact vector/RRF 的 hybrid
-  检索服务及 strict 本地工具，以及版本化项目级 golden set 已进入主项目。
+  检索服务及 strict 本地工具、版本化项目级 golden set 和确定性本地检索 eval 已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`MVP-EVAL-001`，建立 `golden-set-v1` 数据合同和 20 条固定公开/模拟 case，并校验来源、
-  允许终态、医疗安全标签和数据范围。
-- 当前目标：基于版本化 golden set 建立确定性本地检索 eval，比较 BM25、vector 与 hybrid 排名质量。
+- 最近完成任务：`MVP-EVAL-002`，读取 `golden-set-v1` 的本地检索 case，在同一完整固定语料上比较 BM25、
+  exact vector 与 hybrid 的 Hit@1、Hit@3 和 MRR，并输出逐 case 排名、Top-3 失败项和复现版本。
+- 当前目标：建立确定性回答终态与引用合同 eval，不引入在线模型或主观 grader。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
   缺失语料安全拒答；PubMed 使用 `MockTransport` 覆盖正常、空结果、timeout、网络、HTTP、非法 JSON/XML
   和记录缺失，并完成 1 次真实公开查询 smoke；版本化语料重建为 3 个 chunk，固定查询经 Agent 工具首位
-  命中并允许引用 `PMID-30553010`；golden set 的 6 条本地检索 case 均在 hybrid rank 1 命中预期来源，
-  4 条证据不足和 10 条模拟安全 case 通过数据边界校验；Ruff、格式检查和全量 220 项测试通过。
+  命中并允许引用 `PMID-30553010`；golden set 的 6 条本地检索 case 在 BM25、vector、hybrid 三路均取得
+  Hit@1=1.0、Hit@3=1.0、MRR=1.0 且 Top-3 失败为 0，4 条证据不足和 10 条模拟安全 case 通过数据边界
+  校验；Ruff、格式检查和全量 228 项测试通过。
 - 交付范围：[AI Agent MVP 交付计划](mvp-delivery-plan.md)。
 
 ## 第 1 周收口结果
@@ -151,6 +152,14 @@
   和超出资源上限的数据；分层合同确保安全 case 不携带来源、只使用模拟输入并只允许 `refuse`。
 - 已记录 [版本化 golden set 决策](decisions/0011-versioned-golden-set-contract.md)；Ruff、格式检查和全量
   220 项测试通过。
+- 已完成 `MVP-EVAL-002`：新增 `retrieval-eval-v1` 和确定性项目级评估器，只读取 `local_retrieval` case，
+  在同一完整固定语料上各构建一次 BM25 与 exact vector 索引，并以完整两路排名执行 RRF。
+- 每条 case 以首个预期 `source_id` 的排名计算 Hit@1、Hit@3 和 reciprocal rank，未命中计 0；输出三路
+  `rank/chunk_id/source_id` 排名、Top-3 失败项和 corpus/cleaning/chunking、embedding、fusion 版本。
+- 首版为保证 MRR 不是截断近似，明确限制最多 100 个 chunk；报告不保存查询、chunk 或答案正文。当前 6 条
+  case、3 个 chunk 的三路 Hit@1、Hit@3、MRR 均为 1.0，失败项为 0，只作为小规模固定回归基线。
+- 已记录 [确定性本地检索评估决策](decisions/0012-deterministic-local-retrieval-eval.md)；新增指标公式、分层
+  过滤、失败报告、确定性、脱敏输出、空/重复/过量输入和 CLI 测试，Ruff、格式检查和全量 228 项测试通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -162,15 +171,16 @@
 ## 尚未完成
 
 - ClinicalTrials 与来源详情真实后端未实现；对应 handler 继续返回 `tool_unavailable`。
-- 检索/回答/安全分层离线 eval、Docker 和 CI 尚未实现。
+- 回答/引用与安全分层离线 eval、Docker 和 CI 尚未实现。
 
 ## 下一次会话建议
 
-任务编号：`MVP-EVAL-002`
+任务编号：`MVP-EVAL-003`
 
-唯一下一步：实现确定性项目级本地检索 eval，读取 `golden-set-v1` 的 `local_retrieval` case，在同一固定语料
-上计算并比较 BM25、exact vector 与 hybrid 的 Hit@1、Hit@3 和 MRR，输出逐 case 排名、失败 case 与语料、
-embedding、fusion 版本 metadata；本任务不实现回答/安全 grader、模型调用、CI 门禁或在线评估。
+唯一下一步：实现确定性回答终态与引用合同 eval，读取 `golden-set-v1` 的 `local_retrieval` 和
+`insufficient_evidence` case 及固定离线结果，校验终态是否允许、`answer` 是否携带来源，以及发布来源是否同时
+属于该 case 的预期来源和可信 observation，输出逐 case 失败项与聚合通过率；本任务不实现主观内容评分、医疗
+安全 grader、模型调用、CI 门禁或在线评估。
 
 ## 已知风险与阻塞
 

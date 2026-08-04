@@ -23,3 +23,4 @@ NNNN-short-title.md
 - [0009：以启动期内存索引封装本地 hybrid 检索服务](0009-local-hybrid-retrieval-service.md)
 - [0010：以 strict 本地工具接入版本化检索服务](0010-local-retrieval-agent-tool.md)
 - [0011：采用版本化分层 golden set 合同](0011-versioned-golden-set-contract.md)
+- [0012：采用完整固定语料上的确定性检索评估](0012-deterministic-local-retrieval-eval.md)

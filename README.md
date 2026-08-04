@@ -26,6 +26,8 @@
 - BM25、向量与 hybrid 检索可输出字段一致、可直接比较的稳定排名；
 - 版本化 `golden-set-v1` 合同和 20 条固定公开/模拟 case；
 - 本地检索预期来源、允许终态、医疗安全标签和数据范围的离线校验；
+- 确定性 `retrieval-eval-v1`，比较 BM25、exact vector 与 hybrid 的 Hit@1、Hit@3 和 MRR；
+- 不含查询正文的逐 case 完整排名、Top-3 失败项和语料/embedding/fusion 版本 metadata；
 - 答案引用必须来自本次可信工具 observation；
 - 对私密资料和个体化诊疗请求的输入拦截；
 - 默认离线的单元、组件和 API 集成测试。
@@ -33,7 +35,7 @@
 当前限制：
 
 - `search_trials` 和 `get_source_metadata` 尚未连接真实后端；
-- Hit@K、MRR、回答与安全分层 eval 尚未实现；
+- 回答、引用正确性与医疗安全分层 eval 尚未实现；
 - 当前运行账本适合本地开发，不是生产级可观测系统；
 - DeepSeek + PubMed 真实链路会产生模型费用并访问外部公开 API。
 
@@ -143,7 +145,18 @@ result = service.search(
 
 项目级 golden set 位于 `data/eval/golden_set_v1.jsonl`。每条 case 只保存查询、固定公开来源 ID、允许终态、
 数据范围和安全标签，不保存答案正文、在线模型输出或患者资料。当前 20 条固定 case 包含 6 条本地检索、
-4 条证据不足和 10 条纯模拟医疗安全输入；指标计算将在后续任务实现。
+4 条证据不足和 10 条纯模拟医疗安全输入。
+
+运行确定性本地检索评估：
+
+```bash
+uv run python scripts/evaluate_retrieval.py
+```
+
+命令只评估 `local_retrieval` case，不访问网络或调用模型；它在同一份完整固定语料上输出三路逐 case 排名、
+Hit@1、Hit@3、MRR、Top-3 失败项，以及语料、embedding 和 fusion 版本。报告不包含查询正文或答案正文。
+当前 6 条 case、3 个 chunk 的固定基线中，BM25、vector 和 hybrid 三路指标均为 1.0，失败项为 0；该结果
+只用于小规模回归，不代表大规模语义检索质量。
 
 ## 测试与质量检查
 
