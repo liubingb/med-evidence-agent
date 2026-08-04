@@ -30,6 +30,8 @@
 - 本地检索预期来源、允许终态、医疗安全标签和数据范围的离线校验；
 - 确定性 `retrieval-eval-v1`，比较 BM25、exact vector 与 hybrid 的 Hit@1、Hit@3 和 MRR；
 - 不含查询正文的逐 case 完整排名、Top-3 失败项和语料/embedding/fusion 版本 metadata；
+- 版本化 `answer-contract-result-v1` 固定离线结果和确定性 `answer-contract-eval-v1`；
+- 终态允许性、answer 来源存在性、预期来源与可信 observation 交集的逐 case 合同校验；
 - 答案引用必须来自本次可信工具 observation；
 - 对私密资料和个体化诊疗请求的输入拦截；
 - 默认离线的单元、组件和 API 集成测试。
@@ -37,7 +39,7 @@
 当前限制：
 
 - `search_trials` 和 `get_source_metadata` 尚未连接真实后端；
-- 回答、引用正确性与医疗安全分层 eval 尚未实现；
+- 主观回答内容评分与医疗安全分层 eval 尚未实现；
 - 当前运行账本适合本地开发，不是生产级可观测系统；
 - Thinking 会增加生成 Token、延迟与费用，多轮 Tool Call 还会把 reasoning 上下文计入后续输入；
 - DeepSeek + PubMed 真实链路会产生模型费用并访问外部公开 API。
@@ -163,6 +165,18 @@ uv run python scripts/evaluate_retrieval.py
 Hit@1、Hit@3、MRR、Top-3 失败项，以及语料、embedding 和 fusion 版本。报告不包含查询正文或答案正文。
 当前 6 条 case、3 个 chunk 的固定基线中，BM25、vector 和 hybrid 三路指标均为 1.0，失败项为 0；该结果
 只用于小规模回归，不代表大规模语义检索质量。
+
+运行固定离线回答终态与引用合同评估：
+
+```bash
+uv run python scripts/evaluate_answers.py
+```
+
+命令读取同一 `golden-set-v1` 中的 6 条 `local_retrieval` 和 4 条
+`insufficient_evidence` case，以及 `data/eval/answer_contract_results_v1.jsonl`。固定结果只保存终态、发布
+来源 ID 和可信 observation 来源 ID，不保存问题、答案或工具结果正文。报告检查终态是否允许、`answer` 是否有
+来源，以及每个发布来源是否同时属于 case 预期来源和可信 observation；当前 10 条 case 全部通过。该结果只证明
+结构与引用合同，不评价医学内容是否完整、准确或有临床意义。
 
 ## 测试与质量检查
 

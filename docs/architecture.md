@@ -133,6 +133,19 @@ RetrievalEvalReport（retrieval-eval-v1）
    ├─ 三路 Hit@1 / Hit@3 / MRR
    ├─ 逐 case 完整排名与 Top-3 失败项
    └─ corpus / cleaning / chunking / embedding / fusion 版本 metadata
+
+golden-set-v1 的 local_retrieval / insufficient_evidence case
+   + data/eval/answer_contract_results_v1.jsonl
+   ↓ case_id 一一对应；不读取答案或 observation 正文
+AnswerContractResult（answer-contract-result-v1）
+   ↓
+终态允许性 + answer 来源存在性
+   + 发布来源属于预期来源
+   + 发布来源属于可信 observation
+   ↓
+AnswerContractEvalReport（answer-contract-eval-v1）
+   ├─ 逐 case 四类稳定失败项
+   └─ 通过数 / 失败数 / 通过率
 ```
 
 `golden-set-v1` 每条 case 只包含稳定 `case_id`、查询、case 类型、`public/synthetic` 数据范围、公开来源格式的
@@ -148,7 +161,16 @@ chunk；扩大评估规模前必须另行定义截断或采样口径。
 所有检索 case reciprocal rank 的算术平均。报告只保存 case ID、预期来源、`rank/chunk_id/source_id` 排名、
 Top-3 失败项与复现版本，不保存查询正文、chunk 正文、答案或模型输出。当前 6 条 case、3 个 chunk 上三路
 Hit@1、Hit@3 和 MRR 均为 1.0，失败项为 0；这只是一条小规模确定性回归基线，不代表 hashing embedding 的
-大规模语义质量。回答、引用正确性和医疗安全 grader 尚未实现。
+大规模语义质量。
+
+`answer-contract-result-v1` 为回答层提供固定离线输入，只包含 case ID、`answer/clarify/refuse` 终态、发布
+来源 ID 和可信 observation 来源 ID。`evaluate_answer_contracts` 只选择 6 条 `local_retrieval` 与 4 条
+`insufficient_evidence` case，并要求结果与 case 一一对应；它不调用模型、工具或网络。
+
+每条 case 确定性检查终态是否允许、`answer` 是否携带来源，以及每个发布来源是否同时出现在 case 的预期来源
+和可信 observation 来源中。报告按 golden set 顺序输出稳定 ID、终态、四类失败规则与通过状态，并汇总通过率；
+不包含 query、答案或 observation 正文。当前 10 条固定结果全部通过。该层不是主观内容 grader，不验证事实支持
+粒度、引用完整性或医学结论质量；医疗安全分层 grader 也尚未实现。
 
 第 2 周另有一套尚未接入 DeepSeek 运行时的离线 Tool Calls 闭环：
 
@@ -231,8 +253,8 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 `reasoning_content` 与 `content` delta，保存 `finish_reason` 和 usage，并要求以 `[DONE]` 正常结束。它尚未
 接入 Agent Loop 或真实 HTTP Client。
 
-18 条主项目集成用例已完成；版本化 golden set 与确定性本地检索指标已完成，回答/安全分层 grader 尚未
-实现；流式输出没有接入当前 Agent Loop。
+18 条主项目集成用例已完成；版本化 golden set、确定性本地检索指标及回答终态/引用合同 eval 已完成，主观
+回答内容和医疗安全分层 grader 尚未实现；流式输出没有接入当前 Agent Loop。
 
 ## 代码职责
 
@@ -260,12 +282,17 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
   JSONL loader。
 - `src/med_evidence_agent/retrieval_eval.py`：筛选本地检索 case、构建共享索引、计算三路 Hit@1/Hit@3/MRR，
   并生成不含查询正文的版本化逐 case 与失败报告。
+- `src/med_evidence_agent/answer_eval.py`：读取固定离线结果，筛选回答层 case，检查终态、来源存在性、预期来源
+  和 observation 信任关系，并生成不含正文的逐 case 合同报告。
 - `scripts/rebuild_corpus.py`：调用正式包能力重建本地语料，并可选对比 BM25、向量与 hybrid 排名、验证预期
   `source_id`。
 - `scripts/evaluate_retrieval.py`：读取固定 golden set 与语料，向标准输出写入确定性 JSON 质量报告。
+- `scripts/evaluate_answers.py`：读取固定 golden set 与离线结果，向标准输出写入回答合同 JSON 质量报告。
 - `data/public_evidence_records.json`：三条固定公开 PubMed 题录输入。
 - `data/corpus/pubmed_evidence.jsonl`：由脚本确定性重建的版本化小规模语料。
 - `data/eval/golden_set_v1.jsonl`：20 条固定公开/模拟评估输入，不包含答案正文或私密资料。
+- `data/eval/answer_contract_results_v1.jsonl`：10 条固定终态、发布来源与可信 observation 来源 ID，不包含
+  query、答案或工具结果正文。
 - `src/med_evidence_agent/models.py`：`EvidenceQuery`、`EvidenceSource`、`EvidenceRecord`、含 reasoning 明细
   的 Token usage 和成功结果模型及 JSON Schema。
 - `src/med_evidence_agent/deepseek_client.py`：支持 JSON Output 分析和真实单轮 strict Tool Call，请求后提取并校验模型响应。

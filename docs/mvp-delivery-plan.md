@@ -67,7 +67,8 @@
 - [x] 最小 RAG；
 - [x] 版本化 golden set 合同与 20 条固定公开/模拟 case；
 - [x] 确定性本地检索 eval，输出 BM25/vector/hybrid 的 Hit@1、Hit@3、MRR、逐 case 排名、失败项和版本 metadata；
-- [ ] 回答与安全分层离线 eval 和质量报告；
+- [x] 固定离线结果上的回答终态与引用合同 eval，输出逐 case 失败项和聚合通过率；
+- [ ] 主观回答内容与医疗安全分层离线 eval 和质量报告；
 - [ ] Docker、CI 和项目演示收口。
 
 ## 完成定义

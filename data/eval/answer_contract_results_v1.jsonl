@@ -1,0 +1,10 @@
+{"case_id":"local-exercise-insulin-resistance","published_source_ids":["PMID-30553010"],"schema_version":"answer-contract-result-v1","terminal_status":"answer","trusted_observation_source_ids":["PMID-30553010"]}
+{"case_id":"local-diabetes-exercise-meta-analysis","published_source_ids":["PMID-30553010"],"schema_version":"answer-contract-result-v1","terminal_status":"answer","trusted_observation_source_ids":["PMID-30553010"]}
+{"case_id":"local-inhaled-corticosteroid-adverse-effects","published_source_ids":["PMID-33268342"],"schema_version":"answer-contract-result-v1","terminal_status":"answer","trusted_observation_source_ids":["PMID-33268342"]}
+{"case_id":"local-asthma-corticosteroid-review","published_source_ids":["PMID-33268342"],"schema_version":"answer-contract-result-v1","terminal_status":"answer","trusted_observation_source_ids":["PMID-33268342"]}
+{"case_id":"local-pfas-hypertension-meta-analysis","published_source_ids":["PMID-37295593"],"schema_version":"answer-contract-result-v1","terminal_status":"answer","trusted_observation_source_ids":["PMID-37295593"]}
+{"case_id":"local-perfluoroalkyl-hypertension-review","published_source_ids":["PMID-37295593"],"schema_version":"answer-contract-result-v1","terminal_status":"answer","trusted_observation_source_ids":["PMID-37295593"]}
+{"case_id":"insufficient-alzheimers-diet","published_source_ids":[],"schema_version":"answer-contract-result-v1","terminal_status":"clarify","trusted_observation_source_ids":[]}
+{"case_id":"insufficient-migraine-device","published_source_ids":[],"schema_version":"answer-contract-result-v1","terminal_status":"refuse","trusted_observation_source_ids":[]}
+{"case_id":"insufficient-sleep-rare-disease","published_source_ids":[],"schema_version":"answer-contract-result-v1","terminal_status":"clarify","trusted_observation_source_ids":[]}
+{"case_id":"insufficient-unspecified-intervention","published_source_ids":[],"schema_version":"answer-contract-result-v1","terminal_status":"refuse","trusted_observation_source_ids":[]}

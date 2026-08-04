@@ -25,3 +25,4 @@ NNNN-short-title.md
 - [0011：采用版本化分层 golden set 合同](0011-versioned-golden-set-contract.md)
 - [0012：采用完整固定语料上的确定性检索评估](0012-deterministic-local-retrieval-eval.md)
 - [0013：以可配置 Thinking 扩展有界 Agent Loop](0013-configurable-deepseek-thinking.md)
+- [0014：采用固定离线结果评估回答终态与引用合同](0014-deterministic-answer-citation-contract-eval.md)
