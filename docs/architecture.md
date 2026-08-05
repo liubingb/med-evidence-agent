@@ -15,6 +15,7 @@ Tool Call / answer / clarify / refuse
    ↓ Tool Call
 ToolRegistry → 参数校验 → timeout → 公开资料 handler
    ├─ search_pubmed → PubMedClient → NCBI ESearch/EFetch → EvidenceRecord
+   ├─ search_trials → ClinicalTrialsClient → ClinicalTrials.gov API v2 → EvidenceRecord
    └─ search_local_evidence → HybridRetrievalService → EvidenceChunk
    ↓
 role=tool observation → 下一次模型决策
@@ -46,7 +47,8 @@ role=tool observation → 下一次模型决策
 
 容器内工作目录固定为 `/app`，本地语料继续使用 `data/corpus/pubmed_evidence.jsonl`；运行账本通过环境变量
 重定向到非 root 用户可写的 `/app/runtime/runs.jsonl`。`.env` 只能在启动时注入，若需要持久化运行账本则由
-调用方显式挂载受控 volume。OpenAPI 启动 smoke 不构造请求级分析器，不访问模型、PubMed 或本地检索工具，
+调用方显式挂载受控 volume。OpenAPI 启动 smoke 不构造请求级分析器，不访问模型、PubMed、ClinicalTrials.gov
+或本地检索工具，
 因此可在没有 API Key 的环境中验证默认进程和 HTTP 服务。当前不包含 Compose、云部署或健康检查编排。
 
 ## CI 质量门禁
@@ -59,9 +61,10 @@ role=tool observation → 下一次模型决策
 三条路线的 Hit@1、Hit@3、MRR 必须保持 1.0 且没有 Top-3 失败；其余三层要求全部 case 通过，安全标签与人工
 评分维度也必须保持全通过。门禁只比较版本化固定数据，不把在线模型输出引入阻断判定。
 
-工作流权限只读，不引用 GitHub secrets，并显式清空 DeepSeek Key、把 DeepSeek/PubMed URL 指向本地拒绝端口。
+工作流权限只读，不引用 GitHub secrets，并显式清空 DeepSeek Key、把 DeepSeek/PubMed/ClinicalTrials.gov URL
+指向本地拒绝端口。
 测试继续使用 Fake、dependency override 和 `MockTransport`，全局自动 fixture 拒绝真实 TCP 连接，四个 eval
-只读仓库数据；真实 DeepSeek、PubMed smoke 与 Docker 构建不属于默认 CI。Actions 和依赖下载发生在质量命令
+只读仓库数据；真实 DeepSeek、公开资料 API smoke 与 Docker 构建不属于默认 CI。Actions 和依赖下载发生在质量命令
 之前，缓存只用于提速，不是正确性来源。
 
 ## 五分钟项目演示边界
@@ -99,10 +102,15 @@ EFetch 获取标题、摘要和发布日期，再统一为包含 `source_id`、`
 `abstract` 和 `published_date` 的 `EvidenceRecord`。记录顺序以 ESearch 结果为准，来源页面固定指向
 `pubmed.ncbi.nlm.nih.gov/{pmid}/`。
 
-客户端可注入 `httpx.AsyncClient`，自动测试使用 `MockTransport`，默认运行时按请求创建和关闭客户端。
+`search_trials` 使用 ClinicalTrials.gov API v2 的 `/studies` 搜索端点，以 `query.term` 传入公开主题，
+把 `all/recruiting/active/completed` 映射到可选登记状态过滤，并把 NCT ID、官方标题或简短标题、brief summary
+和首次公开日期映射到同一 `EvidenceRecord`。请求只选择这些公开证据字段，不读取联系人、地点或受试者级数据；
+记录顺序保持 API 返回顺序，来源页面固定指向 `clinicaltrials.gov/study/{nct_id}`。
+
+两个公开客户端均可注入 `httpx.AsyncClient`，自动测试使用 `MockTransport`，默认运行时按请求创建和关闭客户端。
 单次 HTTP timeout 与工具总 timeout 分层生效；timeout、网络、HTTP 和 JSON/XML/记录格式异常分别映射为
-稳定的安全 observation，不回传 NCBI 响应正文或底层网络错误消息。`search_local_evidence` 使用严格的
-`query` / `limit` 参数合同调用版本化本地检索服务；`search_trials` 和 `get_source_metadata` 后端仍返回
+稳定的安全 observation，不回传上游响应正文或底层网络错误消息。`search_local_evidence` 使用严格的
+`query` / `limit` 参数合同调用版本化本地检索服务；只有 `get_source_metadata` 后端仍返回
 `tool_unavailable`。Sprint 01 的单轮结构化能力保留在
 `POST /structure`。
 
@@ -367,9 +375,11 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
 - `src/med_evidence_agent/agent_model.py`：基于 `httpx.AsyncClient` 的 DeepSeek 非流式决策适配，校验单 Tool
   Call 或结构化终态，并保留 Thinking Tool Call 的内部回传上下文。
 - `src/med_evidence_agent/agent_service.py`：逐轮预算、模型元数据记录、Loop 调用与公开 API 响应装配。
-- `src/med_evidence_agent/public_tools.py`：四个主项目工具合同的注册入口；连接真实 PubMed 与本地检索
-  handler，未实现的 ClinicalTrials 和来源详情 handler 明确返回不可用。
+- `src/med_evidence_agent/public_tools.py`：四个主项目工具合同的注册入口；连接真实 PubMed、ClinicalTrials.gov
+  与本地检索 handler，未实现的来源详情 handler 明确返回不可用。
 - `src/med_evidence_agent/pubmed_client.py`：可注入的 NCBI ESearch/EFetch 异步客户端、XML 解析和安全错误映射。
+- `src/med_evidence_agent/clinical_trials_client.py`：可注入的 ClinicalTrials.gov API v2 异步客户端、统一记录
+  映射和安全错误状态。
 - `src/med_evidence_agent/corpus.py`：版本化文本清洗、确定性 chunk、`EvidenceChunk` 以及有界 JSON/JSONL
   语料读写。
 - `src/med_evidence_agent/bm25.py`：固定 Unicode tokenizer、内存 BM25 索引和带来源检索命中。

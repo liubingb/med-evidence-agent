@@ -6,6 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from med_evidence_agent.clinical_trials_client import ClinicalTrialsClient
 from med_evidence_agent.pubmed_client import PubMedClient
 from med_evidence_agent.retrieval_service import (
     HybridRetrievalQuery,
@@ -30,14 +31,17 @@ def build_public_tool_registry(
     *,
     pubmed_client: PubMedClient | None = None,
     pubmed_handler_timeout_seconds: float = 25.0,
+    clinical_trials_client: ClinicalTrialsClient | None = None,
+    clinical_trials_handler_timeout_seconds: float = 12.0,
     local_corpus_path: str | Path | None = None,
     local_retrieval_service: HybridRetrievalService | None = None,
 ) -> ToolRegistry:
-    """注册真实 PubMed、本地语料检索和仍待实现的公开资料工具。"""
+    """注册真实 PubMed、ClinicalTrials.gov、本地检索与来源占位工具。"""
     if local_corpus_path is not None and local_retrieval_service is not None:
         raise ValueError("local_corpus_path 与 local_retrieval_service 不能同时提供")
 
     client = pubmed_client or PubMedClient()
+    trials_client = clinical_trials_client or ClinicalTrialsClient()
     local_retrieval_error: RetrievalServiceError | None = None
     if local_retrieval_service is None and local_corpus_path is not None:
         try:
@@ -46,6 +50,14 @@ def build_public_tool_registry(
             local_retrieval_error = error
 
     registry = ToolRegistry()
+    registry.register(
+        ToolDefinition(
+            name=SEARCH_TRIALS_TOOL_NAME,
+            arguments_model=SearchTrialsArgs,
+            handler=_search_trials_handler(trials_client),
+            timeout_seconds=clinical_trials_handler_timeout_seconds,
+        )
+    )
     registry.register(
         ToolDefinition(
             name=SEARCH_PUBMED_TOOL_NAME,
@@ -65,17 +77,13 @@ def build_public_tool_registry(
         )
     )
 
-    for name, arguments_model in (
-        (SEARCH_TRIALS_TOOL_NAME, SearchTrialsArgs),
-        (GET_SOURCE_METADATA_TOOL_NAME, GetSourceMetadataArgs),
-    ):
-        registry.register(
-            ToolDefinition(
-                name=name,
-                arguments_model=arguments_model,
-                handler=_unavailable_handler(name),
-            )
+    registry.register(
+        ToolDefinition(
+            name=GET_SOURCE_METADATA_TOOL_NAME,
+            arguments_model=GetSourceMetadataArgs,
+            handler=_unavailable_handler(GET_SOURCE_METADATA_TOOL_NAME),
         )
+    )
     return registry
 
 
@@ -84,6 +92,20 @@ def _search_pubmed_handler(
 ) -> Callable[[SearchPubMedArgs], Awaitable[dict[str, Any]]]:
     async def handler(arguments: SearchPubMedArgs) -> dict[str, Any]:
         result = await client.search(arguments.query, limit=arguments.limit)
+        return result.model_dump(mode="json")
+
+    return handler
+
+
+def _search_trials_handler(
+    client: ClinicalTrialsClient,
+) -> Callable[[SearchTrialsArgs], Awaitable[dict[str, Any]]]:
+    async def handler(arguments: SearchTrialsArgs) -> dict[str, Any]:
+        result = await client.search(
+            arguments.condition,
+            status=arguments.status,
+            limit=arguments.limit,
+        )
         return result.model_dump(mode="json")
 
     return handler

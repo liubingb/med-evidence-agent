@@ -13,6 +13,7 @@ from med_evidence_agent.agent_service import (
     RecordedDecisionModel,
 )
 from med_evidence_agent.analyzer import DailyTokenBudget, EvidenceAnalyzer
+from med_evidence_agent.clinical_trials_client import ClinicalTrialsClient
 from med_evidence_agent.deepseek_client import DeepSeekClient
 from med_evidence_agent.errors import (
     DailyTokenBudgetExceeded,
@@ -77,6 +78,11 @@ def get_analyzer() -> AgentAnalyzer:
                 email=settings.pubmed_email,
             ),
             pubmed_handler_timeout_seconds=(settings.pubmed_timeout_seconds * 2) + 1,
+            clinical_trials_client=ClinicalTrialsClient(
+                base_url=settings.clinical_trials_base_url,
+                timeout_seconds=settings.clinical_trials_timeout_seconds,
+            ),
+            clinical_trials_handler_timeout_seconds=(settings.clinical_trials_timeout_seconds + 1),
             local_corpus_path=settings.local_evidence_corpus_path,
         ),
         recorder=recorder,

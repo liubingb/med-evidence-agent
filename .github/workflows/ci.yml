@@ -22,6 +22,7 @@ jobs:
       DEEPSEEK_TOOL_BASE_URL: http://127.0.0.1:9
       PUBMED_BASE_URL: http://127.0.0.1:9
       PUBMED_EMAIL: ""
+      CLINICAL_TRIALS_BASE_URL: http://127.0.0.1:9
     steps:
       - name: Check out repository
         uses: actions/checkout@v7

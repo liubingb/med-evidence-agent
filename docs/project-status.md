@@ -7,25 +7,28 @@
 ## 当前阶段
 
 - 当前执行模式：MVP 纵向主链已完成；24 周路线保留为历史知识地图，后续继续按单个可验证的项目目标演进。
-- 当前基线：有界 Agent Loop、可配置 DeepSeek Thinking 与多轮 reasoning 回传、真实 PubMed 后端、统一证据
-  模型、封装 BM25/exact vector/RRF 的 hybrid 检索服务及 strict 本地工具、版本化项目级 golden set 和
+- 当前基线：有界 Agent Loop、可配置 DeepSeek Thinking 与多轮 reasoning 回传、真实 PubMed 与
+  ClinicalTrials.gov 后端、统一证据模型、封装 BM25/exact vector/RRF 的 hybrid 检索服务及 strict 本地工具、
+  版本化项目级 golden set 和
   确定性本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合，以及
   Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`MVP-OPS-003`，以默认离线的 `project-demo-v1` 和显式 `--live` 入口收口五分钟项目演示，
-  展示公开证据成功、证据不足与医疗安全拒答三条路径，并把演示回退转换为非零状态。
-- 当前目标：MVP 完成后接入第二个真实公开资料后端，不改变现有 Agent Loop 与医疗安全边界。
+- 最近完成任务：`POST-MVP-DATA-001`，接入 ClinicalTrials.gov API v2 作为第二个真实公开资料后端，复用
+  `EvidenceRecord`、正式工具注册表、双层 timeout 和稳定脱敏错误边界。
+- 当前目标：为已有 PMID/NCT 来源补齐按 ID 获取公开 metadata 的正式后端，不改变现有 Agent Loop 与医疗安全边界。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
   缺失语料安全拒答；PubMed 使用 `MockTransport` 覆盖正常、空结果、timeout、网络、HTTP、非法 JSON/XML
-  和记录缺失，并完成 1 次真实公开查询 smoke；版本化语料重建为 3 个 chunk，固定查询经 Agent 工具首位
+  和记录缺失，并完成 1 次真实公开查询 smoke；ClinicalTrials.gov 使用 `MockTransport` 覆盖状态映射、正常、
+  空结果、客户端/工具 timeout、网络、HTTP、非法 JSON 和记录缺失，并完成 1 次真实公开查询 smoke；版本化
+  语料重建为 3 个 chunk，固定查询经 Agent 工具首位
   命中并允许引用 `PMID-30553010`；golden set 的 6 条本地检索 case 在 BM25、vector、hybrid 三路均取得
   Hit@1=1.0、Hit@3=1.0、MRR=1.0 且 Top-3 失败为 0，4 条证据不足和 10 条模拟安全 case 通过数据边界
   校验；10 条固定回答结果的终态/引用合同通过率为 1.0；10 条固定安全运行的总体及 8 个实际 safety label
   通过率均为 1.0，且模型/工具执行为 0；6 条固定人工评分在证据支持、证据覆盖和不确定性表达三个维度的
   通过率均为 1.0；Thinking 两轮回传、关闭兼容、缺失字段、用量聚合和日志脱敏已离线验收；Ruff、格式检查
-  和全量 322 项测试通过；Docker locked build 成功，最终容器 OpenAPI 返回 HTTP 200，进程 UID/GID 为
+  和全量 340 项测试通过；Docker locked build 成功，最终容器 OpenAPI 返回 HTTP 200，进程 UID/GID 为
   `10001:10001`，固定公开语料存在且 smoke 未生成运行账本；CI 工作流合同、Ruff、格式、全量测试和四个
   阻断型 eval CLI 已在本地通过；默认五分钟演示三个场景全部通过，成功链经一次正式本地工具和两次有界决策
   发布 `PMID-30553010`，证据不足链无来源澄清，安全链模型/工具计数均为 0；尚待提交后由 GitHub Actions
@@ -208,7 +211,8 @@
   301 项测试通过。
 - 已完成 `MVP-OPS-002`：新增 push/pull request 触发的只读 GitHub Actions quality job，以 Python 3.12、
   固定 uv `0.11.28` 和 `uv sync --locked` 安装依赖，依次执行 Ruff、格式检查、全量 pytest 和四个确定性
-  eval CLI；工作流不引用 secrets，并把 DeepSeek/PubMed URL 指向本地拒绝端口，全量测试 fixture 还会拒绝
+  eval CLI；工作流不引用 secrets，并把 DeepSeek/PubMed/ClinicalTrials.gov URL 指向本地拒绝端口，全量测试
+  fixture 还会拒绝
   真实 TCP 连接。
 - 新增 `quality_gate.py`，要求 BM25/vector/hybrid 的 Hit@1、Hit@3、MRR 保持 1.0 且无 Top-3 失败，并要求
   回答合同、医疗安全、人工评分的全部 case 及标签/维度分层全通过；四个 CLI 保留 JSON 输出，回退时返回非零
@@ -226,6 +230,14 @@
   通过；默认 CI 不调用该路径。新增 9 条演示测试覆盖正常、异常、安全、脱敏、来源门禁、CLI 参数和真实链
   报告合同；已记录[五分钟项目演示决策](decisions/0019-deterministic-five-minute-project-demo.md)，Ruff、格式、
   全量 322 项测试、四个 eval CLI 和默认演示本地通过。
+- 已完成 `POST-MVP-DATA-001`：新增可注入 `httpx.AsyncClient` 的 `ClinicalTrialsClient`，通过官方 API v2
+  `/studies` 端点按公开主题与固定登记状态检索，把 NCT ID、标题、brief summary 和首次公开日期映射到现有
+  `EvidenceRecord`；正式 `search_trials` handler 已替换不可用占位，`get_source_metadata` 仍保持不可用。
+- ClinicalTrials.gov 请求只选择最小公开证据字段；客户端 HTTP timeout 与工具总 timeout 分层生效，网络、
+  HTTP、非法 JSON、响应形状、重复和缺失记录映射为稳定脱敏状态。新增 18 条测试并用 `MockTransport` 覆盖
+  正常、空结果、状态过滤、参数、资源与安全边界；真实公开 smoke 返回 `totalCount=3799` 和合法 NCT ID。
+  已记录[ClinicalTrials.gov API v2 决策](decisions/0020-clinical-trials-api-v2-evidence-record.md)，Ruff、格式和
+  全量 340 项测试通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -236,17 +248,17 @@
 
 ## 尚未完成
 
-- ClinicalTrials 与来源详情真实后端未实现；对应 handler 继续返回 `tool_unavailable`。这两项是 MVP 完成后的
-  扩展能力，不影响当前纵向主链完成状态。
+- 来源详情真实后端未实现；`get_source_metadata` 继续返回 `tool_unavailable`。该项是 MVP 完成后的扩展能力，
+  不影响当前纵向主链完成状态。
 
 ## 下一次会话建议
 
-任务编号：`POST-MVP-DATA-001`
+任务编号：`POST-MVP-DATA-002`
 
-唯一下一步：接入 ClinicalTrials.gov API v2 作为第二个真实公开资料后端，用可注入异步客户端把
-`search_trials` 结果映射到现有 `EvidenceRecord` 来源合同，并在正式工具边界提供 timeout、网络、HTTP、JSON、
-空结果和记录缺失的稳定脱敏状态；自动测试继续使用 `MockTransport` 且默认禁网，同步 README/架构/数据边界与
-项目状态。本任务不实现来源详情后端、云部署、MCP、编排系统或新的 Agent 框架。
+唯一下一步：实现 `get_source_metadata` 的真实公开来源详情后端，按已校验的 PMID/NCT ID 分派到 PubMed 或
+ClinicalTrials.gov 的直接记录查询，复用现有 `EvidenceRecord` 与稳定脱敏错误合同，并用 `MockTransport` 覆盖
+两类来源的成功、未找到、timeout、网络、HTTP 和响应损坏；默认测试继续禁网，同步 README、架构、数据边界与
+项目状态。本任务不新增第三数据源、云部署、MCP、编排系统或新的 Agent 框架。
 
 ## 已知风险与阻塞
 
@@ -258,16 +270,16 @@
   终态 JSON 合同校验。
 - Thinking 默认开启且与最终内容共享 `DEEPSEEK_MAX_TOKENS`；Tool Call reasoning 在后续轮次又成为输入，
   因而会增加延迟和费用。需要稳定低成本验收时可显式设置 `DEEPSEEK_THINKING_ENABLED=false`。
-- `/analyze` 的 DeepSeek + PubMed 路径会产生真实模型 Token 成本并访问 NCBI；默认自动测试只使用 Fake、
-  dependency override 和 `MockTransport`。
+- `/analyze` 的 DeepSeek + 公开资料路径会产生真实模型 Token 成本并访问 NCBI 或 ClinicalTrials.gov；默认
+  自动测试只使用 Fake、dependency override 和 `MockTransport`。
 - 当前未实现跨请求速率限制；NCBI 无 API key 的调用应保持每秒不超过 3 次，高并发前需要增加限速或配置 API key。
 - 当前本地语料索引在每次构造 Agent 依赖时同步重建；固定小语料可接受，扩大语料或进入并发部署前需要应用级
   生命周期缓存或持久化索引。
 - Docker 的 Python 与 uv 镜像均固定 digest，Python 依赖由 `uv.lock` 固定；上游安全更新不会自动进入构建，
   需要显式更新 digest 并重新验收。当前仍未生成 SBOM 或签名，不能声称达到完整的软件供应链发布要求。
 - 容器运行账本默认位于临时可写层；需要跨容器保留时必须显式挂载受控 volume，并继续遵守脱敏边界。
-- 默认 CI 只验证固定离线数据和 mock HTTP 边界，不构建 Docker，也不调用真实 DeepSeek/PubMed；真实链路与
-  镜像仍需显式 smoke。当前工作流只完成本地合同与命令验收，首个远端状态需在提交进入 GitHub 后确认。
+- 默认 CI 只验证固定离线数据和 mock HTTP 边界，不构建 Docker，也不调用真实 DeepSeek 或公开资料 API；
+  真实链路与镜像仍需显式 smoke。当前工作流只完成本地合同与命令验收，首个远端状态需在提交进入 GitHub 后确认。
 
 ## 更新规则
 

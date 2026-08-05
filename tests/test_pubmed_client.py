@@ -16,7 +16,6 @@ from med_evidence_agent.pubmed_client import (
 from med_evidence_agent.tool_calling import (
     SEARCH_LOCAL_EVIDENCE_TOOL_NAME,
     SEARCH_PUBMED_TOOL_NAME,
-    SEARCH_TRIALS_TOOL_NAME,
 )
 from med_evidence_agent.tool_errors import ToolUnavailableError
 
@@ -187,12 +186,6 @@ async def test_registry_executes_real_pubmed_handler_with_mock_transport() -> No
         "abstract": "BACKGROUND: First section.\nRESULTS: Second section.",
         "published_date": "2026-07-30",
     }
-
-    with pytest.raises(ToolUnavailableError):
-        await registry.execute(
-            SEARCH_TRIALS_TOOL_NAME,
-            json.dumps({"condition": "diabetes", "status": "all", "limit": 1}),
-        )
 
     with pytest.raises(ToolUnavailableError):
         await registry.execute(

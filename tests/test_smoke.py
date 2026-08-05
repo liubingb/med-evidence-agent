@@ -14,3 +14,5 @@ def test_default_settings() -> None:
     assert settings.pubmed_timeout_seconds == 10
     assert settings.pubmed_tool_name == "med_evidence_agent"
     assert settings.pubmed_email is None
+    assert settings.clinical_trials_base_url == "https://clinicaltrials.gov/api/v2"
+    assert settings.clinical_trials_timeout_seconds == 10

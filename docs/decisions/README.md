@@ -31,3 +31,4 @@ NNNN-short-title.md
 - [0017：采用最小锁定依赖的非 root Docker 运行入口](0017-minimal-locked-docker-runtime.md)
 - [0018：采用默认离线的确定性 CI 质量门禁](0018-offline-ci-quality-gate.md)
 - [0019：以默认离线三场景合同收口五分钟项目演示](0019-deterministic-five-minute-project-demo.md)
+- [0020：以 ClinicalTrials.gov API v2 接入第二公开资料后端](0020-clinical-trials-api-v2-evidence-record.md)

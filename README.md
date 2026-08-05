@@ -3,8 +3,8 @@
 [![CI](https://github.com/liubingb/AiAgent/actions/workflows/ci.yml/badge.svg)](https://github.com/liubingb/AiAgent/actions/workflows/ci.yml)
 
 一个使用 Python 3.12 构建的公开医学证据整理 Agent。项目通过有界异步 Agent Loop 调用公开资料工具，
-当前已连接 DeepSeek 和 PubMed，并将版本化本地语料、BM25、exact vector 与 RRF hybrid 封装为可复用的
-本地检索服务及 strict Agent 工具；应用层校验工具参数、执行次数、来源引用和医疗安全边界。
+当前已连接 DeepSeek、PubMed 和 ClinicalTrials.gov，并将版本化本地语料、BM25、exact vector 与 RRF hybrid
+封装为可复用的本地检索服务及 strict Agent 工具；应用层校验工具参数、执行次数、来源引用和医疗安全边界。
 
 本项目只整理公开医学资料，不是诊断或治疗系统，不提供个体化用药、剂量或治疗建议。
 
@@ -21,6 +21,7 @@
 - 可配置 DeepSeek Thinking（默认 `high`），Tool Call 后完整回传内部 reasoning 上下文；
 - `usage.completion_tokens_details.reasoning_tokens` 推理用量观测，思维正文不进入 API 或日志；
 - PubMed ESearch + EFetch 公开数据检索；
+- ClinicalTrials.gov API v2 公开试验登记检索；
 - 统一 `EvidenceRecord` 来源模型；
 - NFKC + 空白规范化的版本化确定性清洗与字符窗口 chunk；
 - 可从固定公开 `EvidenceRecord` 重建的 UTF-8 JSONL 本地语料；
@@ -48,11 +49,11 @@
 
 当前限制：
 
-- `search_trials` 和 `get_source_metadata` 尚未连接真实后端；
+- `get_source_metadata` 尚未连接真实后端；
 - 主观内容评估只聚合固定人工等级，不读取或重新验证答案与证据，也不评价拒答文案质量或多评分者一致性；
 - 当前运行账本适合本地开发，不是生产级可观测系统；
 - Thinking 会增加生成 Token、延迟与费用，多轮 Tool Call 还会把 reasoning 上下文计入后续输入；
-- DeepSeek + PubMed 真实链路会产生模型费用并访问外部公开 API。
+- DeepSeek 真实链路会产生模型费用，并可能访问 PubMed 或 ClinicalTrials.gov 公开 API。
 
 准确进度和下一步见[项目状态](docs/project-status.md)。
 
@@ -65,8 +66,8 @@ POST /analyze
   -> AgentLoop（最多 3 次模型决策）
   -> DeepSeekAgentModel
   -> ToolRegistry
-  -> PubMedClient
-  -> NCBI ESearch / EFetch
+  -> PubMedClient / ClinicalTrialsClient
+  -> NCBI ESearch / EFetch 或 ClinicalTrials.gov API v2
   -> EvidenceRecord[]
   -> role=tool observation
   -> answer / clarify / refuse
@@ -103,6 +104,8 @@ DEEPSEEK_MAX_TOKENS=10240
 DEEPSEEK_THINKING_ENABLED=true
 DEEPSEEK_REASONING_EFFORT=high
 PUBMED_EMAIL=your-public-contact@example.com
+CLINICAL_TRIALS_BASE_URL=https://clinicaltrials.gov/api/v2
+CLINICAL_TRIALS_TIMEOUT_SECONDS=10
 LOCAL_EVIDENCE_CORPUS_PATH=data/corpus/pubmed_evidence.jsonl
 ```
 
@@ -171,7 +174,7 @@ docker run --rm --publish 8000:8000 --env-file .env med-evidence-agent:local
 随镜像安装，运行账本写入容器内可写的 `/app/runtime/runs.jsonl`。需要保留账本时，应显式把受控的宿主目录或
 volume 挂载到 `/app/runtime`，且不得保存个人健康信息或敏感原文。
 
-不使用 API Key 也可以完成不消耗模型 Token、不访问 PubMed 的启动验收：
+不使用 API Key 也可以完成不消耗模型 Token、不访问外部公开资料 API 的启动验收：
 
 ```bash
 docker run --detach --rm --name med-evidence-agent-smoke \
@@ -289,7 +292,8 @@ uv run --locked python scripts/evaluate_answer_content.py
 非零退出码。
 
 GitHub Actions 的 [CI 工作流](.github/workflows/ci.yml)在 push 和 pull request 上执行上述命令。工作流不接收
-仓库密钥，并把 DeepSeek 与 PubMed 地址指向本地拒绝端口；自动测试通过 Fake、dependency override 和 HTTPX
+仓库密钥，并把 DeepSeek、PubMed 与 ClinicalTrials.gov 地址指向本地拒绝端口；自动测试通过 Fake、
+dependency override 和 HTTPX
 `MockTransport` 验证外部 HTTP 边界，测试级自动 fixture 会拒绝真实 TCP 连接。依赖安装完成后的质量检查只
 读取仓库内固定公开/模拟数据，少量真实公开查询仍只用于显式手工 smoke 验收。
 

@@ -20,6 +20,7 @@ def test_ci_uses_read_only_triggers_and_does_not_receive_secrets() -> None:
     assert 'DEEPSEEK_API_KEY: ""' in workflow
     assert "DEEPSEEK_BASE_URL: http://127.0.0.1:9" in workflow
     assert "PUBMED_BASE_URL: http://127.0.0.1:9" in workflow
+    assert "CLINICAL_TRIALS_BASE_URL: http://127.0.0.1:9" in workflow
 
 
 def test_ci_pins_python_uv_and_syncs_from_the_lockfile() -> None:
