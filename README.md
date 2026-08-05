@@ -9,6 +9,7 @@
 ## 当前能力
 
 - FastAPI `POST /analyze` 异步 Agent 入口；
+- Python 3.12、`uv.lock` 和非 root 用户的最小 Docker 运行入口；
 - 最多 3 次模型决策的有界 Agent Loop；
 - strict Tool Call 合同、Pydantic 参数校验和工具白名单；
 - 工具 timeout、任务取消、重复调用保护和最大步数保护；
@@ -118,6 +119,32 @@ curl -sS http://127.0.0.1:8000/analyze \
 ```
 
 `POST /structure` 保留不调用工具的单轮结构化入口。
+
+## Docker 运行
+
+构建只安装 `uv.lock` 中的运行依赖，不包含开发依赖、密钥、运行账本、缓存或历史学习资料：
+
+```bash
+docker build --tag med-evidence-agent:local .
+docker run --rm --publish 8000:8000 --env-file .env med-evidence-agent:local
+```
+
+`.env` 仅在容器启动时注入，不会进入镜像。容器默认以 UID/GID `10001:10001` 启动 Uvicorn；本地公开语料已
+随镜像安装，运行账本写入容器内可写的 `/app/runtime/runs.jsonl`。需要保留账本时，应显式把受控的宿主目录或
+volume 挂载到 `/app/runtime`，且不得保存个人健康信息或敏感原文。
+
+不使用 API Key 也可以完成不消耗模型 Token、不访问 PubMed 的启动验收：
+
+```bash
+docker run --detach --rm --name med-evidence-agent-smoke \
+  --publish 127.0.0.1:18000:8000 med-evidence-agent:local
+curl --fail http://127.0.0.1:18000/openapi.json >/dev/null
+docker exec med-evidence-agent-smoke id
+docker stop med-evidence-agent-smoke
+```
+
+预期 OpenAPI 返回 HTTP 200，`id` 显示 UID/GID `10001`。该请求只读取应用 schema，不构造分析器，不调用
+模型或工具。真实 `/analyze` 请求仍需在运行时提供 DeepSeek 配置，并可能产生费用和公开网络访问。
 
 重建本地公开语料并执行固定 BM25 / exact vector / RRF hybrid 对比验收：
 

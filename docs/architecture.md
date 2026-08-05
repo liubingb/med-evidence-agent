@@ -36,6 +36,19 @@ role=tool observation → 下一次模型决策
 兼容的单轮 `POST /structure` 使用同一 Thinking 配置，但不需要回传 reasoning；历史
 `real_single_tool_call` 学习 CLI 继续显式关闭 Thinking，保持原单轮指定工具验收合同不变。
 
+## Docker 运行边界
+
+根目录 `Dockerfile` 以固定 digest 的 Python 3.12 slim 为运行基础，从固定版本与 digest 的官方 uv 镜像复制
+二进制，并通过两次 sync 分离依赖层和项目层：第一层用 `--frozen --no-dev --no-install-project` 安装
+`uv.lock` 中的运行依赖，复制 `src/` 后再用 `--locked --no-dev --no-editable` 校验锁文件并安装正式包。
+镜像只复制项目包和提交的本地公开语料，默认以 UID/GID `10001:10001` 执行 Uvicorn，不包含测试、密钥、
+缓存、运行账本或历史学习资料。
+
+容器内工作目录固定为 `/app`，本地语料继续使用 `data/corpus/pubmed_evidence.jsonl`；运行账本通过环境变量
+重定向到非 root 用户可写的 `/app/runtime/runs.jsonl`。`.env` 只能在启动时注入，若需要持久化运行账本则由
+调用方显式挂载受控 volume。OpenAPI 启动 smoke 不构造请求级分析器，不访问模型、PubMed 或本地检索工具，
+因此可在没有 API Key 的环境中验证默认进程和 HTTP 服务。当前不包含 Compose、CI、云部署或健康检查编排。
+
 四个工具合同已经注册。`search_pubmed` 使用真实公开 NCBI E-utilities 后端：ESearch 获取相关 PMID，
 EFetch 获取标题、摘要和发布日期，再统一为包含 `source_id`、`source_url`、`source`、`title`、
 `abstract` 和 `published_date` 的 `EvidenceRecord`。记录顺序以 ESearch 结果为准，来源页面固定指向
@@ -339,6 +352,8 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
   质量报告。
 - `scripts/evaluate_answer_content.py`：读取固定 golden set 与离线人工评分元数据，向标准输出写入主观回答
   内容 JSON 质量报告。
+- `Dockerfile`：以 Python 3.12、锁定运行依赖和非 root 用户启动 FastAPI 的最小容器入口。
+- `.dockerignore`：从构建上下文排除密钥、状态、缓存、测试和历史学习资料。
 - `data/public_evidence_records.json`：三条固定公开 PubMed 题录输入。
 - `data/corpus/pubmed_evidence.jsonl`：由脚本确定性重建的版本化小规模语料。
 - `data/eval/golden_set_v1.jsonl`：20 条固定公开/模拟评估输入，不包含答案正文或私密资料。

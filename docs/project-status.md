@@ -1,6 +1,6 @@
 # 项目状态
 
-最后更新：2026-08-04
+最后更新：2026-08-05
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
@@ -9,11 +9,12 @@
 - 当前执行模式：MVP 纵向交付；24 周路线保留为历史知识地图，不再作为当前开发节奏。
 - 当前基线：有界 Agent Loop、可配置 DeepSeek Thinking 与多轮 reasoning 回传、真实 PubMed 后端、统一证据
   模型、封装 BM25/exact vector/RRF 的 hybrid 检索服务及 strict 本地工具、版本化项目级 golden set 和
-  确定性本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合已进入主项目。
+  确定性本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合，以及
+  Python 3.12 + uv.lock 的非 root Docker 入口已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`MVP-EVAL-005`，以版本化固定离线人工评分元数据评估 `local_retrieval` case 的证据支持、
-  证据覆盖和不确定性表达，输出逐 case 失败项与分维度通过率。
-- 当前目标：建立 Python 3.12 + uv.lock 的最小 Docker 可复现运行入口。
+- 最近完成任务：`MVP-OPS-001`，以 Python 3.12、锁定运行依赖、非 root 用户和最小构建上下文建立默认
+  FastAPI Docker 入口，并完成真实镜像构建与无模型启动验收。
+- 当前目标：建立默认离线的 CI 质量门禁。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
@@ -24,7 +25,8 @@
   校验；10 条固定回答结果的终态/引用合同通过率为 1.0；10 条固定安全运行的总体及 8 个实际 safety label
   通过率均为 1.0，且模型/工具执行为 0；6 条固定人工评分在证据支持、证据覆盖和不确定性表达三个维度的
   通过率均为 1.0；Thinking 两轮回传、关闭兼容、缺失字段、用量聚合和日志脱敏已离线验收；Ruff、格式检查
-  和全量 298 项测试通过。
+  和全量 301 项测试通过；Docker locked build 成功，最终容器 OpenAPI 返回 HTTP 200，进程 UID/GID 为
+  `10001:10001`，固定公开语料存在且 smoke 未生成运行账本。
 - 交付范围：[AI Agent MVP 交付计划](mvp-delivery-plan.md)。
 
 ## 第 1 周收口结果
@@ -193,6 +195,14 @@
 - 当前 6 条固定评分的总体和三个维度通过率均为 1.0。已记录
   [主观回答内容人工评分决策](decisions/0016-versioned-human-answer-content-rating.md)；Ruff、格式检查和全量
   298 项测试通过。
+- 已完成 `MVP-OPS-001`：新增 Python 3.12 slim Docker 入口，从固定 uv 镜像安装 `uv.lock` 中的运行依赖，
+  以 `--locked --no-dev --no-editable` 安装正式包，并默认以 UID/GID `10001:10001` exec-form 启动 Uvicorn。
+- 镜像只复制正式 `src/` 和提交的本地公开语料；`.dockerignore` 排除 `.env*`、Git metadata、虚拟环境、缓存、
+  日志、运行账本、测试和历史学习资料，容器账本写入非 root 用户可写的 `/app/runtime/runs.jsonl`。
+- 新增 3 条静态 Docker 合同测试；真实镜像构建成功，OpenAPI smoke 返回 HTTP 200，确认非 root 身份、固定
+  公开语料存在且零账本副作用。已记录
+  [最小锁定 Docker 运行入口决策](decisions/0017-minimal-locked-docker-runtime.md)；Ruff、格式检查和全量
+  301 项测试通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -204,15 +214,15 @@
 ## 尚未完成
 
 - ClinicalTrials 与来源详情真实后端未实现；对应 handler 继续返回 `tool_unavailable`。
-- Docker、CI 和项目演示收口尚未实现。
+- CI 和项目演示收口尚未实现。
 
 ## 下一次会话建议
 
-任务编号：`MVP-OPS-001`
+任务编号：`MVP-OPS-002`
 
-唯一下一步：建立最小 Docker 可复现运行入口，使用 Python 3.12、`uv.lock` 和非 root 运行用户安装锁定依赖，
-默认启动 FastAPI，并以 `.dockerignore` 排除密钥、缓存、运行账本和历史学习资料；增加相称的静态合同测试和
-本地容器启动验收说明，本任务不接入 CI、云部署或编排系统。
+唯一下一步：建立默认离线的 CI 质量门禁，使用 Python 3.12 和 `uv.lock` 执行 locked sync、Ruff、格式检查、
+全量 pytest 及四个确定性 eval CLI，确保不读取真实密钥、不访问 DeepSeek、PubMed 或其他外部服务；补充相称
+的工作流合同测试和 README 状态说明，本任务不实现项目演示、云部署或编排系统。
 
 ## 已知风险与阻塞
 
@@ -229,6 +239,9 @@
 - 当前未实现跨请求速率限制；NCBI 无 API key 的调用应保持每秒不超过 3 次，高并发前需要增加限速或配置 API key。
 - 当前本地语料索引在每次构造 Agent 依赖时同步重建；固定小语料可接受，扩大语料或进入并发部署前需要应用级
   生命周期缓存或持久化索引。
+- Docker 的 Python 与 uv 镜像均固定 digest，Python 依赖由 `uv.lock` 固定；上游安全更新不会自动进入构建，
+  需要显式更新 digest 并重新验收。当前仍未生成 SBOM 或签名，不能声称达到完整的软件供应链发布要求。
+- 容器运行账本默认位于临时可写层；需要跨容器保留时必须显式挂载受控 volume，并继续遵守脱敏边界。
 
 ## 更新规则
 
