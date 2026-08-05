@@ -14,7 +14,7 @@ from med_evidence_agent.agent_loop import (
     ToolCallDecision,
 )
 from med_evidence_agent.agent_model import AgentModelCall, DeepSeekAgentModel
-from med_evidence_agent.analyzer import DailyTokenBudget
+from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
 from med_evidence_agent.errors import DeepSeekClientError
 from med_evidence_agent.models import CompletionTokenDetails, TokenUsage
 from med_evidence_agent.run_log import RunRecorder
@@ -57,31 +57,30 @@ class RecordedDecisionModel:
         *,
         client: DeepSeekAgentModel,
         recorder: RunRecorder,
-        budget: DailyTokenBudget,
+        budget_gate: AsyncDailyTokenBudgetGate,
     ) -> None:
         self.client = client
         self.recorder = recorder
-        self.budget = budget
+        self.budget_gate = budget_gate
         self.calls: list[AgentModelCall] = []
 
     async def decide(self, messages: Sequence[Message]) -> AgentDecision:
         try:
-            self.budget.ensure_available()
-            call = await self.client.create_decision(messages)
+            async with self.budget_gate.guard_model_call():
+                call = await self.client.create_decision(messages)
+                self.recorder.record_agent_model_success(
+                    request_id=call.request_id,
+                    model=call.model,
+                    latency_ms=call.latency_ms,
+                    usage=call.usage.model_dump(exclude_none=True),
+                    decision_type=(
+                        "tool_call" if isinstance(call.decision, ToolCallDecision) else "terminal"
+                    ),
+                )
+                self.calls.append(call)
         except DeepSeekClientError as error:
             self.recorder.record_agent_model_error(error)
             raise
-
-        self.calls.append(call)
-        self.recorder.record_agent_model_success(
-            request_id=call.request_id,
-            model=call.model,
-            latency_ms=call.latency_ms,
-            usage=call.usage.model_dump(exclude_none=True),
-            decision_type=(
-                "tool_call" if isinstance(call.decision, ToolCallDecision) else "terminal"
-            ),
-        )
         return call.decision
 
     def start_run(self) -> None:

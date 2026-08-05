@@ -5,7 +5,8 @@
 一个使用 Python 3.12 构建的公开医学证据整理 Agent。项目通过有界异步 Agent Loop 调用公开资料工具，
 当前已连接 DeepSeek、PubMed 和 ClinicalTrials.gov，并将版本化本地语料、BM25、exact vector 与 RRF hybrid
 封装为可复用的本地检索服务及 strict Agent 工具；共享 PubMed 路径以进程内异步 FIFO 限速遵守无 API key
-时每秒最多 3 次请求的边界，应用层校验工具参数、执行次数、来源引用和医疗安全边界。
+时每秒最多 3 次请求的边界，同一 FastAPI lifespan 的 DeepSeek 决策通过共享异步门禁原子执行预算检查、
+模型调用与实际 usage 记账，应用层校验工具参数、执行次数、来源引用和医疗安全边界。
 
 本项目只整理公开医学资料，不是诊断或治疗系统，不提供个体化用药、剂量或治疗建议。
 
@@ -20,7 +21,7 @@
 - 最多 3 次模型决策的有界 Agent Loop；
 - strict Tool Call 合同、Pydantic 参数校验和工具白名单；
 - 工具 timeout、任务取消、重复调用保护和最大步数保护；
-- DeepSeek 逐轮 Token 预算与脱敏运行记录；
+- DeepSeek 逐轮 Token 预算、同进程可取消原子门禁与脱敏运行记录；
 - 可配置 DeepSeek Thinking（默认 `high`），Tool Call 后完整回传内部 reasoning 上下文；
 - `usage.completion_tokens_details.reasoning_tokens` 推理用量观测，思维正文不进入 API 或日志；
 - PubMed ESearch + EFetch 公开数据检索；
@@ -56,6 +57,8 @@
 - 来源详情只支持规范化的 `PMID-<数字>` 与 `NCT<8 位数字>`，不解析 DOI、PMCID、别名或第三方来源；
 - lifespan 启动依赖版本化本地语料；语料缺失或损坏时应用会在进入 serving 前失败；
 - PubMed 限速只在单进程内协调；多 worker 或多副本会各自持有配额，当前不提供跨进程总限速或 API key 模式；
+- DeepSeek 预算门禁只协调同一 lifespan 的 `/analyze`，并在模型调用期间串行持锁；`/structure`、多 worker 与
+  多副本不共享该门禁，预算下方最后一次调用仍可按实际 usage 超过上限；
 - 主观内容评估只聚合固定人工等级，不读取或重新验证答案与证据，也不评价拒答文案质量或多评分者一致性；
 - 当前运行账本适合本地开发，不是生产级可观测系统；
 - Thinking 会增加生成 Token、延迟与费用，多轮 Tool Call 还会把 reasoning 上下文计入后续输入；
@@ -71,7 +74,8 @@ POST /analyze
   -> 输入与医疗安全校验
   -> AgentAnalyzer
   -> AgentLoop（最多 3 次模型决策）
-  -> DeepSeekAgentModel
+  -> 共享异步 Token 预算门禁
+  -> DeepSeekAgentModel -> 实际 usage 记账
   -> ToolRegistry
   -> search / get_source_metadata
   -> PubMedClient -> 共享 FIFO 限速器 -> NCBI ESearch / EFetch

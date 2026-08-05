@@ -11,7 +11,7 @@ import httpx
 
 from med_evidence_agent.agent_model import DeepSeekAgentModel
 from med_evidence_agent.agent_service import AgentAnalyzer, RecordedDecisionModel
-from med_evidence_agent.analyzer import DailyTokenBudget
+from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
 from med_evidence_agent.clinical_trials_client import ClinicalTrialsClient
 from med_evidence_agent.public_tools import build_public_tool_registry
 from med_evidence_agent.pubmed_client import (
@@ -46,6 +46,7 @@ class RuntimeResources:
     settings: Settings
     registry: ToolRegistry
     retrieval_service: HybridRetrievalService
+    deepseek_budget_gate: AsyncDailyTokenBudgetGate
     pubmed_rate_limiter: PubMedRequestRateLimiter
     pubmed_http_client: httpx.AsyncClient
     clinical_trials_http_client: httpx.AsyncClient
@@ -56,7 +57,7 @@ class RuntimeResources:
         model = RecordedDecisionModel(
             client=DeepSeekAgentModel(self.settings),
             recorder=recorder,
-            budget=DailyTokenBudget(recorder, self.settings.deepseek_daily_token_budget),
+            budget_gate=self.deepseek_budget_gate,
         )
         return AgentAnalyzer(model=model, registry=self.registry, recorder=recorder)
 
@@ -93,6 +94,10 @@ async def runtime_resource_context(
             max_requests=NCBI_REQUESTS_PER_SECOND_WITHOUT_API_KEY,
             window_seconds=1.0,
         )
+        shared_deepseek_budget_gate = AsyncDailyTokenBudgetGate(
+            recorder=RunRecorder(configured.deepseek_run_log_path),
+            token_budget=configured.deepseek_daily_token_budget,
+        )
 
         registry = build_public_tool_registry(
             pubmed_client=PubMedClient(
@@ -125,6 +130,7 @@ async def runtime_resource_context(
             settings=configured,
             registry=registry,
             retrieval_service=shared_retrieval_service,
+            deepseek_budget_gate=shared_deepseek_budget_gate,
             pubmed_rate_limiter=shared_pubmed_rate_limiter,
             pubmed_http_client=shared_pubmed_http_client,
             clinical_trials_http_client=shared_trials_http_client,

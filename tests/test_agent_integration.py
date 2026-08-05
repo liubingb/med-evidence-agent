@@ -18,7 +18,7 @@ from med_evidence_agent.agent_loop import (
 )
 from med_evidence_agent.agent_model import AgentModelCall
 from med_evidence_agent.agent_service import AgentAnalyzer, RecordedDecisionModel
-from med_evidence_agent.analyzer import DailyTokenBudget
+from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
 from med_evidence_agent.api import app, get_analyzer
 from med_evidence_agent.models import TokenUsage
 from med_evidence_agent.public_tools import build_public_tool_registry
@@ -192,7 +192,7 @@ def make_analyzer(
     model = RecordedDecisionModel(
         client=client,  # type: ignore[arg-type]
         recorder=recorder,
-        budget=DailyTokenBudget(recorder, 10_000),
+        budget_gate=AsyncDailyTokenBudgetGate(recorder, 10_000),
     )
     return (
         AgentAnalyzer(model=model, registry=registry, recorder=recorder),

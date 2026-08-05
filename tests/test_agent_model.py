@@ -8,7 +8,7 @@ import pytest
 from med_evidence_agent.agent_loop import AgentRunStatus
 from med_evidence_agent.agent_model import DeepSeekAgentModel
 from med_evidence_agent.agent_service import AgentAnalyzer, RecordedDecisionModel
-from med_evidence_agent.analyzer import DailyTokenBudget
+from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
 from med_evidence_agent.errors import DeepSeekResponseError
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.settings import Settings
@@ -140,7 +140,7 @@ async def test_thinking_tool_call_preserves_reasoning_and_records_only_token_cou
         model = RecordedDecisionModel(
             client=DeepSeekAgentModel(make_settings(), http_client=http_client),
             recorder=recorder,
-            budget=DailyTokenBudget(recorder, 10_000),
+            budget_gate=AsyncDailyTokenBudgetGate(recorder, 10_000),
         )
         result = await AgentAnalyzer(
             model=model,

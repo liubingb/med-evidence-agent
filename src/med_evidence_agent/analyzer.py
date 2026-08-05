@@ -1,6 +1,9 @@
 """一次结构化分析的应用服务：预算、调用和运行记录共用同一入口。"""
 
-from dataclasses import dataclass
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 
 from med_evidence_agent.deepseek_client import DeepSeekClient
 from med_evidence_agent.errors import DailyTokenBudgetExceeded, DeepSeekClientError
@@ -24,6 +27,29 @@ class DailyTokenBudget:
                 tokens_used=tokens_used,
             )
         return tokens_used
+
+
+@dataclass(frozen=True, slots=True)
+class AsyncDailyTokenBudgetGate:
+    """串行化同一进程内的预算检查、模型调用与实际用量记账。"""
+
+    recorder: RunRecorder
+    token_budget: int
+    _lock: asyncio.Lock = field(
+        default_factory=asyncio.Lock,
+        init=False,
+        repr=False,
+        compare=False,
+    )
+
+    @asynccontextmanager
+    async def guard_model_call(self) -> AsyncIterator[int]:
+        """取得可取消门禁；调用方必须在退出前写入成功调用的实际 usage。"""
+        async with self._lock:
+            yield DailyTokenBudget(
+                recorder=self.recorder,
+                token_budget=self.token_budget,
+            ).ensure_available()
 
 
 @dataclass(frozen=True, slots=True)

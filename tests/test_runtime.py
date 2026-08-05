@@ -84,6 +84,11 @@ async def test_runtime_builds_index_once_and_isolates_concurrent_requests(
         assert first_analyzer is not second_analyzer
         assert first_analyzer.model is not second_analyzer.model
         assert first_analyzer.model.calls is not second_analyzer.model.calls
+        assert (
+            first_analyzer.model.budget_gate
+            is second_analyzer.model.budget_gate
+            is resources.deepseek_budget_gate
+        )
         assert first_analyzer.registry is second_analyzer.registry is resources.registry
 
         arguments = json.dumps(

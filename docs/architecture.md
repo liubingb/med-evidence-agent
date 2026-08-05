@@ -7,6 +7,7 @@
 ```text
 FastAPI lifespan
    ├─ Settings + 版本化本地语料 → HybridRetrievalService（一次构建）
+   ├─ DeepSeek 每日 Token 预算门禁（共享）
    ├─ PubMed AsyncClient + 3 req/s FIFO 限速器（共享）
    ├─ ClinicalTrials.gov AsyncClient（共享）
    └─ ToolRegistry（共享只读；shutdown 统一关闭 clients）
@@ -15,7 +16,8 @@ FastAPI POST /analyze
    ↓
 AgentAnalyzer → AgentLoop（最多 3 次模型决策）
    ↓
-RecordedDecisionModel → DailyTokenBudget → DeepSeekAgentModel（Thinking + httpx.AsyncClient）
+RecordedDecisionModel → 共享 AsyncDailyTokenBudgetGate
+   ↓ 原子预算检查 → DeepSeekAgentModel → 实际 usage 记账后释放门禁
    ↓
 Tool Call / answer / clarify / refuse
    ↓ Tool Call
@@ -30,9 +32,17 @@ role=tool observation → 下一次模型决策
 来源交叉验证 → AgentAnalysisResult + RunRecorder
 ```
 
-`POST /analyze` 已接入非流式异步 Agent Loop。每次真实模型请求前都检查本地每日 Token 预算，模型最多决策
-3 次；第三次仍请求工具时不执行。工具错误只以安全 observation 回传，最终 `answer` 的来源 ID 必须来自此前
-可信工具结果，否则应用拒绝发布。
+`POST /analyze` 已接入非流式异步 Agent Loop。每个 lifespan 构造一个共享、异步且可取消的每日 Token 预算
+门禁；一次模型决策从读取 UTC 当日已完成 usage、发起 DeepSeek 请求到把成功响应的实际 usage 追加到账本，
+始终处于同一临界区。并发请求在锁外等待，等待期间取消不会调用模型或占用预算；模型错误会写脱敏错误记录并
+释放门禁，后续调用可继续重新读取账本。模型最多决策 3 次；第三次仍请求工具时不执行。工具错误只以安全
+observation 回传，最终 `answer` 的来源 ID 必须来自此前可信工具结果，否则应用拒绝发布。
+
+门禁继续保留既有“调用开始时已用量低于预算即可放行”的合同，不按 `max_tokens` 预留，因此预算下方最后一次
+成功调用可以按实际 usage 超过上限；该 usage 在释放锁前记账，后续并发调用会被阻止，单进程内不会同时出现
+多个越界调用。临界区不保存 Prompt、消息、来源或模型正文，只持有锁并读取脱敏 JSONL usage。当前边界只覆盖
+同一 lifespan 的 `/analyze`；兼容 `/structure`、历史 CLI、多 worker 和多副本不共享该锁。HTTP 200 后本地
+解析失败以及请求已发送后的取消仍可能产生无法从现有错误中确认的 Token，继续作为账本低估风险保留。
 
 正式 Agent 默认通过 `DEEPSEEK_THINKING_ENABLED=true` 开启 Thinking，默认强度为 `high`，可显式关闭或将
 强度提高到 `max`。Thinking Tool Call 响应中的 `assistant.content` 与 `reasoning_content` 只保存在运行期
@@ -397,10 +407,11 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
 
 - `src/med_evidence_agent/settings.py`：项目级配置入口，读取密钥、模型、Thinking 开关/强度、超时、单次输出
   上限、每日 Token 预算和账本路径。
-- `src/med_evidence_agent/analyzer.py`：在结构化分析或真实 Tool Call 前检查 UTC 当日 Token 预算，并统一记录成功与错误。
+- `src/med_evidence_agent/analyzer.py`：保留同步调用预算检查，并提供共享异步门禁，串行化 Agent 模型预算
+  检查、调用和实际 usage 记账。
 - `src/med_evidence_agent/api.py`：FastAPI `POST /analyze` 异步 Agent 入口与兼容的 `POST /structure` 单轮结构化入口。
-- `src/med_evidence_agent/runtime.py`：FastAPI lifespan 资源所有权、一次性本地索引、共享公开 HTTP clients
-  与 PubMed 进程内限速器、请求级 Analyzer 工厂、稳定启动失败和 shutdown 关闭合同。
+- `src/med_evidence_agent/runtime.py`：FastAPI lifespan 资源所有权、一次性本地索引、共享 DeepSeek 预算门禁、
+  公开 HTTP clients 与 PubMed 进程内限速器、请求级 Analyzer 工厂、稳定启动失败和 shutdown 关闭合同。
 - `src/med_evidence_agent/agent_loop.py`：有界状态循环、工具 observation、重复保护、来源验证和脱敏 step 日志。
 - `src/med_evidence_agent/agent_model.py`：基于 `httpx.AsyncClient` 的 DeepSeek 非流式决策适配，校验单 Tool
   Call 或结构化终态，并保留 Thinking Tool Call 的内部回传上下文。
