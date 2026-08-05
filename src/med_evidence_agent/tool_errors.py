@@ -64,6 +64,15 @@ class ToolUnavailableError(ToolRegistryError):
         super().__init__("工具数据后端尚未配置", tool_name=tool_name)
 
 
+class SourceNotFoundError(ToolRegistryError):
+    """已校验的公开来源 ID 在对应数据源中不存在。"""
+
+    status = "source_not_found"
+
+    def __init__(self, tool_name: str) -> None:
+        super().__init__("公开来源不存在", tool_name=tool_name)
+
+
 class LocalEvidenceRetrievalError(ToolRegistryError):
     """把本地语料或索引故障转换为 Agent 可处理的安全工具错误。"""
 

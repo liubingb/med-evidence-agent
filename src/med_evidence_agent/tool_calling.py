@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from med_evidence_agent.bm25 import tokenize_for_bm25
-from med_evidence_agent.models import TokenUsage
+from med_evidence_agent.models import EVIDENCE_SOURCE_ID_PATTERN, TokenUsage
 from med_evidence_agent.tool_errors import InvalidToolCallError
 
 SEARCH_PUBMED_TOOL_NAME = "search_pubmed"
@@ -60,8 +60,8 @@ class GetSourceMetadataArgs(BaseModel):
 
     source_id: str = Field(
         strict=True,
-        pattern=r"^(PMID|NCT)-[A-Z0-9-]+$",
-        description="A public PMID or NCT identifier.",
+        pattern=EVIDENCE_SOURCE_ID_PATTERN,
+        description="A canonical public PMID-<digits> or NCT<8 digits> identifier.",
     )
 
 
@@ -181,8 +181,8 @@ def get_source_metadata_parameters_schema() -> dict[str, Any]:
         "properties": {
             "source_id": {
                 "type": "string",
-                "description": "A public PMID or NCT identifier.",
-                "pattern": r"^(PMID|NCT)-[A-Z0-9-]+$",
+                "description": ("A canonical public PMID-<digits> or NCT<8 digits> identifier."),
+                "pattern": EVIDENCE_SOURCE_ID_PATTERN,
             }
         },
         "required": ["source_id"],

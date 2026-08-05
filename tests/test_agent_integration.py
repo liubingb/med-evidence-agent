@@ -226,8 +226,8 @@ async def post_analyze(analyzer: object, topic: str) -> httpx.Response:
         ),
         (
             GET_SOURCE_METADATA_TOOL_NAME,
-            {"source_id": "PMID-TEST-001"},
-            "PMID-TEST-001",
+            {"source_id": "PMID-12345678"},
+            "PMID-12345678",
         ),
     ],
 )

@@ -3,22 +3,28 @@
 from __future__ import annotations
 
 import json
+import re
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable
 from typing import Any, ClassVar
 
 import httpx
+from pydantic import ValidationError
 
 from med_evidence_agent.models import (
     EvidenceRecord,
     EvidenceSearchResult,
     EvidenceSource,
 )
-from med_evidence_agent.tool_calling import SEARCH_PUBMED_TOOL_NAME
-from med_evidence_agent.tool_errors import ToolRegistryError
+from med_evidence_agent.tool_calling import (
+    GET_SOURCE_METADATA_TOOL_NAME,
+    SEARCH_PUBMED_TOOL_NAME,
+)
+from med_evidence_agent.tool_errors import SourceNotFoundError, ToolRegistryError
 
 DEFAULT_PUBMED_BASE_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 PUBMED_RECORD_BASE_URL = "https://pubmed.ncbi.nlm.nih.gov"
+_PUBMED_SOURCE_ID_PATTERN = re.compile(r"^PMID-(\d+)$")
 
 
 class PubMedClientError(ToolRegistryError):
@@ -26,8 +32,8 @@ class PubMedClientError(ToolRegistryError):
 
     status: ClassVar[str] = "pubmed_client_error"
 
-    def __init__(self, message: str) -> None:
-        super().__init__(message, tool_name=SEARCH_PUBMED_TOOL_NAME)
+    def __init__(self, message: str, *, tool_name: str = SEARCH_PUBMED_TOOL_NAME) -> None:
+        super().__init__(message, tool_name=tool_name)
 
 
 class PubMedTimeoutError(PubMedClientError):
@@ -35,8 +41,13 @@ class PubMedTimeoutError(PubMedClientError):
 
     status = "pubmed_timeout"
 
-    def __init__(self, *, timeout_seconds: float) -> None:
-        super().__init__("PubMed 请求超时")
+    def __init__(
+        self,
+        *,
+        timeout_seconds: float,
+        tool_name: str = SEARCH_PUBMED_TOOL_NAME,
+    ) -> None:
+        super().__init__("PubMed 请求超时", tool_name=tool_name)
         self.timeout_seconds = timeout_seconds
 
     def to_record(self) -> dict[str, Any]:
@@ -54,8 +65,13 @@ class PubMedHTTPError(PubMedClientError):
 
     status = "pubmed_http_error"
 
-    def __init__(self, *, status_code: int) -> None:
-        super().__init__(f"PubMed 返回 HTTP {status_code}")
+    def __init__(
+        self,
+        *,
+        status_code: int,
+        tool_name: str = SEARCH_PUBMED_TOOL_NAME,
+    ) -> None:
+        super().__init__(f"PubMed 返回 HTTP {status_code}", tool_name=tool_name)
         self.status_code = status_code
 
     def to_record(self) -> dict[str, Any]:
@@ -67,8 +83,13 @@ class PubMedResponseError(PubMedClientError):
 
     status = "pubmed_response_error"
 
-    def __init__(self, *, response_error_code: str) -> None:
-        super().__init__("PubMed 响应无法安全解析")
+    def __init__(
+        self,
+        *,
+        response_error_code: str,
+        tool_name: str = SEARCH_PUBMED_TOOL_NAME,
+    ) -> None:
+        super().__init__("PubMed 响应无法安全解析", tool_name=tool_name)
         self.response_error_code = response_error_code
 
     def to_record(self) -> dict[str, Any]:
@@ -123,6 +144,19 @@ class PubMedClient:
         async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
             return await self._search(client, normalized_query, limit=limit)
 
+    async def get_by_source_id(self, source_id: str) -> EvidenceRecord:
+        """按规范化 ``PMID-<digits>`` 直接读取一条公开记录。"""
+        match = _PUBMED_SOURCE_ID_PATTERN.fullmatch(source_id)
+        if match is None:
+            raise ValueError("source_id 必须是 PMID-<digits>")
+        pmid = match.group(1)
+
+        if self.http_client is not None:
+            return await self._get_by_pmid(self.http_client, pmid)
+
+        async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+            return await self._get_by_pmid(client, pmid)
+
     async def _search(
         self,
         client: httpx.AsyncClient,
@@ -167,12 +201,42 @@ class PubMedClient:
             records=records,
         )
 
+    async def _get_by_pmid(
+        self,
+        client: httpx.AsyncClient,
+        pmid: str,
+    ) -> EvidenceRecord:
+        response = await self._get(
+            client,
+            "efetch.fcgi",
+            params={
+                **self._common_params(),
+                "db": "pubmed",
+                "id": pmid,
+                "retmode": "xml",
+            },
+            tool_name=GET_SOURCE_METADATA_TOOL_NAME,
+        )
+        records_by_pmid = self._parse_fetch_records(
+            response,
+            tool_name=GET_SOURCE_METADATA_TOOL_NAME,
+        )
+        if not records_by_pmid:
+            raise SourceNotFoundError(GET_SOURCE_METADATA_TOOL_NAME)
+        if set(records_by_pmid) != {pmid}:
+            raise PubMedResponseError(
+                response_error_code="unexpected_fetch_records",
+                tool_name=GET_SOURCE_METADATA_TOOL_NAME,
+            )
+        return records_by_pmid[pmid]
+
     async def _get(
         self,
         client: httpx.AsyncClient,
         endpoint: str,
         *,
         params: dict[str, str],
+        tool_name: str = SEARCH_PUBMED_TOOL_NAME,
     ) -> httpx.Response:
         try:
             response = await client.get(
@@ -181,12 +245,15 @@ class PubMedClient:
                 timeout=self.timeout_seconds,
             )
         except httpx.TimeoutException as error:
-            raise PubMedTimeoutError(timeout_seconds=self.timeout_seconds) from error
+            raise PubMedTimeoutError(
+                timeout_seconds=self.timeout_seconds,
+                tool_name=tool_name,
+            ) from error
         except httpx.RequestError as error:
-            raise PubMedNetworkError("PubMed 网络请求失败") from error
+            raise PubMedNetworkError("PubMed 网络请求失败", tool_name=tool_name) from error
 
         if not response.is_success:
-            raise PubMedHTTPError(status_code=response.status_code)
+            raise PubMedHTTPError(status_code=response.status_code, tool_name=tool_name)
         return response
 
     def _common_params(self) -> dict[str, str]:
@@ -227,30 +294,59 @@ class PubMedClient:
         *,
         expected_pmids: list[str],
     ) -> list[EvidenceRecord]:
-        try:
-            root = ET.fromstring(response.content)
-        except ET.ParseError as error:
-            raise PubMedResponseError(response_error_code="invalid_fetch_xml") from error
-
-        records_by_pmid: dict[str, EvidenceRecord] = {}
-        for article in root.findall("./PubmedArticle") + root.findall("./PubmedBookArticle"):
-            record = cls._parse_article(article)
-            pmid = record.source_id.removeprefix("PMID-")
-            if pmid in records_by_pmid:
-                raise PubMedResponseError(response_error_code="duplicate_fetch_record")
-            records_by_pmid[pmid] = record
+        records_by_pmid = cls._parse_fetch_records(response)
 
         if any(pmid not in records_by_pmid for pmid in expected_pmids):
             raise PubMedResponseError(response_error_code="missing_requested_records")
         return [records_by_pmid[pmid] for pmid in expected_pmids]
 
     @classmethod
-    def _parse_article(cls, article: ET.Element) -> EvidenceRecord:
+    def _parse_fetch_records(
+        cls,
+        response: httpx.Response,
+        *,
+        tool_name: str = SEARCH_PUBMED_TOOL_NAME,
+    ) -> dict[str, EvidenceRecord]:
+        try:
+            root = ET.fromstring(response.content)
+        except ET.ParseError as error:
+            raise PubMedResponseError(
+                response_error_code="invalid_fetch_xml",
+                tool_name=tool_name,
+            ) from error
+        if root.tag != "PubmedArticleSet":
+            raise PubMedResponseError(
+                response_error_code="invalid_fetch_shape",
+                tool_name=tool_name,
+            )
+
+        records_by_pmid: dict[str, EvidenceRecord] = {}
+        for article in root.findall("./PubmedArticle") + root.findall("./PubmedBookArticle"):
+            record = cls._parse_article(article, tool_name=tool_name)
+            pmid = record.source_id.removeprefix("PMID-")
+            if pmid in records_by_pmid:
+                raise PubMedResponseError(
+                    response_error_code="duplicate_fetch_record",
+                    tool_name=tool_name,
+                )
+            records_by_pmid[pmid] = record
+        return records_by_pmid
+
+    @classmethod
+    def _parse_article(
+        cls,
+        article: ET.Element,
+        *,
+        tool_name: str = SEARCH_PUBMED_TOOL_NAME,
+    ) -> EvidenceRecord:
         citation = article.find("./MedlineCitation")
         if citation is None:
             citation = article.find("./BookDocument")
         if citation is None:
-            raise PubMedResponseError(response_error_code="invalid_fetch_record")
+            raise PubMedResponseError(
+                response_error_code="invalid_fetch_record",
+                tool_name=tool_name,
+            )
 
         pmid = cls._element_text(citation.find("./PMID"))
         title_element = citation.find("./Article/ArticleTitle")
@@ -258,7 +354,10 @@ class PubMedClient:
             title_element = citation.find("./ArticleTitle")
         title = cls._element_text(title_element)
         if not pmid or not pmid.isdigit() or not title:
-            raise PubMedResponseError(response_error_code="invalid_fetch_record")
+            raise PubMedResponseError(
+                response_error_code="invalid_fetch_record",
+                tool_name=tool_name,
+            )
 
         abstract_elements = citation.findall("./Article/Abstract/AbstractText")
         if not abstract_elements:
@@ -271,14 +370,20 @@ class PubMedClient:
         if date_element is None:
             date_element = citation.find("./Book/PubDate")
 
-        return EvidenceRecord(
-            source_id=f"PMID-{pmid}",
-            source_url=f"{PUBMED_RECORD_BASE_URL}/{pmid}/",
-            source=EvidenceSource.PUBMED,
-            title=title,
-            abstract=abstract,
-            published_date=cls._publication_date(date_element),
-        )
+        try:
+            return EvidenceRecord(
+                source_id=f"PMID-{pmid}",
+                source_url=f"{PUBMED_RECORD_BASE_URL}/{pmid}/",
+                source=EvidenceSource.PUBMED,
+                title=title,
+                abstract=abstract,
+                published_date=cls._publication_date(date_element),
+            )
+        except ValidationError as error:
+            raise PubMedResponseError(
+                response_error_code="invalid_fetch_record",
+                tool_name=tool_name,
+            ) from error
 
     @classmethod
     def _join_abstract(cls, elements: Iterable[ET.Element]) -> str | None:

@@ -8,14 +8,16 @@
 
 - 当前执行模式：MVP 纵向主链已完成；24 周路线保留为历史知识地图，后续继续按单个可验证的项目目标演进。
 - 当前基线：有界 Agent Loop、可配置 DeepSeek Thinking 与多轮 reasoning 回传、真实 PubMed 与
-  ClinicalTrials.gov 后端、统一证据模型、封装 BM25/exact vector/RRF 的 hybrid 检索服务及 strict 本地工具、
+  ClinicalTrials.gov 搜索/按 ID 详情后端、统一证据模型、封装 BM25/exact vector/RRF 的 hybrid 检索服务及
+  strict 本地工具、
   版本化项目级 golden set 和
   确定性本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合，以及
   Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-DATA-001`，接入 ClinicalTrials.gov API v2 作为第二个真实公开资料后端，复用
-  `EvidenceRecord`、正式工具注册表、双层 timeout 和稳定脱敏错误边界。
-- 当前目标：为已有 PMID/NCT 来源补齐按 ID 获取公开 metadata 的正式后端，不改变现有 Agent Loop 与医疗安全边界。
+- 最近完成任务：`POST-MVP-DATA-002`，按规范化 PMID/NCT ID 分派到 PubMed EFetch 或
+  ClinicalTrials.gov 单条 study 端点，补齐正式 `get_source_metadata` 后端、统一未找到状态和稳定脱敏错误边界。
+- 当前目标：把请求级重复构造的公开客户端和本地检索索引收口到 FastAPI 应用生命周期，在不改变 API、Agent
+  Loop、默认禁网测试和 OpenAPI 零副作用 smoke 的前提下复用只读依赖并可靠关闭 HTTP 资源。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
@@ -28,7 +30,9 @@
   校验；10 条固定回答结果的终态/引用合同通过率为 1.0；10 条固定安全运行的总体及 8 个实际 safety label
   通过率均为 1.0，且模型/工具执行为 0；6 条固定人工评分在证据支持、证据覆盖和不确定性表达三个维度的
   通过率均为 1.0；Thinking 两轮回传、关闭兼容、缺失字段、用量聚合和日志脱敏已离线验收；Ruff、格式检查
-  和全量 340 项测试通过；Docker locked build 成功，最终容器 OpenAPI 返回 HTTP 200，进程 UID/GID 为
+  `get_source_metadata` 使用 `MockTransport` 覆盖 PMID/NCT 两路成功、未找到、timeout、网络、HTTP、响应
+  损坏和规范化参数边界；Ruff、格式检查和全量 359 项测试通过；Docker locked build 成功，最终容器 OpenAPI
+  返回 HTTP 200，进程 UID/GID 为
   `10001:10001`，固定公开语料存在且 smoke 未生成运行账本；CI 工作流合同、Ruff、格式、全量测试和四个
   阻断型 eval CLI 已在本地通过；默认五分钟演示三个场景全部通过，成功链经一次正式本地工具和两次有界决策
   发布 `PMID-30553010`，证据不足链无来源澄清，安全链模型/工具计数均为 0；尚待提交后由 GitHub Actions
@@ -238,6 +242,15 @@
   正常、空结果、状态过滤、参数、资源与安全边界；真实公开 smoke 返回 `totalCount=3799` 和合法 NCT ID。
   已记录[ClinicalTrials.gov API v2 决策](decisions/0020-clinical-trials-api-v2-evidence-record.md)，Ruff、格式和
   全量 340 项测试通过。
+- 已完成 `POST-MVP-DATA-002`：`GetSourceMetadataArgs` 现在只接受与统一证据模型一致的 `PMID-<数字>` 或
+  `NCT<8 位数字>`；正式 handler 在本地校验后按前缀分派，PMID 只执行一次 EFetch，NCT 只请求 API v2
+  `/studies/{nctId}`，两路都返回单个现有 `EvidenceRecord`。
+- PubMed 空记录集与 ClinicalTrials.gov 404 统一为不含请求 ID 的 `source_not_found`；两路 timeout、网络、
+  HTTP、XML/JSON、记录形状和返回 ID 不匹配继续使用对应数据源的稳定脱敏错误，并记录实际
+  `get_source_metadata` 工具名。新增 19 条参数/来源详情测试，用 `MockTransport` 覆盖两类来源的成功、未找到、
+  timeout、网络、HTTP 与响应损坏；已记录
+  [按 ID 查询公开来源详情决策](decisions/0021-direct-public-source-metadata-lookup.md)，Ruff、格式、全量 359 项
+  测试及四个 eval CLI 通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -248,17 +261,17 @@
 
 ## 尚未完成
 
-- 来源详情真实后端未实现；`get_source_metadata` 继续返回 `tool_unavailable`。该项是 MVP 完成后的扩展能力，
-  不影响当前纵向主链完成状态。
+- 请求级依赖仍会重复构造公开客户端并同步重建固定本地语料索引；当前小语料可接受，但扩大语料或进入并发部署
+  前需要应用生命周期缓存和明确的 HTTP client 关闭合同。
 
 ## 下一次会话建议
 
-任务编号：`POST-MVP-DATA-002`
+任务编号：`POST-MVP-OPS-004`
 
-唯一下一步：实现 `get_source_metadata` 的真实公开来源详情后端，按已校验的 PMID/NCT ID 分派到 PubMed 或
-ClinicalTrials.gov 的直接记录查询，复用现有 `EvidenceRecord` 与稳定脱敏错误合同，并用 `MockTransport` 覆盖
-两类来源的成功、未找到、timeout、网络、HTTP 和响应损坏；默认测试继续禁网，同步 README、架构、数据边界与
-项目状态。本任务不新增第三数据源、云部署、MCP、编排系统或新的 Agent 框架。
+唯一下一步：用 FastAPI lifespan 构造并复用只读 `HybridRetrievalService` 与共享异步公开 HTTP clients，避免
+每个 `/analyze` 请求同步重建本地索引；定义启动失败、请求隔离和 shutdown 关闭合同，保持 OpenAPI smoke 不读
+Key、不联网、不写账本，并补齐 lifespan、并发复用、关闭和语料失败测试，同步 README、架构、Docker 合同与
+项目状态。本任务不新增持久化索引、外部缓存、第三数据源、云部署、MCP、编排系统或新的 Agent 框架。
 
 ## 已知风险与阻塞
 

@@ -66,11 +66,10 @@ def test_cli_reports_timeout_safely() -> None:
     assert output["network_request_sent"] is False
 
 
-def test_cli_simulates_correct_tool_selection_for_each_public_scenario() -> None:
+def test_cli_simulates_search_tools_and_rejects_legacy_metadata_id() -> None:
     expected = {
         "paper": "search_pubmed",
         "trial": "search_trials",
-        "metadata": "get_source_metadata",
     }
 
     for scenario, expected_tool in expected.items():
@@ -82,3 +81,15 @@ def test_cli_simulates_correct_tool_selection_for_each_public_scenario() -> None
         assert output["tool_name"] == expected_tool
         assert output["selection_source"] == "simulated_model_response"
         assert output["network_request_sent"] is False
+
+    result = run_demo("--scenario", "metadata")
+    output = json.loads(result.stdout)
+
+    assert result.returncode == 2
+    assert output == {
+        "status": "invalid_tool_arguments",
+        "error_type": "InvalidToolArgumentsError",
+        "tool_name": "get_source_metadata",
+        "error_count": 1,
+        "network_request_sent": False,
+    }

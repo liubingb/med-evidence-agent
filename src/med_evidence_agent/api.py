@@ -83,6 +83,13 @@ def get_analyzer() -> AgentAnalyzer:
                 timeout_seconds=settings.clinical_trials_timeout_seconds,
             ),
             clinical_trials_handler_timeout_seconds=(settings.clinical_trials_timeout_seconds + 1),
+            source_metadata_handler_timeout_seconds=(
+                max(
+                    settings.pubmed_timeout_seconds,
+                    settings.clinical_trials_timeout_seconds,
+                )
+                + 1
+            ),
             local_corpus_path=settings.local_evidence_corpus_path,
         ),
         recorder=recorder,

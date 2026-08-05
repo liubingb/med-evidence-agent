@@ -16,6 +16,7 @@ Tool Call / answer / clarify / refuse
 ToolRegistry → 参数校验 → timeout → 公开资料 handler
    ├─ search_pubmed → PubMedClient → NCBI ESearch/EFetch → EvidenceRecord
    ├─ search_trials → ClinicalTrialsClient → ClinicalTrials.gov API v2 → EvidenceRecord
+   ├─ get_source_metadata → PMID/NCT 分派 → EFetch/单条 study → EvidenceRecord
    └─ search_local_evidence → HybridRetrievalService → EvidenceChunk
    ↓
 role=tool observation → 下一次模型决策
@@ -107,12 +108,16 @@ EFetch 获取标题、摘要和发布日期，再统一为包含 `source_id`、`
 和首次公开日期映射到同一 `EvidenceRecord`。请求只选择这些公开证据字段，不读取联系人、地点或受试者级数据；
 记录顺序保持 API 返回顺序，来源页面固定指向 `clinicaltrials.gov/study/{nct_id}`。
 
+`get_source_metadata` 只接受与 `EvidenceRecord` 一致的规范化 `PMID-<数字>` 或 `NCT<8 位数字>`。handler 在
+Pydantic 校验后按前缀分派：PMID 直接执行一次 EFetch，NCT 直接请求 API v2 的 `/studies/{nctId}`，两路都
+返回单个完整 `EvidenceRecord`，不先执行主题搜索。空 PubMed 记录集或 ClinicalTrials.gov 404 统一为不包含
+来源 ID 的 `source_not_found`；timeout、网络、HTTP、XML/JSON、记录形状和返回 ID 不匹配继续使用对应数据源
+的稳定脱敏错误，并把 `tool_name` 记录为实际执行的 `get_source_metadata`。
+
 两个公开客户端均可注入 `httpx.AsyncClient`，自动测试使用 `MockTransport`，默认运行时按请求创建和关闭客户端。
 单次 HTTP timeout 与工具总 timeout 分层生效；timeout、网络、HTTP 和 JSON/XML/记录格式异常分别映射为
 稳定的安全 observation，不回传上游响应正文或底层网络错误消息。`search_local_evidence` 使用严格的
-`query` / `limit` 参数合同调用版本化本地检索服务；只有 `get_source_metadata` 后端仍返回
-`tool_unavailable`。Sprint 01 的单轮结构化能力保留在
-`POST /structure`。
+`query` / `limit` 参数合同调用版本化本地检索服务。Sprint 01 的单轮结构化能力保留在 `POST /structure`。
 
 ## 本地检索基线
 
@@ -375,11 +380,12 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
 - `src/med_evidence_agent/agent_model.py`：基于 `httpx.AsyncClient` 的 DeepSeek 非流式决策适配，校验单 Tool
   Call 或结构化终态，并保留 Thinking Tool Call 的内部回传上下文。
 - `src/med_evidence_agent/agent_service.py`：逐轮预算、模型元数据记录、Loop 调用与公开 API 响应装配。
-- `src/med_evidence_agent/public_tools.py`：四个主项目工具合同的注册入口；连接真实 PubMed、ClinicalTrials.gov
-  与本地检索 handler，未实现的来源详情 handler 明确返回不可用。
-- `src/med_evidence_agent/pubmed_client.py`：可注入的 NCBI ESearch/EFetch 异步客户端、XML 解析和安全错误映射。
+- `src/med_evidence_agent/public_tools.py`：四个主项目工具合同的注册入口；连接真实 PubMed、ClinicalTrials.gov、
+  按 PMID/NCT 分派的来源详情与本地检索 handler。
+- `src/med_evidence_agent/pubmed_client.py`：可注入的 NCBI ESearch/EFetch 异步客户端、按 PMID 直接记录查询、
+  XML 解析和安全错误映射。
 - `src/med_evidence_agent/clinical_trials_client.py`：可注入的 ClinicalTrials.gov API v2 异步客户端、统一记录
-  映射和安全错误状态。
+  搜索/按 NCT ID 直接查询、统一记录映射和安全错误状态。
 - `src/med_evidence_agent/corpus.py`：版本化文本清洗、确定性 chunk、`EvidenceChunk` 以及有界 JSON/JSONL
   语料读写。
 - `src/med_evidence_agent/bm25.py`：固定 Unicode tokenizer、内存 BM25 索引和带来源检索命中。

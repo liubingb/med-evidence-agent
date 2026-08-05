@@ -15,11 +15,10 @@ from med_evidence_agent.clinical_trials_client import (
 from med_evidence_agent.models import EvidenceSource
 from med_evidence_agent.public_tools import build_public_tool_registry
 from med_evidence_agent.tool_calling import (
-    GET_SOURCE_METADATA_TOOL_NAME,
     SEARCH_TRIALS_TOOL_NAME,
     TrialStatus,
 )
-from med_evidence_agent.tool_errors import ToolTimeoutError, ToolUnavailableError
+from med_evidence_agent.tool_errors import ToolTimeoutError
 
 SEARCH_RESPONSE = {
     "studies": [
@@ -143,7 +142,7 @@ async def test_search_maps_status_filter(
     assert requests[0].url.params.get("filter.overallStatus") == expected_filter
 
 
-async def test_registry_executes_real_trials_handler_and_keeps_metadata_unavailable() -> None:
+async def test_registry_executes_real_trials_handler() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200,
@@ -166,11 +165,6 @@ async def test_registry_executes_real_trials_handler_and_keeps_metadata_unavaila
         "abstract": "A public summary.",
         "published_date": "2026-07-30",
     }
-    with pytest.raises(ToolUnavailableError):
-        await registry.execute(
-            GET_SOURCE_METADATA_TOOL_NAME,
-            json.dumps({"source_id": "NCT-01234567"}),
-        )
 
 
 async def test_registry_applies_total_handler_timeout() -> None:

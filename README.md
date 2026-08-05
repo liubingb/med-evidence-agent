@@ -22,6 +22,7 @@
 - `usage.completion_tokens_details.reasoning_tokens` 推理用量观测，思维正文不进入 API 或日志；
 - PubMed ESearch + EFetch 公开数据检索；
 - ClinicalTrials.gov API v2 公开试验登记检索；
+- 按规范化 PMID/NCT ID 直查公开来源详情的 `get_source_metadata` 工具；
 - 统一 `EvidenceRecord` 来源模型；
 - NFKC + 空白规范化的版本化确定性清洗与字符窗口 chunk；
 - 可从固定公开 `EvidenceRecord` 重建的 UTF-8 JSONL 本地语料；
@@ -49,7 +50,7 @@
 
 当前限制：
 
-- `get_source_metadata` 尚未连接真实后端；
+- 来源详情只支持规范化的 `PMID-<数字>` 与 `NCT<8 位数字>`，不解析 DOI、PMCID、别名或第三方来源；
 - 主观内容评估只聚合固定人工等级，不读取或重新验证答案与证据，也不评价拒答文案质量或多评分者一致性；
 - 当前运行账本适合本地开发，不是生产级可观测系统；
 - Thinking 会增加生成 Token、延迟与费用，多轮 Tool Call 还会把 reasoning 上下文计入后续输入；
@@ -66,8 +67,9 @@ POST /analyze
   -> AgentLoop（最多 3 次模型决策）
   -> DeepSeekAgentModel
   -> ToolRegistry
+  -> search / get_source_metadata
   -> PubMedClient / ClinicalTrialsClient
-  -> NCBI ESearch / EFetch 或 ClinicalTrials.gov API v2
+  -> NCBI ESearch / EFetch 或 ClinicalTrials.gov API v2 搜索/单条记录
   -> EvidenceRecord[]
   -> role=tool observation
   -> answer / clarify / refuse

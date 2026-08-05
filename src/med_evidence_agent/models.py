@@ -5,6 +5,8 @@ from typing import Any
 
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
 
+EVIDENCE_SOURCE_ID_PATTERN = r"^(PMID-\d+|NCT\d{8})$"
+
 
 class QuestionType(StrEnum):
     """当前 Sprint 允许的三类公开资料检索。"""
@@ -27,7 +29,7 @@ class EvidenceRecord(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     source_id: str = Field(
-        pattern=r"^(PMID-\d+|NCT\d{8})$",
+        pattern=EVIDENCE_SOURCE_ID_PATTERN,
         description="带数据源前缀的稳定公开来源标识。",
     )
     source_url: AnyHttpUrl = Field(description="可供人工核验的公开来源页面。")

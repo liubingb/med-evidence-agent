@@ -4,8 +4,6 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel
-
 from med_evidence_agent.clinical_trials_client import ClinicalTrialsClient
 from med_evidence_agent.pubmed_client import PubMedClient
 from med_evidence_agent.retrieval_service import (
@@ -33,10 +31,11 @@ def build_public_tool_registry(
     pubmed_handler_timeout_seconds: float = 25.0,
     clinical_trials_client: ClinicalTrialsClient | None = None,
     clinical_trials_handler_timeout_seconds: float = 12.0,
+    source_metadata_handler_timeout_seconds: float = 12.0,
     local_corpus_path: str | Path | None = None,
     local_retrieval_service: HybridRetrievalService | None = None,
 ) -> ToolRegistry:
-    """注册真实 PubMed、ClinicalTrials.gov、本地检索与来源占位工具。"""
+    """注册真实 PubMed、ClinicalTrials.gov、本地检索与来源详情工具。"""
     if local_corpus_path is not None and local_retrieval_service is not None:
         raise ValueError("local_corpus_path 与 local_retrieval_service 不能同时提供")
 
@@ -81,7 +80,8 @@ def build_public_tool_registry(
         ToolDefinition(
             name=GET_SOURCE_METADATA_TOOL_NAME,
             arguments_model=GetSourceMetadataArgs,
-            handler=_unavailable_handler(GET_SOURCE_METADATA_TOOL_NAME),
+            handler=_source_metadata_handler(client, trials_client),
+            timeout_seconds=source_metadata_handler_timeout_seconds,
         )
     )
     return registry
@@ -139,11 +139,15 @@ def _local_evidence_handler(
     return handler
 
 
-def _unavailable_handler(
-    tool_name: str,
-) -> Callable[[BaseModel], Awaitable[dict[str, Any]]]:
-    async def handler(arguments: BaseModel) -> dict[str, Any]:
-        del arguments
-        raise ToolUnavailableError(tool_name)
+def _source_metadata_handler(
+    pubmed_client: PubMedClient,
+    clinical_trials_client: ClinicalTrialsClient,
+) -> Callable[[GetSourceMetadataArgs], Awaitable[dict[str, Any]]]:
+    async def handler(arguments: GetSourceMetadataArgs) -> dict[str, Any]:
+        if arguments.source_id.startswith("PMID-"):
+            record = await pubmed_client.get_by_source_id(arguments.source_id)
+        else:
+            record = await clinical_trials_client.get_by_source_id(arguments.source_id)
+        return record.model_dump(mode="json")
 
     return handler

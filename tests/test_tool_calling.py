@@ -143,6 +143,23 @@ def test_additional_tool_schemas_match_local_models_and_strict_rules(
     assert not {"minLength", "maxLength", "minItems", "maxItems"}.intersection(_nested_keys(schema))
 
 
+@pytest.mark.parametrize("source_id", ["PMID-12345678", "NCT01234567"])
+def test_source_metadata_arguments_accept_canonical_public_ids(source_id: str) -> None:
+    assert (
+        GetSourceMetadataArgs.model_validate({"source_id": f"  {source_id}  "}).source_id
+        == source_id
+    )
+
+
+@pytest.mark.parametrize(
+    "source_id",
+    ["PMID-ABC", "PMID12345678", "NCT-01234567", "NCT123", "PMCID-12345678"],
+)
+def test_source_metadata_arguments_reject_noncanonical_ids(source_id: str) -> None:
+    with pytest.raises(ValidationError):
+        GetSourceMetadataArgs.model_validate({"source_id": source_id})
+
+
 def test_extract_first_tool_call_validates_response_shape() -> None:
     call = extract_first_tool_call(
         {
