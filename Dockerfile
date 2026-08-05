@@ -9,7 +9,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_NO_CACHE=1 \
     UV_PYTHON_DOWNLOADS=0 \
     PATH="/app/.venv/bin:$PATH" \
-    DEEPSEEK_RUN_LOG_PATH=/app/runtime/runs.jsonl
+    DEEPSEEK_RUN_LOG_PATH=/app/runtime/runs.jsonl \
+    LOCAL_EVIDENCE_CORPUS_PATH=/app/data/corpus/pubmed_evidence.jsonl
 
 WORKDIR /app
 

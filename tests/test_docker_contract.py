@@ -44,11 +44,13 @@ def test_dockerfile_runs_fastapi_as_non_root_with_runtime_data() -> None:
         "COPY data/corpus/pubmed_evidence.jsonl ./data/corpus/pubmed_evidence.jsonl" in dockerfile
     )
     assert "DEEPSEEK_RUN_LOG_PATH=/app/runtime/runs.jsonl" in dockerfile
+    assert "LOCAL_EVIDENCE_CORPUS_PATH=/app/data/corpus/pubmed_evidence.jsonl" in dockerfile
     assert "USER 10001:10001" in dockerfile
     assert (
         'CMD ["uvicorn", "med_evidence_agent.api:app", "--host", "0.0.0.0", '
         '"--port", "8000"]' in dockerfile
     )
+    assert '"--lifespan", "off"' not in dockerfile
     assert "COPY . " not in dockerfile
 
 

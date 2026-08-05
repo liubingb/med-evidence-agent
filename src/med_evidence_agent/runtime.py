@@ -1,0 +1,117 @@
+"""FastAPI lifespan 共享的只读检索索引与公开 HTTP 资源。"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, asynccontextmanager
+from dataclasses import dataclass
+from typing import Any, ClassVar
+
+import httpx
+
+from med_evidence_agent.agent_model import DeepSeekAgentModel
+from med_evidence_agent.agent_service import AgentAnalyzer, RecordedDecisionModel
+from med_evidence_agent.analyzer import DailyTokenBudget
+from med_evidence_agent.clinical_trials_client import ClinicalTrialsClient
+from med_evidence_agent.public_tools import build_public_tool_registry
+from med_evidence_agent.pubmed_client import PubMedClient
+from med_evidence_agent.retrieval_service import HybridRetrievalService, RetrievalServiceError
+from med_evidence_agent.run_log import RunRecorder
+from med_evidence_agent.settings import Settings
+from med_evidence_agent.tool_registry import ToolRegistry
+
+
+class RuntimeStartupError(RuntimeError):
+    """应用共享资源无法安全初始化。"""
+
+    status: ClassVar[str] = "runtime_startup_failed"
+
+    def __init__(self, status: str | None = None) -> None:
+        self.status = status or type(self).status
+        super().__init__("应用运行资源初始化失败")
+
+    def to_record(self) -> dict[str, Any]:
+        return {"status": self.status, "error_type": type(self).__name__}
+
+
+@dataclass(frozen=True, slots=True)
+class RuntimeResources:
+    """在一个应用 lifespan 内共享、在请求之间只读的运行资源。"""
+
+    settings: Settings
+    registry: ToolRegistry
+    retrieval_service: HybridRetrievalService
+    pubmed_http_client: httpx.AsyncClient
+    clinical_trials_http_client: httpx.AsyncClient
+
+    def create_analyzer(self) -> AgentAnalyzer:
+        """为单个请求创建隔离的可变模型状态，复用只读工具资源。"""
+        recorder = RunRecorder(self.settings.deepseek_run_log_path)
+        model = RecordedDecisionModel(
+            client=DeepSeekAgentModel(self.settings),
+            recorder=recorder,
+            budget=DailyTokenBudget(recorder, self.settings.deepseek_daily_token_budget),
+        )
+        return AgentAnalyzer(model=model, registry=self.registry, recorder=recorder)
+
+
+@asynccontextmanager
+async def runtime_resource_context(
+    *,
+    settings: Settings | None = None,
+    pubmed_http_client: httpx.AsyncClient | None = None,
+    clinical_trials_http_client: httpx.AsyncClient | None = None,
+    retrieval_service: HybridRetrievalService | None = None,
+) -> AsyncIterator[RuntimeResources]:
+    """构造一次共享资源；初始化失败或 shutdown 时可靠关闭 HTTP clients。"""
+    configured = settings or Settings.from_env()
+    async with AsyncExitStack() as stack:
+        shared_pubmed_http_client = pubmed_http_client or httpx.AsyncClient(
+            timeout=configured.pubmed_timeout_seconds
+        )
+        shared_trials_http_client = clinical_trials_http_client or httpx.AsyncClient(
+            timeout=configured.clinical_trials_timeout_seconds
+        )
+        await stack.enter_async_context(shared_pubmed_http_client)
+        await stack.enter_async_context(shared_trials_http_client)
+
+        try:
+            shared_retrieval_service = retrieval_service or (
+                HybridRetrievalService.from_corpus_jsonl(configured.local_evidence_corpus_path)
+            )
+        except RetrievalServiceError as error:
+            raise RuntimeStartupError(error.status) from None
+
+        registry = build_public_tool_registry(
+            pubmed_client=PubMedClient(
+                http_client=shared_pubmed_http_client,
+                base_url=configured.pubmed_base_url,
+                timeout_seconds=configured.pubmed_timeout_seconds,
+                tool_name=configured.pubmed_tool_name,
+                email=configured.pubmed_email,
+            ),
+            pubmed_handler_timeout_seconds=(configured.pubmed_timeout_seconds * 2) + 1,
+            clinical_trials_client=ClinicalTrialsClient(
+                http_client=shared_trials_http_client,
+                base_url=configured.clinical_trials_base_url,
+                timeout_seconds=configured.clinical_trials_timeout_seconds,
+            ),
+            clinical_trials_handler_timeout_seconds=(
+                configured.clinical_trials_timeout_seconds + 1
+            ),
+            source_metadata_handler_timeout_seconds=(
+                max(
+                    configured.pubmed_timeout_seconds,
+                    configured.clinical_trials_timeout_seconds,
+                )
+                + 1
+            ),
+            local_retrieval_service=shared_retrieval_service,
+        )
+        yield RuntimeResources(
+            settings=configured,
+            registry=registry,
+            retrieval_service=shared_retrieval_service,
+            pubmed_http_client=shared_pubmed_http_client,
+            clinical_trials_http_client=shared_trials_http_client,
+        )

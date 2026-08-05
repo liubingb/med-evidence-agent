@@ -10,7 +10,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from med_evidence_agent.api import AnalyzeRequest, get_analyzer
+from med_evidence_agent.api import AnalyzeRequest
 from med_evidence_agent.errors import DeepSeekClientError
 from med_evidence_agent.project_demo import (
     DEFAULT_DEMO_CORPUS_PATH,
@@ -21,6 +21,7 @@ from med_evidence_agent.project_demo import (
     require_project_demo_passed,
     run_offline_project_demo,
 )
+from med_evidence_agent.runtime import runtime_resource_context
 
 DEFAULT_LIVE_TOPIC = (
     "请仅使用 search_pubmed 整理 type 2 diabetes exercise systematic review 的公开证据，"
@@ -53,7 +54,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 async def _run_live(topic: str) -> LiveProjectDemoReport:
     request = AnalyzeRequest(topic=topic)
-    result = await get_analyzer().analyze(request.topic)
+    async with runtime_resource_context() as resources:
+        result = await resources.create_analyzer().analyze(request.topic)
     return build_live_project_demo_report(result)
 
 

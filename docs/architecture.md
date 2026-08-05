@@ -5,6 +5,11 @@
 ## 当前最小闭环
 
 ```text
+FastAPI lifespan
+   ├─ Settings + 版本化本地语料 → HybridRetrievalService（一次构建）
+   ├─ PubMed / ClinicalTrials.gov AsyncClient（共享）
+   └─ ToolRegistry（共享只读；shutdown 统一关闭 clients）
+   ↓ 每个请求只创建隔离的 RecordedDecisionModel.calls
 FastAPI POST /analyze
    ↓
 AgentAnalyzer → AgentLoop（最多 3 次模型决策）
@@ -46,11 +51,15 @@ role=tool observation → 下一次模型决策
 镜像只复制项目包和提交的本地公开语料，默认以 UID/GID `10001:10001` 执行 Uvicorn，不包含测试、密钥、
 缓存、运行账本或历史学习资料。
 
-容器内工作目录固定为 `/app`，本地语料继续使用 `data/corpus/pubmed_evidence.jsonl`；运行账本通过环境变量
-重定向到非 root 用户可写的 `/app/runtime/runs.jsonl`。`.env` 只能在启动时注入，若需要持久化运行账本则由
-调用方显式挂载受控 volume。OpenAPI 启动 smoke 不构造请求级分析器，不访问模型、PubMed、ClinicalTrials.gov
-或本地检索工具，
-因此可在没有 API Key 的环境中验证默认进程和 HTTP 服务。当前不包含 Compose、云部署或健康检查编排。
+容器内工作目录固定为 `/app`，`LOCAL_EVIDENCE_CORPUS_PATH` 显式指向镜像内的
+`/app/data/corpus/pubmed_evidence.jsonl`；运行账本通过环境变量重定向到非 root 用户可写的
+`/app/runtime/runs.jsonl`。`.env` 只能在启动时注入，若需要持久化运行账本则由调用方显式挂载受控 volume。
+Uvicorn 保持默认 lifespan 开启：启动时读取本地公开语料、建立一次只读索引并创建尚未发送请求的公开
+`AsyncClient`；语料缺失/损坏会在 serving 前以稳定状态失败，已经创建的 clients 仍会关闭。
+
+OpenAPI smoke 不构造请求级分析器，不调用 `Settings.require_api_key`，不访问模型、PubMed、ClinicalTrials.gov
+或工具，也不写运行账本，因此可在没有 API Key 的环境中验证默认进程和 HTTP 服务。当前不包含 Compose、
+云部署或健康检查编排。
 
 ## CI 质量门禁
 
@@ -114,7 +123,8 @@ Pydantic 校验后按前缀分派：PMID 直接执行一次 EFetch，NCT 直接�
 来源 ID 的 `source_not_found`；timeout、网络、HTTP、XML/JSON、记录形状和返回 ID 不匹配继续使用对应数据源
 的稳定脱敏错误，并把 `tool_name` 记录为实际执行的 `get_source_metadata`。
 
-两个公开客户端均可注入 `httpx.AsyncClient`，自动测试使用 `MockTransport`，默认运行时按请求创建和关闭客户端。
+两个公开客户端均可注入 `httpx.AsyncClient`，自动测试使用 `MockTransport`。正式 FastAPI 运行时由 lifespan
+分别创建并共享两路 client，shutdown 通过 `AsyncExitStack` 可靠关闭；显式 live demo 使用同一资源上下文。
 单次 HTTP timeout 与工具总 timeout 分层生效；timeout、网络、HTTP 和 JSON/XML/记录格式异常分别映射为
 稳定的安全 observation，不回传上游响应正文或底层网络错误消息。`search_local_evidence` 使用严格的
 `query` / `limit` 参数合同调用版本化本地检索服务。Sprint 01 的单轮结构化能力保留在 `POST /structure`。
@@ -177,7 +187,9 @@ embedding metadata、fusion 版本、`rrf_k` 和完整 `HybridSearchHit` 的 `Hy
 不可读、语料合同损坏、索引构建失败和查询期索引失效分别映射为稳定脱敏状态；错误记录不含文件路径、查询
 正文或底层 provider 消息。空 JSONL 不能建立服务；服务当前仍是同步小语料内存实现。
 
-正式运行时从 `LOCAL_EVIDENCE_CORPUS_PATH` 构建服务并注册 `search_local_evidence`。工具参数先经独立
+正式运行时由 lifespan 从 `LOCAL_EVIDENCE_CORPUS_PATH` 构建一次服务并注册
+`search_local_evidence`。共享服务和注册表在请求间只读复用，每个请求另建 `RecordedDecisionModel`，避免
+`calls` 等可变状态跨请求污染。工具参数先经独立
 `SearchLocalEvidenceArgs` 校验，最多返回 10 个 chunk；handler 不复制检索逻辑，只把参数转换为
 `HybridRetrievalQuery` 并序列化正式结果。语料缺失/损坏、索引构建和查询故障会转换为保留原稳定状态的
 `LocalEvidenceRetrievalError` observation，内容不包含语料路径、查询正文或底层 provider 消息，模型可在
@@ -376,6 +388,8 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
   上限、每日 Token 预算和账本路径。
 - `src/med_evidence_agent/analyzer.py`：在结构化分析或真实 Tool Call 前检查 UTC 当日 Token 预算，并统一记录成功与错误。
 - `src/med_evidence_agent/api.py`：FastAPI `POST /analyze` 异步 Agent 入口与兼容的 `POST /structure` 单轮结构化入口。
+- `src/med_evidence_agent/runtime.py`：FastAPI lifespan 资源所有权、一次性本地索引、共享公开 HTTP clients、
+  请求级 Analyzer 工厂、稳定启动失败和 shutdown 关闭合同。
 - `src/med_evidence_agent/agent_loop.py`：有界状态循环、工具 observation、重复保护、来源验证和脱敏 step 日志。
 - `src/med_evidence_agent/agent_model.py`：基于 `httpx.AsyncClient` 的 DeepSeek 非流式决策适配，校验单 Tool
   Call 或结构化终态，并保留 Thinking Tool Call 的内部回传上下文。

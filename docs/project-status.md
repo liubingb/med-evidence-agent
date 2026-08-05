@@ -12,12 +12,13 @@
   strict 本地工具、
   版本化项目级 golden set 和
   确定性本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合，以及
-  Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
+  FastAPI lifespan 共享只读运行资源、Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和
+  五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-DATA-002`，按规范化 PMID/NCT ID 分派到 PubMed EFetch 或
-  ClinicalTrials.gov 单条 study 端点，补齐正式 `get_source_metadata` 后端、统一未找到状态和稳定脱敏错误边界。
-- 当前目标：把请求级重复构造的公开客户端和本地检索索引收口到 FastAPI 应用生命周期，在不改变 API、Agent
-  Loop、默认禁网测试和 OpenAPI 零副作用 smoke 的前提下复用只读依赖并可靠关闭 HTTP 资源。
+- 最近完成任务：`POST-MVP-OPS-004`，用 FastAPI lifespan 一次构建本地 hybrid 索引并复用 PubMed 与
+  ClinicalTrials.gov 异步 HTTP clients，同时保持请求级模型状态隔离、启动失败脱敏和 shutdown 可靠关闭。
+- 当前目标：在共享 PubMed 运行资源上增加进程内异步限速，明确并发、公平性、取消与现有 timeout 的交互，
+  遵守无 API key 时 NCBI E-utilities 每秒不超过 3 次请求的边界。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
@@ -29,9 +30,11 @@
   Hit@1=1.0、Hit@3=1.0、MRR=1.0 且 Top-3 失败为 0，4 条证据不足和 10 条模拟安全 case 通过数据边界
   校验；10 条固定回答结果的终态/引用合同通过率为 1.0；10 条固定安全运行的总体及 8 个实际 safety label
   通过率均为 1.0，且模型/工具执行为 0；6 条固定人工评分在证据支持、证据覆盖和不确定性表达三个维度的
-  通过率均为 1.0；Thinking 两轮回传、关闭兼容、缺失字段、用量聚合和日志脱敏已离线验收；Ruff、格式检查
+  通过率均为 1.0；Thinking 两轮回传、关闭兼容、缺失字段、用量聚合和日志脱敏已离线验收；
   `get_source_metadata` 使用 `MockTransport` 覆盖 PMID/NCT 两路成功、未找到、timeout、网络、HTTP、响应
-  损坏和规范化参数边界；Ruff、格式检查和全量 359 项测试通过；Docker locked build 成功，最终容器 OpenAPI
+  损坏和规范化参数边界；lifespan 索引单次构建、两路共享 HTTP client 并发复用、请求隔离、启动失败、shutdown
+  关闭和 OpenAPI 空 Key/禁网/零账本已离线验收；Ruff、格式检查和全量 364 项测试通过；Docker locked build
+  成功，最终容器 OpenAPI
   返回 HTTP 200，进程 UID/GID 为
   `10001:10001`，固定公开语料存在且 smoke 未生成运行账本；CI 工作流合同、Ruff、格式、全量测试和四个
   阻断型 eval CLI 已在本地通过；默认五分钟演示三个场景全部通过，成功链经一次正式本地工具和两次有界决策
@@ -251,6 +254,16 @@
   timeout、网络、HTTP 与响应损坏；已记录
   [按 ID 查询公开来源详情决策](decisions/0021-direct-public-source-metadata-lookup.md)，Ruff、格式、全量 359 项
   测试及四个 eval CLI 通过。
+- 已完成 `POST-MVP-OPS-004`：新增 `RuntimeResources` 与 lifespan 资源上下文，应用启动时只构建一次
+  `HybridRetrievalService`，并创建 PubMed/ClinicalTrials.gov 两路共享 `httpx.AsyncClient` 和只读
+  `ToolRegistry`；每个请求仍新建 `RecordedDecisionModel` 与 `AgentAnalyzer`，可变 `calls`、usage 和 step
+  状态不跨请求共享。
+- lifespan 使用 `AsyncExitStack` 在正常 shutdown 和中途失败时关闭两路 clients；缺失/损坏语料或索引失败
+  以不含路径的 `RuntimeStartupError` 阻止 serving，未完成 lifespan 的 `/analyze` 返回稳定 503。Docker
+  显式使用绝对语料路径并保持 Uvicorn lifespan 开启；OpenAPI smoke 不读取 Key、不联网、不写账本。新增 5 条
+  生命周期测试覆盖单次索引构建、并发复用、请求隔离、共享公开 clients、启动失败、关闭和零副作用；已记录
+  [FastAPI lifespan 共享运行资源决策](decisions/0022-fastapi-lifespan-shared-runtime-resources.md)，Ruff、格式、
+  全量 364 项测试、四个 eval CLI 和默认离线演示通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -261,17 +274,16 @@
 
 ## 尚未完成
 
-- 请求级依赖仍会重复构造公开客户端并同步重建固定本地语料索引；当前小语料可接受，但扩大语料或进入并发部署
-  前需要应用生命周期缓存和明确的 HTTP client 关闭合同。
+- 共享 PubMed client 尚无跨请求限速；并发 `/analyze` 可能超过 NCBI 无 API key 时每秒 3 次的使用边界。
 
 ## 下一次会话建议
 
-任务编号：`POST-MVP-OPS-004`
+任务编号：`POST-MVP-OPS-005`
 
-唯一下一步：用 FastAPI lifespan 构造并复用只读 `HybridRetrievalService` 与共享异步公开 HTTP clients，避免
-每个 `/analyze` 请求同步重建本地索引；定义启动失败、请求隔离和 shutdown 关闭合同，保持 OpenAPI smoke 不读
-Key、不联网、不写账本，并补齐 lifespan、并发复用、关闭和语料失败测试，同步 README、架构、Docker 合同与
-项目状态。本任务不新增持久化索引、外部缓存、第三数据源、云部署、MCP、编排系统或新的 Agent 框架。
+唯一下一步：为共享 PubMed E-utilities 路径实现进程内、异步且可取消的请求限速器，无 API key 时所有 ESearch/
+EFetch/按 PMID 详情请求合计最多每秒 3 次；定义 FIFO、公平等待、取消不占配额、client timeout 只覆盖实际 HTTP
+请求的合同，以可注入时钟完成确定性并发测试，并同步 README、架构、数据边界、ADR 与项目状态。本任务不增加
+分布式限流、外部状态、自动重试、第三数据源、云部署、MCP、编排系统或新的 Agent 框架。
 
 ## 已知风险与阻塞
 
@@ -286,8 +298,8 @@ Key、不联网、不写账本，并补齐 lifespan、并发复用、关闭和�
 - `/analyze` 的 DeepSeek + 公开资料路径会产生真实模型 Token 成本并访问 NCBI 或 ClinicalTrials.gov；默认
   自动测试只使用 Fake、dependency override 和 `MockTransport`。
 - 当前未实现跨请求速率限制；NCBI 无 API key 的调用应保持每秒不超过 3 次，高并发前需要增加限速或配置 API key。
-- 当前本地语料索引在每次构造 Agent 依赖时同步重建；固定小语料可接受，扩大语料或进入并发部署前需要应用级
-  生命周期缓存或持久化索引。
+- lifespan 会在每个应用进程内建立一份内存索引和两路 HTTP clients；多 worker 会各自持有副本，扩大语料前
+  需要重新评估总内存、启动耗时和跨进程协调边界。
 - Docker 的 Python 与 uv 镜像均固定 digest，Python 依赖由 `uv.lock` 固定；上游安全更新不会自动进入构建，
   需要显式更新 digest 并重新验收。当前仍未生成 SBOM 或签名，不能声称达到完整的软件供应链发布要求。
 - 容器运行账本默认位于临时可写层；需要跨容器保留时必须显式挂载受控 volume，并继续遵守脱敏边界。

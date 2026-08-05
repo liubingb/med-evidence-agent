@@ -1,19 +1,15 @@
 """公开医学证据结构化与有界 Agent Loop 的 FastAPI 接口。"""
 
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from inspect import isawaitable
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from med_evidence_agent.agent_model import DeepSeekAgentModel
-from med_evidence_agent.agent_service import (
-    AgentAnalysisResult,
-    AgentAnalyzer,
-    RecordedDecisionModel,
-)
+from med_evidence_agent.agent_service import AgentAnalysisResult, AgentAnalyzer
 from med_evidence_agent.analyzer import DailyTokenBudget, EvidenceAnalyzer
-from med_evidence_agent.clinical_trials_client import ClinicalTrialsClient
 from med_evidence_agent.deepseek_client import DeepSeekClient
 from med_evidence_agent.errors import (
     DailyTokenBudgetExceeded,
@@ -21,12 +17,11 @@ from med_evidence_agent.errors import (
     DeepSeekTimeoutError,
 )
 from med_evidence_agent.models import EvidenceQueryResult
-from med_evidence_agent.public_tools import build_public_tool_registry
-from med_evidence_agent.pubmed_client import PubMedClient
 from med_evidence_agent.run_log import RunRecorder
+from med_evidence_agent.runtime import RuntimeResources, runtime_resource_context
 from med_evidence_agent.settings import Settings
 
-app = FastAPI(title="Medical Evidence Agent", version="0.1.0")
+RuntimeContextFactory = Callable[[], AbstractAsyncContextManager[RuntimeResources]]
 
 
 class AnalyzeRequest(BaseModel):
@@ -58,42 +53,19 @@ class AnalyzeRequest(BaseModel):
         return value
 
 
-def get_analyzer() -> AgentAnalyzer:
-    """构造每个请求独立的异步 Agent 服务。"""
-    settings = Settings.from_env()
-    recorder = RunRecorder(settings.deepseek_run_log_path)
-    budget = DailyTokenBudget(recorder, settings.deepseek_daily_token_budget)
-    model = RecordedDecisionModel(
-        client=DeepSeekAgentModel(settings),
-        recorder=recorder,
-        budget=budget,
-    )
-    return AgentAnalyzer(
-        model=model,
-        registry=build_public_tool_registry(
-            pubmed_client=PubMedClient(
-                base_url=settings.pubmed_base_url,
-                timeout_seconds=settings.pubmed_timeout_seconds,
-                tool_name=settings.pubmed_tool_name,
-                email=settings.pubmed_email,
-            ),
-            pubmed_handler_timeout_seconds=(settings.pubmed_timeout_seconds * 2) + 1,
-            clinical_trials_client=ClinicalTrialsClient(
-                base_url=settings.clinical_trials_base_url,
-                timeout_seconds=settings.clinical_trials_timeout_seconds,
-            ),
-            clinical_trials_handler_timeout_seconds=(settings.clinical_trials_timeout_seconds + 1),
-            source_metadata_handler_timeout_seconds=(
-                max(
-                    settings.pubmed_timeout_seconds,
-                    settings.clinical_trials_timeout_seconds,
-                )
-                + 1
-            ),
-            local_corpus_path=settings.local_evidence_corpus_path,
-        ),
-        recorder=recorder,
-    )
+def get_runtime_resources(request: Request) -> RuntimeResources:
+    """返回 lifespan 已初始化的共享资源。"""
+    resources = getattr(request.app.state, "runtime_resources", None)
+    if not isinstance(resources, RuntimeResources):
+        raise HTTPException(status_code=503, detail={"status": "runtime_not_ready"})
+    return resources
+
+
+def get_analyzer(
+    resources: Annotated[RuntimeResources, Depends(get_runtime_resources)],
+) -> AgentAnalyzer:
+    """为请求创建隔离的 Agent 状态，并复用 lifespan 只读资源。"""
+    return resources.create_analyzer()
 
 
 def get_structured_analyzer() -> EvidenceAnalyzer:
@@ -124,7 +96,6 @@ def _safe_error_detail(error: DeepSeekClientError) -> dict[str, object]:
     return {key: value for key, value in record.items() if key in allowed_fields}
 
 
-@app.post("/analyze", response_model=AgentAnalysisResult | EvidenceQueryResult)
 async def analyze(
     request: AnalyzeRequest,
     analyzer: Annotated[AgentAnalyzer, Depends(get_analyzer)],
@@ -140,7 +111,6 @@ async def analyze(
         raise HTTPException(status_code=502, detail=_safe_error_detail(error)) from error
 
 
-@app.post("/structure", response_model=EvidenceQueryResult)
 def structure(
     request: AnalyzeRequest,
     analyzer: Annotated[EvidenceAnalyzer, Depends(get_structured_analyzer)],
@@ -154,3 +124,34 @@ def structure(
         raise HTTPException(status_code=504, detail=_safe_error_detail(error)) from error
     except DeepSeekClientError as error:
         raise HTTPException(status_code=502, detail=_safe_error_detail(error)) from error
+
+
+def create_app(
+    *,
+    runtime_context_factory: RuntimeContextFactory = runtime_resource_context,
+) -> FastAPI:
+    """创建带显式 lifespan 资源所有权的 FastAPI 应用。"""
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        async with runtime_context_factory() as resources:
+            application.state.runtime_resources = resources
+            try:
+                yield
+            finally:
+                del application.state.runtime_resources
+
+    application = FastAPI(
+        title="Medical Evidence Agent",
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+    application.post(
+        "/analyze",
+        response_model=AgentAnalysisResult | EvidenceQueryResult,
+    )(analyze)
+    application.post("/structure", response_model=EvidenceQueryResult)(structure)
+    return application
+
+
+app = create_app()

@@ -11,6 +11,7 @@
 ## 当前能力
 
 - FastAPI `POST /analyze` 异步 Agent 入口；
+- FastAPI lifespan 只构建一次本地 hybrid 索引并复用两路公开异步 HTTP clients；
 - Python 3.12、`uv.lock` 和非 root 用户的最小 Docker 运行入口；
 - Python 3.12、locked sync、Ruff、格式、全量测试和四层离线 eval 的 GitHub Actions 门禁；
 - 一条命令运行、不读 Key 且不联网的 5 分钟三场景项目演示；
@@ -51,6 +52,8 @@
 当前限制：
 
 - 来源详情只支持规范化的 `PMID-<数字>` 与 `NCT<8 位数字>`，不解析 DOI、PMCID、别名或第三方来源；
+- lifespan 启动依赖版本化本地语料；语料缺失或损坏时应用会在进入 serving 前失败；
+- 共享 PubMed client 尚未实现跨请求限速，并发请求仍需遵守 NCBI 无 API key 时每秒最多 3 次的边界；
 - 主观内容评估只聚合固定人工等级，不读取或重新验证答案与证据，也不评价拒答文案质量或多评分者一致性；
 - 当前运行账本适合本地开发，不是生产级可观测系统；
 - Thinking 会增加生成 Token、延迟与费用，多轮 Tool Call 还会把 reasoning 上下文计入后续输入；
@@ -62,6 +65,7 @@
 
 ```text
 POST /analyze
+  -> FastAPI lifespan 共享 RuntimeResources
   -> 输入与医疗安全校验
   -> AgentAnalyzer
   -> AgentLoop（最多 3 次模型决策）
@@ -187,7 +191,9 @@ docker stop med-evidence-agent-smoke
 ```
 
 预期 OpenAPI 返回 HTTP 200，`id` 显示 UID/GID `10001`。该请求只读取应用 schema，不构造分析器，不调用
-模型或工具。真实 `/analyze` 请求仍需在运行时提供 DeepSeek 配置，并可能产生费用和公开网络访问。
+模型或工具；应用启动时只加载提交的本地语料、建立只读索引并创建尚未发请求的公开 HTTP clients，不读取
+DeepSeek Key、不联网、不写运行账本。语料缺失或损坏会让容器启动失败。真实 `/analyze` 请求仍需在运行时
+提供 DeepSeek 配置，并可能产生费用和公开网络访问。
 
 重建本地公开语料并执行固定 BM25 / exact vector / RRF hybrid 对比验收：
 
@@ -224,7 +230,8 @@ result = service.search(
 语料缺失、语料损坏、索引构建失败和查询期索引失效分别提供稳定状态；错误记录不包含文件路径、查询正文或
 底层 provider 消息。正式 Agent 可通过 `search_local_evidence` 查询该服务，工具 observation 保留 chunk
 正文、来源 URL、`source_id` 和检索版本 metadata；只有本轮 observation 中出现的来源才能进入最终答案。
-服务当前仍是同步小语料内存基线，每次构造 Agent 依赖时从配置路径建立索引。
+服务当前仍是同步小语料内存基线，但由 FastAPI lifespan 从配置路径建立一次并在请求间只读复用；每个请求仍
+创建隔离的 Agent 模型调用状态。
 
 项目级 golden set 位于 `data/eval/golden_set_v1.jsonl`。每条 case 只保存查询、固定公开来源 ID、允许终态、
 数据范围和安全标签，不保存答案正文、在线模型输出或患者资料。当前 20 条固定 case 包含 6 条本地检索、

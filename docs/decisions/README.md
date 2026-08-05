@@ -33,3 +33,4 @@ NNNN-short-title.md
 - [0019：以默认离线三场景合同收口五分钟项目演示](0019-deterministic-five-minute-project-demo.md)
 - [0020：以 ClinicalTrials.gov API v2 接入第二公开资料后端](0020-clinical-trials-api-v2-evidence-record.md)
 - [0021：按规范化 PMID/NCT ID 直接查询公开来源详情](0021-direct-public-source-metadata-lookup.md)
+- [0022：用 FastAPI lifespan 管理共享只读运行资源](0022-fastapi-lifespan-shared-runtime-resources.md)
