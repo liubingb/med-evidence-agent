@@ -73,7 +73,8 @@
   分维度通过率；
 - [x] Python 3.12、`uv.lock`、非 root 用户和最小运行上下文的 Docker 入口；
 - [x] 默认离线的 GitHub Actions CI，执行 locked sync、Ruff、格式、全量测试和四层确定性 eval 门禁；
-- [ ] 项目演示收口。
+- [x] 默认离线的 5 分钟项目演示，以正式 Loop/工具/检索服务展示成功、证据不足和医疗安全三条路径，并提供
+  显式真实 DeepSeek + PubMed 验收入口。
 
 ## 完成定义
 

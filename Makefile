@@ -1,10 +1,13 @@
-.PHONY: setup run test lint format check
+.PHONY: setup run demo test lint format check
 
 setup:
 	uv sync --locked
 
 run:
 	uv run python -m med_evidence_agent
+
+demo:
+	uv run --locked python scripts/demo.py
 
 test:
 	uv run pytest

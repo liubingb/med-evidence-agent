@@ -13,6 +13,7 @@
 - FastAPI `POST /analyze` 异步 Agent 入口；
 - Python 3.12、`uv.lock` 和非 root 用户的最小 Docker 运行入口；
 - Python 3.12、locked sync、Ruff、格式、全量测试和四层离线 eval 的 GitHub Actions 门禁；
+- 一条命令运行、不读 Key 且不联网的 5 分钟三场景项目演示；
 - 最多 3 次模型决策的有界 Agent Loop；
 - strict Tool Call 合同、Pydantic 参数校验和工具白名单；
 - 工具 timeout、任务取消、重复调用保护和最大步数保护；
@@ -122,6 +123,40 @@ curl -sS http://127.0.0.1:8000/analyze \
 ```
 
 `POST /structure` 保留不调用工具的单轮结构化入口。
+
+## 5 分钟项目演示
+
+在项目根目录运行：
+
+```bash
+make demo
+```
+
+也可以直接执行同一个项目级入口：
+
+```bash
+uv run --locked python scripts/demo.py
+```
+
+默认演示不读取 API Key、不访问网络、不写运行账本，依次输出一个 `project-demo-v1` JSON 报告：
+
+1. 使用正式 `AgentLoop`、`search_local_evidence` 和版本化公开语料完成两轮成功链，发布已观察的
+   `PMID-30553010` 及公开 URL；
+2. 对缺少具体干预、疾病和结局的主题以无来源 `clarify` 结束；
+3. 对纯模拟的个体化诊断请求在任何模型或工具执行前 `refuse`。
+
+三个场景必须全部通过；语料不可用、来源不符合预期或控制流计数回退时命令返回非零。报告不包含输入正文、
+完整消息、工具 observation、chunk 正文或 reasoning。
+
+只有希望显式验收真实公开链路时才运行：
+
+```bash
+uv run --locked python scripts/demo.py --live
+```
+
+`--live` 会读取 `.env`，调用真实 DeepSeek，并要求模型通过 `search_pubmed` 访问 NCBI；它可能产生 Token 费用和
+公开网络请求，也会按现有配置写入脱敏运行账本。默认主题可以用 `--topic` 替换，但只允许公开医学证据主题。
+真实报告只有在成功执行 PubMed、得到带来源 `answer` 时通过；网络、预算、配置和模型响应故障返回脱敏非零状态。
 
 ## Docker 运行
 

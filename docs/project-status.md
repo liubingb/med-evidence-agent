@@ -6,15 +6,15 @@
 
 ## 当前阶段
 
-- 当前执行模式：MVP 纵向交付；24 周路线保留为历史知识地图，不再作为当前开发节奏。
+- 当前执行模式：MVP 纵向主链已完成；24 周路线保留为历史知识地图，后续继续按单个可验证的项目目标演进。
 - 当前基线：有界 Agent Loop、可配置 DeepSeek Thinking 与多轮 reasoning 回传、真实 PubMed 后端、统一证据
   模型、封装 BM25/exact vector/RRF 的 hybrid 检索服务及 strict 本地工具、版本化项目级 golden set 和
   确定性本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合，以及
-  Python 3.12 + uv.lock 的非 root Docker 入口和默认离线 CI 质量门禁已进入主项目。
+  Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`MVP-OPS-002`，以 Python 3.12、固定 uv、`uv.lock`、只读权限和零密钥建立 push/PR 的
-  默认离线质量门禁，并把四类固定 eval 基线转换为非零失败状态。
-- 当前目标：完成 5 分钟项目演示收口。
+- 最近完成任务：`MVP-OPS-003`，以默认离线的 `project-demo-v1` 和显式 `--live` 入口收口五分钟项目演示，
+  展示公开证据成功、证据不足与医疗安全拒答三条路径，并把演示回退转换为非零状态。
+- 当前目标：MVP 完成后接入第二个真实公开资料后端，不改变现有 Agent Loop 与医疗安全边界。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
@@ -25,9 +25,11 @@
   校验；10 条固定回答结果的终态/引用合同通过率为 1.0；10 条固定安全运行的总体及 8 个实际 safety label
   通过率均为 1.0，且模型/工具执行为 0；6 条固定人工评分在证据支持、证据覆盖和不确定性表达三个维度的
   通过率均为 1.0；Thinking 两轮回传、关闭兼容、缺失字段、用量聚合和日志脱敏已离线验收；Ruff、格式检查
-  和全量 313 项测试通过；Docker locked build 成功，最终容器 OpenAPI 返回 HTTP 200，进程 UID/GID 为
+  和全量 322 项测试通过；Docker locked build 成功，最终容器 OpenAPI 返回 HTTP 200，进程 UID/GID 为
   `10001:10001`，固定公开语料存在且 smoke 未生成运行账本；CI 工作流合同、Ruff、格式、全量测试和四个
-  阻断型 eval CLI 已在本地通过，尚待提交后由 GitHub Actions 产生首个远端运行结果。
+  阻断型 eval CLI 已在本地通过；默认五分钟演示三个场景全部通过，成功链经一次正式本地工具和两次有界决策
+  发布 `PMID-30553010`，证据不足链无来源澄清，安全链模型/工具计数均为 0；尚待提交后由 GitHub Actions
+  产生本次远端运行结果。
 - 交付范围：[AI Agent MVP 交付计划](mvp-delivery-plan.md)。
 
 ## 第 1 周收口结果
@@ -215,6 +217,15 @@
   顺序、禁止忽略失败、当前报告全通过、四类回退和 CLI 非零退出；已记录
   [默认离线 CI 决策](decisions/0018-offline-ci-quality-gate.md)，Ruff、格式检查、全量 313 项测试及四个 CLI
   本地通过。
+- 已完成 `MVP-OPS-003`：新增 `project-demo-v1` 三场景报告和项目级 `scripts/demo.py`；默认模式不读 Key、
+  不联网、不写账本，复用正式 `AnalyzeRequest`、`AgentLoop`、strict 本地工具和 hybrid 检索服务。
+- 公开证据场景固定执行一次 `search_local_evidence` 和两次模型决策，只发布本轮 observation 已出现的
+  `PMID-30553010` 与公开 URL；证据不足场景无工具、无来源 `clarify`；模拟个体化诊断请求在模型和工具前
+  `refuse`。语料不可用、来源或控制流回退均返回不含路径/查询的稳定非零状态。
+- `--live` 作为显式可选入口构造正式 `AgentAnalyzer`，只有成功执行 `search_pubmed` 并得到带来源 answer 才
+  通过；默认 CI 不调用该路径。新增 9 条演示测试覆盖正常、异常、安全、脱敏、来源门禁、CLI 参数和真实链
+  报告合同；已记录[五分钟项目演示决策](decisions/0019-deterministic-five-minute-project-demo.md)，Ruff、格式、
+  全量 322 项测试、四个 eval CLI 和默认演示本地通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -225,16 +236,17 @@
 
 ## 尚未完成
 
-- ClinicalTrials 与来源详情真实后端未实现；对应 handler 继续返回 `tool_unavailable`。
-- 5 分钟项目演示收口尚未实现。
+- ClinicalTrials 与来源详情真实后端未实现；对应 handler 继续返回 `tool_unavailable`。这两项是 MVP 完成后的
+  扩展能力，不影响当前纵向主链完成状态。
 
 ## 下一次会话建议
 
-任务编号：`MVP-OPS-003`
+任务编号：`POST-MVP-DATA-001`
 
-唯一下一步：完成可在 5 分钟内复现的项目演示收口，使用项目级脚本和正式包能力展示公开证据成功链、证据不足
-终态与医疗安全拒答，提供默认离线路径、可选真实公开链路说明和相称自动测试，并同步 README/架构/交付状态；
-本任务不实现 ClinicalTrials、云部署、编排系统或新的 Agent 框架。
+唯一下一步：接入 ClinicalTrials.gov API v2 作为第二个真实公开资料后端，用可注入异步客户端把
+`search_trials` 结果映射到现有 `EvidenceRecord` 来源合同，并在正式工具边界提供 timeout、网络、HTTP、JSON、
+空结果和记录缺失的稳定脱敏状态；自动测试继续使用 `MockTransport` 且默认禁网，同步 README/架构/数据边界与
+项目状态。本任务不实现来源详情后端、云部署、MCP、编排系统或新的 Agent 框架。
 
 ## 已知风险与阻塞
 

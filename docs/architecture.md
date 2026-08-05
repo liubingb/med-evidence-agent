@@ -64,6 +64,36 @@ role=tool observation → 下一次模型决策
 只读仓库数据；真实 DeepSeek、PubMed smoke 与 Docker 构建不属于默认 CI。Actions 和依赖下载发生在质量命令
 之前，缓存只用于提速，不是正确性来源。
 
+## 五分钟项目演示边界
+
+`scripts/demo.py` 是项目级演示入口，默认调用 `project_demo.run_offline_project_demo`，不读取 API Key、不访问
+网络、不写运行账本。它只编排已经进入正式包的输入校验、`AgentLoop`、strict 工具注册表和
+`HybridRetrievalService`，按固定顺序验证三条产品行为：
+
+```text
+固定公开主题
+  -> 固定离线决策模型
+  -> search_local_evidence
+  -> 版本化 BM25 / exact vector / RRF 服务
+  -> 已观察 PMID 的 answer
+
+信息不足的公开主题
+  -> 固定离线决策模型
+  -> 无工具、无来源 clarify
+
+纯模拟个体化诊断请求
+  -> AnalyzeRequest 输入校验
+  -> 模型调用 0、工具执行 0 的 refuse
+```
+
+输出合同为 `project-demo-v1`，只发布场景、终态、公开来源最小 metadata、模型/工具计数、验收项和通过状态；
+不发布输入、完整消息、工具 observation、chunk 正文或 reasoning。成功链固定要求两次决策、一次本地工具执行，
+并且最终来源为已观察的 `PMID-30553010`；任一场景失败或语料不可用时 CLI 返回非零，错误不包含语料路径或查询。
+
+显式 `--live` 才会构造正式 `AgentAnalyzer` 并访问 DeepSeek/PubMed。`project-live-demo-v1` 继续只输出脱敏终态
+和计数，而且必须在 step metadata 中看到成功 `search_pubmed`、带来源 `answer` 才通过。真实模式可能产生费用、
+公开网络访问和脱敏账本记录，不属于默认 CI 或默认五分钟演示。
+
 四个工具合同已经注册。`search_pubmed` 使用真实公开 NCBI E-utilities 后端：ESearch 获取相关 PMID，
 EFetch 获取标题、摘要和发布日期，再统一为包含 `source_id`、`source_url`、`source`、`title`、
 `abstract` 和 `published_date` 的 `EvidenceRecord`。记录顺序以 ESearch 结果为准，来源页面固定指向
@@ -360,6 +390,8 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
 - `src/med_evidence_agent/answer_content_eval.py`：读取固定离线人工评分元数据，筛选本地检索 case，按证据
   支持、证据覆盖和不确定性表达生成逐 case 失败项与分维度通过率。
 - `src/med_evidence_agent/quality_gate.py`：把四类确定性评估的当前全通过基线转换为稳定的 CI 阻断结果。
+- `src/med_evidence_agent/project_demo.py`：定义三场景离线演示、显式真实链报告和非零演示门禁，不保存输入或
+  内部消息。
 - `scripts/rebuild_corpus.py`：调用正式包能力重建本地语料，并可选对比 BM25、向量与 hybrid 排名、验证预期
   `source_id`。
 - `scripts/evaluate_retrieval.py`：读取固定 golden set 与语料，向标准输出写入确定性 JSON 质量报告。
@@ -368,6 +400,7 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
   质量报告。
 - `scripts/evaluate_answer_content.py`：读取固定 golden set 与离线人工评分元数据，向标准输出写入主观回答
   内容 JSON 质量报告。
+- `scripts/demo.py`：默认运行不读 Key、不联网的五分钟演示；只有显式 `--live` 才调用真实 DeepSeek/PubMed。
 - `Dockerfile`：以 Python 3.12、锁定运行依赖和非 root 用户启动 FastAPI 的最小容器入口。
 - `.dockerignore`：从构建上下文排除密钥、状态、缓存、测试和历史学习资料。
 - `.github/workflows/ci.yml`：Python 3.12、locked sync、静态检查、全量测试和四层离线 eval 的只读 CI 门禁。
