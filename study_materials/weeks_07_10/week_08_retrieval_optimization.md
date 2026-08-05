@@ -1,5 +1,14 @@
 # 第 8 周：query rewrite、hybrid search、rerank 与指标
 
+## 读到这里先懂这几个词
+
+- **query rewrite（查询改写）**：把口语、缩写或不完整问题改成更适合检索的表达，但不能改变用户原意。
+- **hybrid search（混合检索）**：组合 BM25 关键词检索和 dense 向量检索，同时利用精确词与语义匹配。
+- **rerank（重排）**：对第一阶段找出的少量候选做更精细的二次排序；它找不回第一阶段完全漏掉的资料。
+- **Hit@K / MRR**：Hit@K 看前 `k` 条是否出现期望来源；MRR 还会奖励第一个正确来源排得更靠前。
+- **P95**：95% 请求不超过的延迟，用来防止平均速度正常却存在一批特别慢的请求。
+- **消融实验**：一次只增加或移除一个主要策略，才能判断收益究竟来自哪项变化。
+
 ## 本周目标
 
 在同一语料版本、同一查询集和同一过滤规则下，对以下策略做消融实验：
@@ -256,4 +265,3 @@ P95 是 95% 请求不超过的延迟位置。报告必须说明：
 - [HyDE 论文](https://aclanthology.org/2023.acl-long.99/)
 - [Reciprocal Rank Fusion 原始论文](https://cormack.uwaterloo.ca/cormacksigir09-rrf.pdf)
 - [BEIR 检索评估论文](https://arxiv.org/abs/2104.08663)
-

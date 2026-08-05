@@ -1,5 +1,13 @@
 # 第 10 周：数据质量、切分实验、失败分类与复现
 
+## 读到这里先懂这几个词
+
+- **数据质量**：原始资料、抽取正文、来源字段和人工标签是否完整、准确、一致；它不是只看文本有没有乱码。
+- **golden set**：经过核验的固定评估题和期望；本周扩充它，是为了覆盖已发现的真实失败类型。
+- **切分实验**：只改变 chunk 大小、overlap 等切分参数，在同一语料和同一问题集上比较结果。
+- **失败分类**：给失败分配稳定原因，例如语料缺失、切分断裂、检索漏掉或引用错误，而不是统一写“效果不好”。
+- **复现**：根据 case ID、语料/索引版本、配置和代码提交，再次得到同一失败，便于定位和验证修复。
+
 ## 本周目标
 
 第 10 周不新增检索算法。集中完成：
@@ -271,4 +279,3 @@ uv run python -m labs.sprint_xx.rag_eval \
 - [pgvector 官方仓库](https://github.com/pgvector/pgvector)
 - [pytest 参数化文档](https://docs.pytest.org/en/stable/how-to/parametrize.html)
 - [Python `hashlib`](https://docs.python.org/3/library/hashlib.html)
-

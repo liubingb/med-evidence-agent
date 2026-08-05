@@ -1,5 +1,13 @@
 # 第 14 周：OpenAI Agents SDK、DeepSeek 适配与框架比较
 
+## 读到这里先懂这几个词
+
+- **SDK（软件开发工具包）**：供应方提供的一组库和约定，用来减少协议接线代码；它不替代业务规则。
+- **Agents SDK**：管理模型轮次、工具调用、handoff 和 guardrail 的运行时；不是一个新的大模型。
+- **adapter（适配器）**：把 DeepSeek 的请求、响应和错误转换成 SDK 期待的接口形状。
+- **guardrail（护栏）**：对输入、输出或工具调用增加检查；它是额外防线，不能替代参数校验和工具白名单。
+- **框架比较**：用失败恢复、可测试性、维护成本和延迟等相同标准比较，不用 Demo 代码行数决定胜负。
+
 ## 本周目标
 
 在独立实验中使用 OpenAI Agents SDK 的 `Agent`、`Runner`、function tools 和 guardrails，通过兼容
@@ -259,4 +267,3 @@ Agents SDK tracing 默认开启。官方文档还说明：
 - [Tracing 与 sensitive data](https://openai.github.io/openai-agents-python/tracing/)
 - [DeepSeek：Your First API Call](https://api-docs.deepseek.com/)
 - [DeepSeek：Create Chat Completion](https://api-docs.deepseek.com/api/create-chat-completion/)
-

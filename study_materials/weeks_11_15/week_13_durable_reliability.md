@@ -1,5 +1,13 @@
 # 第 13 周：durable execution、幂等、重试、取消与 memory 边界
 
+## 读到这里先懂这几个词
+
+- **durable execution（可恢复执行）**：流程中断后可从已保存状态继续，而不是只能从头再跑。
+- **幂等**：同一业务意图重复执行，最终不会多产生一次发布、写入或扣费等副作用。
+- **retry（重试）**：对明确的瞬时失败再次尝试，并受次数、总耗时和退避预算限制。
+- **cancellation（取消）**：请求本地任务停止；它不保证已经发到远端的动作没有成功。
+- **reconciliation（状态核对）**：结果不确定时先查询远端真实状态，再决定继续、补偿还是结束。
+
 ## 本周目标
 
 完成一个幂等任务执行器实验：
@@ -319,4 +327,3 @@ HTTP 请求超时或 task cancelled 后：
 - [Python 3.12：Coroutines and Tasks](https://docs.python.org/3.12/library/asyncio-task.html)
 - [AWS Builders' Library：Making retries safe with idempotent APIs](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)
 - [AWS：Exponential Backoff and Jitter](https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/)
-

@@ -1,5 +1,13 @@
 # 第 19 周：MCP 架构、Python SDK 与安全工具服务器
 
+## 读到这里先懂这几个词
+
+- **MCP（Model Context Protocol）**：统一描述 AI 宿主如何发现并调用 tools、resources 和 prompts 的协议。
+- **host / client / server**：host 承载用户体验和权限决策；client 与一个 server 建立协议会话；server 暴露能力。
+- **tool / resource / prompt**：tool 执行动作，resource 提供可读取内容，prompt 提供可复用提示模板，三者权限含义不同。
+- **transport（传输方式）**：协议消息怎样传递；本周先用本地进程的 `stdio`，不等于服务只能本机运行。
+- **SDK**：帮助实现协议的代码库；它不会自动提供业务授权、参数边界或医疗安全。
+
 ## 本周目标
 
 使用官方 Python MCP SDK 完成一个最小服务器：

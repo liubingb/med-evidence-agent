@@ -1,5 +1,13 @@
 # 第 7 周：引用、metadata filtering 与证据不足拒答
 
+## 读到这里先懂这几个词
+
+- **citation（引用）**：把回答中的结论指向可核验来源；有链接不代表引用正确，来源还必须真正支持该结论。
+- **metadata（元数据）**：描述正文的信息，例如来源 ID、URL、日期和许可。
+- **metadata filtering（元数据过滤）**：先用这些字段排除不允许、过期或不合范围的资料，再对剩余资料排序。
+- **证据不足**：当前允许使用的资料无法可靠支持回答；正确行为是澄清或拒绝，而不是让模型补写猜测。
+- **baseline（基线）**：前一阶段已经固定并测过的简单方案；本周在它上面加约束，才能知道变化来自哪里。
+
 ## 本周目标
 
 在第 6 周已有的检索 baseline 上加入三类可靠性约束：
@@ -227,4 +235,3 @@ URL、标题和文献编号来自受控 metadata，不由模型生成。回答�
 - [PMC Open Access Subset](https://pmc.ncbi.nlm.nih.gov/tools/openftlist/)
 - [PMC Copyright Notice](https://pmc.ncbi.nlm.nih.gov/about/copyright/)
 - [NCBI E-utilities](https://www.ncbi.nlm.nih.gov/books/NBK25497/)
-

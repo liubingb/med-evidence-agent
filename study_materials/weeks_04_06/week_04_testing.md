@@ -1,5 +1,12 @@
 # 第 4 周：FastAPI 与 pytest 测试
 
+## 读到这里先懂这几个词
+
+- **FastAPI**：把 Python 函数暴露为 HTTP API 的 Web 框架；本周测试的是请求进入应用后的校验、状态码和响应合同。
+- **pytest**：运行 Python 自动测试并报告通过或失败的工具；它负责执行检查，不会替我们决定“什么行为才算正确”。
+- **fixture**：测试执行前准备的可复用条件，例如临时账本、Fake Model 或 HTTP client。
+- **Fake / Mock**：替代真实模型或网络的可控对象，用来稳定制造成功、超时和非法响应；它们不是线上实现。
+
 ## 本周目标
 
 把第 3 周的 Agent Loop 接入主项目后，用自动测试证明以下行为稳定：
@@ -187,4 +194,3 @@ trace 回放不是保存整段 Prompt。安全的最小 trace 可以包含：
 - [pytest：Logging 与 `caplog`](https://docs.pytest.org/en/stable/how-to/logging.html)
 - [Python：`unittest.mock`](https://docs.python.org/3/library/unittest.mock.html)
 - [HTTPX：Transports](https://www.python-httpx.org/advanced/transports/)
-

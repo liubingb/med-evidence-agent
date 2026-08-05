@@ -2,8 +2,8 @@
 
 整理日期：2026-07-30
 
-如果还不能解释 `golden set`、`grader`、`baseline`、`Hit@K` 或 `MRR`，先读上一级的
-[基础概念与术语手册](../00_foundations_and_glossary.md)，再进入本阶段课程。
+本阶段会在 `golden set`、`grader`、`baseline`、`Hit@K` 或 `MRR` 第一次承担作用时就地解释。忘记前置概念时
+再查上一级的[基础概念与术语索引](../00_foundations_and_glossary.md)，不用先背完整术语表。
 
 这组资料承接[第 6 周 RAG 索引基础](../weeks_04_06/week_06_rag_indexing.md)，覆盖引用与来源过滤、检索优化、
 离线评估和数据质量收口。它是后续阶段的预习总结，不代表第 6-10 周代码、实验或主项目验收已经完成。

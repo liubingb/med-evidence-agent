@@ -1,5 +1,13 @@
 # 第 11 周：LangGraph 状态图与可序列化 state
 
+## 读到这里先懂这几个词
+
+- **LangGraph**：用“状态 + 节点 + 边”显式描述工作流的 Python 框架；它不是新的模型。
+- **state（状态）**：流程继续执行所需的结构化数据，例如当前终态、已验证来源和剩余预算。
+- **node / edge（节点 / 边）**：节点执行一个步骤，边决定下一步去哪里；条件边会根据 state 选择分支。
+- **可序列化**：state 能转换成 JSON 等稳定数据保存和恢复，不依赖无法持久化的连接、锁或运行中协程。
+- **reducer**：多个更新写入同一 state 字段时使用的合并规则，例如追加消息而不是覆盖消息。
+
 ## 本周目标
 
 完成一个离线最小状态图：
@@ -273,4 +281,3 @@ Mermaid 图必须与实际 builder 定义一致，至少显示：
 - [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api)
 - [LangGraph：Use the graph API](https://docs.langchain.com/oss/python/langgraph/use-graph-api)
 - [LangGraph：Thinking in LangGraph](https://docs.langchain.com/oss/python/langgraph/thinking-in-langgraph)
-

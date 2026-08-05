@@ -3,14 +3,19 @@
 `study_materials/` 保存的是知识地图和历史课程资料，不决定当前项目开发顺序。当前要写什么代码，以
 [`docs/project-status.md`](../docs/project-status.md) 中的“当前目标”和唯一下一步为准。
 
-## 第一次阅读先从这里开始
+## 第一次阅读怎么开始
 
-如果看到 `golden set`、`BM25`、`embedding`、`grader`、`grounding` 等词还说不清含义，不要直接从周计划
-硬读。先读：
+直接进入当前主题。每篇课程会在关键术语第一次承担作用的位置就地解释，不要求先背术语表。例如第 9 周第一次使用
+`golden set` 时，会立即说明它是“经过核验的固定考卷”，并在同一处区分 `grader`、`metric` 和 `baseline`。
 
-1. [基础概念与术语手册](00_foundations_and_glossary.md)：先知道“是什么、有什么用、在本项目哪里出现”；
-2. [第 6 周 RAG 从零主课](weeks_04_06/full_course/week_06/00_rag_from_zero.md)：用 3 条公开资料走一遍完整链路；
-3. 再根据当前问题进入对应周次，而不是机械地从第 4 周顺序读到第 24 周。
+推荐顺序：
+
+1. 根据当前问题进入对应周次；
+2. 在正文中理解术语当下的用途；
+3. 忘记旧词或需要跨主题比较时，再查[基础概念与术语索引](00_foundations_and_glossary.md)；
+4. 第一次学习 RAG 时，优先读[用 3 条资料从零理解 RAG](weeks_04_06/full_course/week_06/00_rag_from_zero.md)。
+
+术语索引是查漏工具，不是需要从头背到尾的前置课程。
 
 最小概念链如下：
 
@@ -28,17 +33,17 @@
 
 ## 按问题找资料
 
-| 现在想弄懂什么 | 先读 | 再读 |
+| 现在想弄懂什么 | 直接进入 | 忘记术语时查 |
 | --- | --- | --- |
-| 测试、fixture、mock、集成测试 | [基础术语：测试与工程](00_foundations_and_glossary.md#五测试工程与可靠性) | [第 4 周测试](weeks_04_06/week_04_testing.md) |
-| Docker、镜像、容器、CI | [基础术语：测试与工程](00_foundations_and_glossary.md#五测试工程与可靠性) | [第 5 周工程化](weeks_04_06/week_05_engineering.md) |
-| RAG、chunk、embedding、BM25 | [基础术语：RAG](00_foundations_and_glossary.md#三rag-与检索基础) | [RAG 从零主课](weeks_04_06/full_course/week_06/00_rag_from_zero.md) |
-| hybrid、RRF、Hit@K、MRR | [基础术语：检索与评估](00_foundations_and_glossary.md#四评估基础) | [第 8 周检索优化](weeks_07_10/week_08_retrieval_optimization.md) |
-| golden set、grader、rubric、baseline | [Golden set 专题](00_foundations_and_glossary.md#二重点golden-set-到底是什么) | [第 9 周评估](weeks_07_10/week_09_evaluation.md) |
-| 引用、grounding、证据不足 | [基础术语：证据与回答](00_foundations_and_glossary.md#六证据回答与医疗安全) | [第 7 周引用](weeks_07_10/week_07_citations_filtering.md) |
-| state、checkpoint、幂等、重试 | [基础术语：Agent 与可靠性](00_foundations_and_glossary.md#七agent运行观测与协议) | [第 11-15 周](weeks_11_15/README.md) |
-| trace、metric、安全、MCP | [基础术语：运行与协议](00_foundations_and_glossary.md#七agent运行观测与协议) | [第 16-20 周](weeks_16_20/README.md) |
-| 打包、系统设计、发布 | [第 21-24 周总览](weeks_21_24/README.md) | 对应周次专题 |
+| 测试、fixture、mock、集成测试 | [第 4 周测试](weeks_04_06/week_04_testing.md) | [测试与工程索引](00_foundations_and_glossary.md#五测试工程与可靠性) |
+| Docker、镜像、容器、CI | [第 5 周工程化](weeks_04_06/week_05_engineering.md) | [测试与工程索引](00_foundations_and_glossary.md#五测试工程与可靠性) |
+| RAG、chunk、embedding、BM25 | [RAG 从零主课](weeks_04_06/full_course/week_06/00_rag_from_zero.md) | [RAG 索引](00_foundations_and_glossary.md#三rag-与检索基础) |
+| hybrid、RRF、Hit@K、MRR | [第 8 周检索优化](weeks_07_10/week_08_retrieval_optimization.md) | [检索与评估索引](00_foundations_and_glossary.md#四评估基础) |
+| golden set、grader、rubric、baseline | [第 9 周评估](weeks_07_10/week_09_evaluation.md) | [Golden set 索引](00_foundations_and_glossary.md#二重点golden-set-到底是什么) |
+| 引用、grounding、证据不足 | [第 7 周引用](weeks_07_10/week_07_citations_filtering.md) | [证据与回答索引](00_foundations_and_glossary.md#六证据回答与医疗安全) |
+| state、checkpoint、幂等、重试 | [第 11-15 周](weeks_11_15/README.md) | [Agent 与可靠性索引](00_foundations_and_glossary.md#七agent运行观测与协议) |
+| trace、metric、安全、MCP | [第 16-20 周](weeks_16_20/README.md) | [运行与协议索引](00_foundations_and_glossary.md#七agent运行观测与协议) |
+| 打包、系统设计、发布 | [第 21-24 周总览](weeks_21_24/README.md) | 对应周次正文的就地解释 |
 
 ## 全部课程
 

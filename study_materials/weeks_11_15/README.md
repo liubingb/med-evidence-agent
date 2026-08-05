@@ -2,8 +2,8 @@
 
 整理日期：2026-07-30
 
-如果对 Agent Loop、state、checkpoint、timeout、retry 或幂等还没有白话认识，先读上一级的
-[基础概念与术语手册](../00_foundations_and_glossary.md)。
+本阶段会在 state、checkpoint、timeout、retry 和幂等第一次承担作用时就地解释。忘记 Agent Loop 等前置概念时
+可查上一级的[基础概念与术语索引](../00_foundations_and_glossary.md)，不用先背完整术语表。
 
 这组资料承接第 6-10 周已经规划的 RAG、引用和评估能力，目标是把一次性 Agent 调用升级为可恢复、可中断、
 可审批、可重放且不会重复产生副作用的流程。资料只用于后续阶段预习，不代表 LangGraph、Agents SDK、持久化或

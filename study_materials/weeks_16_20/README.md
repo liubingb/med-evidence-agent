@@ -2,8 +2,8 @@
 
 整理日期：2026-07-30
 
-如果对 eval、golden set、grader、baseline、trace 或 MCP 还不能用一句话解释，先读上一级的
-[基础概念与术语手册](../00_foundations_and_glossary.md)。
+本阶段会在 eval、grader、baseline、trace 和 MCP 第一次承担作用时就地解释。忘记前置概念时可查上一级的
+[基础概念与术语索引](../00_foundations_and_glossary.md)，不用先背完整术语表。
 
 这组资料承接第 11-15 周的状态持久化与可靠性能力，目标是把可演示的 Agent 变成可持续评估、可观测、
 有成本边界、能抵御恶意输入并可通过标准协议暴露受控工具的工程系统。

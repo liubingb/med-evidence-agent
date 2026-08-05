@@ -17,6 +17,13 @@ EvidenceRecord
   -> BM25 / dense 对比
 ```
 
+上图第一次出现的词在这里直接解释：
+
+- `EvidenceRecord` 是一份完整公开来源的结构化记录；`EvidenceChunk` 是从记录正文切出的可检索小片段。
+- `JSONL` 是“一行一个 JSON 对象”的文本文件格式，本项目用它保存可重建语料。
+- `BM25` 按关键词出现、稀有程度和文档长度排序；`embedding` 把文本变成向量，用于语义相似度比较。
+- `exact dense top-k` 表示把 query 向量与所有 chunk 向量逐一比较，再取分数最高的前 `k` 条。
+
 本文件只负责复习，不再把 BGE-M3、pgvector、BM25 和一堆指标同时堆在第一遍学习里。
 
 ## 1. RAG 是什么

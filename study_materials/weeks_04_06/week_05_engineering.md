@@ -1,5 +1,12 @@
 # 第 5 周：Docker、CI 与 v0.1 工程化收口
 
+## 读到这里先懂这几个词
+
+- **Dockerfile**：描述“怎样构建运行环境”的文本说明；它不是正在运行的服务。
+- **image（镜像）**：按 Dockerfile 构建出的只读模板；**container（容器）**是这个模板的一次运行实例。
+- **CI（持续集成）**：每次代码变化时自动安装依赖并运行 lint、格式和测试，尽早发现回归。
+- **可复现**：相同代码、锁定依赖和构建规则在新环境得到相同结果，不只是“在我的电脑上运行过”。
+
 ## 本周目标
 
 第 5 周不学新 Agent 框架，只把第 1-4 周已有能力变成可复现、可检查、可演示的 v0.1：
@@ -189,4 +196,3 @@ README 的最低结构：
 - [FastAPI：FastAPI in Containers](https://fastapi.tiangolo.com/deployment/docker/)
 - [The Twelve-Factor App：Config](https://12factor.net/config)
 - [The Twelve-Factor App：Logs](https://12factor.net/logs)
-

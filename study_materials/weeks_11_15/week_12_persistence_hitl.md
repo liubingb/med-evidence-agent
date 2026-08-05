@@ -1,5 +1,12 @@
 # 第 12 周：persistence、checkpoint 与 human-in-the-loop
 
+## 读到这里先懂这几个词
+
+- **persistence（持久化）**：把内存中的流程状态保存到进程之外，使重启后仍能读取。
+- **checkpoint（检查点）**：某个流程在某一时刻的 state 快照；它用于恢复，不等于业务数据库备份。
+- **human-in-the-loop（人在回路中，HITL）**：流程在高风险动作前暂停，让人批准、编辑或拒绝后再继续。
+- **interrupt**：代码主动暂停并等待外部决定；**thread_id** 用来找到需要恢复的同一条流程。
+
 ## 本周目标
 
 完成一个可中断审批 Demo：
@@ -227,4 +234,3 @@ replay 可能再次执行 LLM/API/interrupt，所以不能把“有 checkpoint�
 - [LangGraph Interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts)
 - [LangGraph Memory](https://docs.langchain.com/oss/python/langgraph/add-memory)
 - [LangGraph Checkpointer integrations](https://docs.langchain.com/oss/python/integrations/checkpointers)
-

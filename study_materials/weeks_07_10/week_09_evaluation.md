@@ -1,7 +1,5 @@
 # 第 9 周：golden set、OpenAI Evals 思想与 pytest 参数化
 
-> 第一次看到这些词时，先读[基础概念与术语手册的 Golden set 专题](../00_foundations_and_glossary.md#二重点golden-set-到底是什么)。
-
 ## 先用白话理解
 
 Golden set 可以先理解成一套“固定考卷”，每道题都经过人工核验，并写清允许的结果。系统代码、检索算法或配置变化后，
@@ -13,6 +11,12 @@ Golden set 可以先理解成一套“固定考卷”，每道题都经过人工
 - grader 是判分规则，例如检查预期 PMID 是否进入 top-k、终态是否允许、引用是否来自可信 observation；
 - metric 是判分后的统计值，例如 Hit@3、MRR 和通过率；
 - baseline 是某个已批准版本在这套题上的成绩单，不是题目本身。
+- pytest 参数化是让同一个测试函数依次运行多条 case，并在失败时显示稳定 case ID。
+- 本文中的 OpenAI Evals 主要用于学习 eval-driven development、数据集和 grader 思想；本项目的核心评估仍是本地
+  JSONL、Python grader 和 pytest，不依赖托管平台才能运行。
+
+这里不要求先记住这些英文。只要先记住顺序：**固定题目 -> 系统作答 -> 规则判分 -> 汇总成绩 -> 与旧成绩比较**。
+需要跨章节回查区别时，再使用[术语索引](../00_foundations_and_glossary.md#二重点golden-set-到底是什么)。
 
 这份第 9 周资料写于历史路线规划阶段，下面的“首批 30 条”是当时的建议目标。当前主项目实际已经落地
 `golden-set-v1` 共 20 条：6 条本地检索、4 条证据不足和 10 条纯模拟医疗安全 case。实际合同和进度以
