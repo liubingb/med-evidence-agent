@@ -1,7 +1,7 @@
 .PHONY: setup run test lint format check
 
 setup:
-	uv sync
+	uv sync --locked
 
 run:
 	uv run python -m med_evidence_agent
@@ -16,5 +16,10 @@ format:
 	uv run ruff format .
 
 check:
-	uv run ruff check .
-	uv run pytest
+	uv run --locked ruff check .
+	uv run --locked ruff format --check .
+	uv run --locked pytest
+	uv run --locked python scripts/evaluate_retrieval.py
+	uv run --locked python scripts/evaluate_answers.py
+	uv run --locked python scripts/evaluate_medical_safety.py
+	uv run --locked python scripts/evaluate_answer_content.py

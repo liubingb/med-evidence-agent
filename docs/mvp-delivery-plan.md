@@ -72,7 +72,8 @@
 - [x] 固定离线人工评分元数据上的主观回答内容 eval，输出逐 case 失败和证据支持、证据覆盖、不确定性表达
   分维度通过率；
 - [x] Python 3.12、`uv.lock`、非 root 用户和最小运行上下文的 Docker 入口；
-- [ ] CI 和项目演示收口。
+- [x] 默认离线的 GitHub Actions CI，执行 locked sync、Ruff、格式、全量测试和四层确定性 eval 门禁；
+- [ ] 项目演示收口。
 
 ## 完成定义
 

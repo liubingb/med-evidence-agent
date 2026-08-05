@@ -1,5 +1,7 @@
 # med-evidence-agent
 
+[![CI](https://github.com/liubingb/AiAgent/actions/workflows/ci.yml/badge.svg)](https://github.com/liubingb/AiAgent/actions/workflows/ci.yml)
+
 一个使用 Python 3.12 构建的公开医学证据整理 Agent。项目通过有界异步 Agent Loop 调用公开资料工具，
 当前已连接 DeepSeek 和 PubMed，并将版本化本地语料、BM25、exact vector 与 RRF hybrid 封装为可复用的
 本地检索服务及 strict Agent 工具；应用层校验工具参数、执行次数、来源引用和医疗安全边界。
@@ -10,6 +12,7 @@
 
 - FastAPI `POST /analyze` 异步 Agent 入口；
 - Python 3.12、`uv.lock` 和非 root 用户的最小 Docker 运行入口；
+- Python 3.12、locked sync、Ruff、格式、全量测试和四层离线 eval 的 GitHub Actions 门禁；
 - 最多 3 次模型决策的有界 Agent Loop；
 - strict Tool Call 合同、Pydantic 参数校验和工具白名单；
 - 工具 timeout、任务取消、重复调用保护和最大步数保护；
@@ -236,13 +239,24 @@ uv run python scripts/evaluate_answer_content.py
 ## 测试与质量检查
 
 ```bash
-uv run ruff check .
-uv run ruff format --check .
-uv run pytest
+uv sync --locked
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked pytest
+uv run --locked python scripts/evaluate_retrieval.py
+uv run --locked python scripts/evaluate_answers.py
+uv run --locked python scripts/evaluate_medical_safety.py
+uv run --locked python scripts/evaluate_answer_content.py
 ```
 
-自动测试默认不读取真实 API Key、不访问 DeepSeek 或 PubMed。外部 HTTP 边界通过 Fake、dependency override
-和 HTTPX `MockTransport` 验证；少量真实公开查询只用于显式 smoke 验收。
+也可以在已完成 locked sync 的环境中运行 `make check` 执行同一组质量检查。四个 eval CLI 会先输出完整 JSON
+报告；任一固定检索指标低于当前 1.0 基线，或回答合同、医疗安全、人工评分 case/分层不再全通过时，命令返回
+非零退出码。
+
+GitHub Actions 的 [CI 工作流](.github/workflows/ci.yml)在 push 和 pull request 上执行上述命令。工作流不接收
+仓库密钥，并把 DeepSeek 与 PubMed 地址指向本地拒绝端口；自动测试通过 Fake、dependency override 和 HTTPX
+`MockTransport` 验证外部 HTTP 边界，测试级自动 fixture 会拒绝真实 TCP 连接。依赖安装完成后的质量检查只
+读取仓库内固定公开/模拟数据，少量真实公开查询仍只用于显式手工 smoke 验收。
 
 ## 目录
 

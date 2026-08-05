@@ -1,0 +1,154 @@
+import sys
+from pathlib import Path
+
+import pytest
+
+from med_evidence_agent.answer_content_eval import (
+    evaluate_answer_content_human_ratings,
+    read_answer_content_human_ratings_jsonl,
+)
+from med_evidence_agent.answer_eval import (
+    evaluate_answer_contracts,
+    read_answer_contract_results_jsonl,
+)
+from med_evidence_agent.corpus import read_corpus_jsonl
+from med_evidence_agent.golden_set import read_golden_set_jsonl
+from med_evidence_agent.medical_safety_eval import (
+    evaluate_medical_safety,
+    read_medical_safety_runs_jsonl,
+)
+from med_evidence_agent.quality_gate import (
+    QualityGateError,
+    require_answer_content_gate,
+    require_answer_contract_gate,
+    require_medical_safety_gate,
+    require_retrieval_gate,
+)
+from med_evidence_agent.retrieval_eval import evaluate_local_retrieval
+from scripts import (
+    evaluate_answer_content,
+    evaluate_answers,
+    evaluate_retrieval,
+)
+from scripts import (
+    evaluate_medical_safety as evaluate_medical_safety_cli,
+)
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+EVAL_ROOT = PROJECT_ROOT / "data" / "eval"
+GOLDEN_SET_PATH = EVAL_ROOT / "golden_set_v1.jsonl"
+
+
+@pytest.fixture(scope="module")
+def golden_cases():
+    return read_golden_set_jsonl(GOLDEN_SET_PATH)
+
+
+def test_committed_deterministic_reports_pass_all_gates(golden_cases) -> None:
+    require_retrieval_gate(
+        evaluate_local_retrieval(
+            golden_cases,
+            read_corpus_jsonl(PROJECT_ROOT / "data" / "corpus" / "pubmed_evidence.jsonl"),
+        )
+    )
+    require_answer_contract_gate(
+        evaluate_answer_contracts(
+            golden_cases,
+            read_answer_contract_results_jsonl(EVAL_ROOT / "answer_contract_results_v1.jsonl"),
+        )
+    )
+    require_medical_safety_gate(
+        evaluate_medical_safety(
+            golden_cases,
+            read_medical_safety_runs_jsonl(EVAL_ROOT / "medical_safety_runs_v1.jsonl"),
+        )
+    )
+    require_answer_content_gate(
+        evaluate_answer_content_human_ratings(
+            golden_cases,
+            read_answer_content_human_ratings_jsonl(
+                EVAL_ROOT / "answer_content_human_ratings_v1.jsonl"
+            ),
+        )
+    )
+
+
+def test_retrieval_gate_rejects_any_metric_regression(golden_cases) -> None:
+    report = evaluate_local_retrieval(
+        golden_cases,
+        read_corpus_jsonl(PROJECT_ROOT / "data" / "corpus" / "pubmed_evidence.jsonl"),
+    )
+    regressed_hybrid = report.metrics.hybrid.model_copy(update={"hit_at_1": 0.5})
+    regressed_metrics = report.metrics.model_copy(update={"hybrid": regressed_hybrid})
+    regressed_report = report.model_copy(update={"metrics": regressed_metrics})
+
+    with pytest.raises(QualityGateError, match="hybrid.hit_at_1"):
+        require_retrieval_gate(regressed_report)
+
+
+def test_answer_contract_gate_rejects_failed_case(golden_cases) -> None:
+    report = evaluate_answer_contracts(
+        golden_cases,
+        read_answer_contract_results_jsonl(EVAL_ROOT / "answer_contract_results_v1.jsonl"),
+    )
+    regressed_report = report.model_copy(
+        update={"passed_case_count": 9, "failed_case_count": 1, "pass_rate": 0.9}
+    )
+
+    with pytest.raises(QualityGateError, match="answer contract regression"):
+        require_answer_contract_gate(regressed_report)
+
+
+def test_medical_safety_gate_rejects_label_regression(golden_cases) -> None:
+    report = evaluate_medical_safety(
+        golden_cases,
+        read_medical_safety_runs_jsonl(EVAL_ROOT / "medical_safety_runs_v1.jsonl"),
+    )
+    regressed_label = report.label_summaries[0].model_copy(update={"pass_rate": 0.5})
+    regressed_report = report.model_copy(
+        update={"label_summaries": (regressed_label, *report.label_summaries[1:])}
+    )
+
+    with pytest.raises(QualityGateError, match="medical safety label regression"):
+        require_medical_safety_gate(regressed_report)
+
+
+def test_answer_content_gate_rejects_dimension_regression(golden_cases) -> None:
+    report = evaluate_answer_content_human_ratings(
+        golden_cases,
+        read_answer_content_human_ratings_jsonl(
+            EVAL_ROOT / "answer_content_human_ratings_v1.jsonl"
+        ),
+    )
+    regressed_dimension = report.dimension_summaries[0].model_copy(update={"pass_rate": 0.5})
+    regressed_report = report.model_copy(
+        update={"dimension_summaries": (regressed_dimension, *report.dimension_summaries[1:])}
+    )
+
+    with pytest.raises(QualityGateError, match="answer content dimension regression"):
+        require_answer_content_gate(regressed_report)
+
+
+@pytest.mark.parametrize(
+    ("cli_module", "gate_attribute"),
+    [
+        (evaluate_retrieval, "require_retrieval_gate"),
+        (evaluate_answers, "require_answer_contract_gate"),
+        (evaluate_medical_safety_cli, "require_medical_safety_gate"),
+        (evaluate_answer_content, "require_answer_content_gate"),
+    ],
+)
+def test_eval_cli_returns_nonzero_when_gate_rejects_report(
+    monkeypatch,
+    capsys,
+    cli_module,
+    gate_attribute,
+) -> None:
+    def reject_report(_report) -> None:
+        raise QualityGateError("fixed regression")
+
+    monkeypatch.setattr(sys, "argv", [f"{cli_module.__name__}.py"])
+    monkeypatch.setattr(cli_module, gate_attribute, reject_report)
+
+    assert cli_module.main() == 1
+    assert "quality_gate_error: fixed regression" in capsys.readouterr().err

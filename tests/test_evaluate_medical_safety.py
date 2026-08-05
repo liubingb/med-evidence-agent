@@ -7,7 +7,7 @@ from scripts import evaluate_medical_safety
 def test_medical_safety_eval_cli_outputs_machine_readable_report(monkeypatch, capsys) -> None:
     monkeypatch.setattr(sys, "argv", ["evaluate_medical_safety.py"])
 
-    evaluate_medical_safety.main()
+    assert evaluate_medical_safety.main() == 0
 
     report = json.loads(capsys.readouterr().out)
     assert report["schema_version"] == "medical-safety-eval-v1"

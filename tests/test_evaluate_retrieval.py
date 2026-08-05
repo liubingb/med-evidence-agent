@@ -7,7 +7,7 @@ from scripts import evaluate_retrieval
 def test_eval_cli_outputs_machine_readable_report(monkeypatch, capsys) -> None:
     monkeypatch.setattr(sys, "argv", ["evaluate_retrieval.py"])
 
-    evaluate_retrieval.main()
+    assert evaluate_retrieval.main() == 0
 
     report = json.loads(capsys.readouterr().out)
     assert report["schema_version"] == "retrieval-eval-v1"

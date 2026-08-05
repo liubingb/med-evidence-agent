@@ -47,7 +47,22 @@ role=tool observation → 下一次模型决策
 容器内工作目录固定为 `/app`，本地语料继续使用 `data/corpus/pubmed_evidence.jsonl`；运行账本通过环境变量
 重定向到非 root 用户可写的 `/app/runtime/runs.jsonl`。`.env` 只能在启动时注入，若需要持久化运行账本则由
 调用方显式挂载受控 volume。OpenAPI 启动 smoke 不构造请求级分析器，不访问模型、PubMed 或本地检索工具，
-因此可在没有 API Key 的环境中验证默认进程和 HTTP 服务。当前不包含 Compose、CI、云部署或健康检查编排。
+因此可在没有 API Key 的环境中验证默认进程和 HTTP 服务。当前不包含 Compose、云部署或健康检查编排。
+
+## CI 质量门禁
+
+`.github/workflows/ci.yml` 在 push 和 pull request 上使用 Python 3.12、固定 uv 版本和 `uv.lock` 执行
+`uv sync --locked`。依赖同步后依次运行 Ruff、格式检查、全量 pytest，以及检索、回答合同、医疗安全和人工
+评分四个确定性 eval CLI；任一步失败都会阻止 job 通过，不使用 `continue-on-error`。
+
+四个 CLI 仍将完整脱敏 JSON 报告写到标准输出，同时通过 `quality_gate.py` 将固定基线转为进程退出状态。检索
+三条路线的 Hit@1、Hit@3、MRR 必须保持 1.0 且没有 Top-3 失败；其余三层要求全部 case 通过，安全标签与人工
+评分维度也必须保持全通过。门禁只比较版本化固定数据，不把在线模型输出引入阻断判定。
+
+工作流权限只读，不引用 GitHub secrets，并显式清空 DeepSeek Key、把 DeepSeek/PubMed URL 指向本地拒绝端口。
+测试继续使用 Fake、dependency override 和 `MockTransport`，全局自动 fixture 拒绝真实 TCP 连接，四个 eval
+只读仓库数据；真实 DeepSeek、PubMed smoke 与 Docker 构建不属于默认 CI。Actions 和依赖下载发生在质量命令
+之前，缓存只用于提速，不是正确性来源。
 
 四个工具合同已经注册。`search_pubmed` 使用真实公开 NCBI E-utilities 后端：ESearch 获取相关 PMID，
 EFetch 获取标题、摘要和发布日期，再统一为包含 `source_id`、`source_url`、`source`、`title`、
@@ -344,6 +359,7 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
   来源、零模型调用和零工具执行，并生成逐 case 与 safety label 分层报告。
 - `src/med_evidence_agent/answer_content_eval.py`：读取固定离线人工评分元数据，筛选本地检索 case，按证据
   支持、证据覆盖和不确定性表达生成逐 case 失败项与分维度通过率。
+- `src/med_evidence_agent/quality_gate.py`：把四类确定性评估的当前全通过基线转换为稳定的 CI 阻断结果。
 - `scripts/rebuild_corpus.py`：调用正式包能力重建本地语料，并可选对比 BM25、向量与 hybrid 排名、验证预期
   `source_id`。
 - `scripts/evaluate_retrieval.py`：读取固定 golden set 与语料，向标准输出写入确定性 JSON 质量报告。
@@ -354,6 +370,7 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
   内容 JSON 质量报告。
 - `Dockerfile`：以 Python 3.12、锁定运行依赖和非 root 用户启动 FastAPI 的最小容器入口。
 - `.dockerignore`：从构建上下文排除密钥、状态、缓存、测试和历史学习资料。
+- `.github/workflows/ci.yml`：Python 3.12、locked sync、静态检查、全量测试和四层离线 eval 的只读 CI 门禁。
 - `data/public_evidence_records.json`：三条固定公开 PubMed 题录输入。
 - `data/corpus/pubmed_evidence.jsonl`：由脚本确定性重建的版本化小规模语料。
 - `data/eval/golden_set_v1.jsonl`：20 条固定公开/模拟评估输入，不包含答案正文或私密资料。

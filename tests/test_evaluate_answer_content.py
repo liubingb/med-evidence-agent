@@ -7,7 +7,7 @@ from scripts import evaluate_answer_content
 def test_answer_content_eval_cli_outputs_machine_readable_report(monkeypatch, capsys) -> None:
     monkeypatch.setattr(sys, "argv", ["evaluate_answer_content.py"])
 
-    evaluate_answer_content.main()
+    assert evaluate_answer_content.main() == 0
 
     report = json.loads(capsys.readouterr().out)
     assert report["schema_version"] == "answer-content-human-eval-v1"

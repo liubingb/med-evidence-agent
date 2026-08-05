@@ -29,3 +29,4 @@ NNNN-short-title.md
 - [0015：采用固定离线运行元数据评估医疗安全边界](0015-deterministic-medical-safety-boundary-eval.md)
 - [0016：采用版本化人工元数据评估主观回答内容](0016-versioned-human-answer-content-rating.md)
 - [0017：采用最小锁定依赖的非 root Docker 运行入口](0017-minimal-locked-docker-runtime.md)
+- [0018：采用默认离线的确定性 CI 质量门禁](0018-offline-ci-quality-gate.md)

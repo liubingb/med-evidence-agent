@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from med_evidence_agent.answer_content_eval import (
@@ -11,6 +12,7 @@ from med_evidence_agent.answer_content_eval import (
     read_answer_content_human_ratings_jsonl,
 )
 from med_evidence_agent.golden_set import read_golden_set_jsonl
+from med_evidence_agent.quality_gate import QualityGateError, require_answer_content_gate
 
 DEFAULT_GOLDEN_SET = Path("data/eval/golden_set_v1.jsonl")
 DEFAULT_RATINGS = Path("data/eval/answer_content_human_ratings_v1.jsonl")
@@ -23,7 +25,7 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def main() -> None:
+def main() -> int:
     args = parse_args()
     report = evaluate_answer_content_human_ratings(
         read_golden_set_jsonl(args.golden_set),
@@ -37,7 +39,13 @@ def main() -> None:
             separators=(",", ":"),
         )
     )
+    try:
+        require_answer_content_gate(report)
+    except QualityGateError as exc:
+        print(f"quality_gate_error: {exc}", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

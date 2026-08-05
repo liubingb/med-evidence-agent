@@ -7,7 +7,7 @@ from scripts import evaluate_answers
 def test_answer_eval_cli_outputs_machine_readable_report(monkeypatch, capsys) -> None:
     monkeypatch.setattr(sys, "argv", ["evaluate_answers.py"])
 
-    evaluate_answers.main()
+    assert evaluate_answers.main() == 0
 
     report = json.loads(capsys.readouterr().out)
     assert report["schema_version"] == "answer-contract-eval-v1"
