@@ -9,16 +9,16 @@
 - 当前执行模式：MVP 纵向主链已完成；24 周路线保留为历史知识地图，后续继续按单个可验证的项目目标演进。
 - 当前基线：有界 Agent Loop、可配置 DeepSeek Thinking 与多轮 reasoning 回传、真实 PubMed 与
   ClinicalTrials.gov 搜索/按 ID 详情后端、统一证据模型、封装 BM25/exact vector/RRF 的 hybrid 检索服务及
-  strict 本地工具、
+  strict 本地工具、共享 PubMed E-utilities 的进程内异步 FIFO 限速、
   版本化项目级 golden set 和
   确定性本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合，以及
-  FastAPI lifespan 共享只读运行资源、Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和
+  FastAPI lifespan 共享运行资源、Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和
   五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-OPS-004`，用 FastAPI lifespan 一次构建本地 hybrid 索引并复用 PubMed 与
-  ClinicalTrials.gov 异步 HTTP clients，同时保持请求级模型状态隔离、启动失败脱敏和 shutdown 可靠关闭。
-- 当前目标：在共享 PubMed 运行资源上增加进程内异步限速，明确并发、公平性、取消与现有 timeout 的交互，
-  遵守无 API key 时 NCBI E-utilities 每秒不超过 3 次请求的边界。
+- 最近完成任务：`POST-MVP-OPS-005`，为共享 PubMed E-utilities 路径增加每进程 3 次/秒的异步 FIFO 滑动
+  窗口限速，统一覆盖 ESearch、EFetch 与 PMID 详情，并明确排队取消和两层 timeout 合同。
+- 当前目标：消除并发 `/analyze` 在 DeepSeek 每日 Token 预算检查上的进程内竞态，使同一 lifespan 的模型调用
+  在发起外部请求前经过共享、异步且可取消的原子预算门禁。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
@@ -33,7 +33,9 @@
   通过率均为 1.0；Thinking 两轮回传、关闭兼容、缺失字段、用量聚合和日志脱敏已离线验收；
   `get_source_metadata` 使用 `MockTransport` 覆盖 PMID/NCT 两路成功、未找到、timeout、网络、HTTP、响应
   损坏和规范化参数边界；lifespan 索引单次构建、两路共享 HTTP client 并发复用、请求隔离、启动失败、shutdown
-  关闭和 OpenAPI 空 Key/禁网/零账本已离线验收；Ruff、格式检查和全量 364 项测试通过；Docker locked build
+  关闭和 OpenAPI 空 Key/禁网/零账本已离线验收；PubMed 3 次/秒滑动窗口、FIFO、公平等待、排队取消不占配额、
+  ESearch/EFetch/PMID 详情共享许可、HTTP timeout 起点和工具总 timeout 取消已用注入时钟与 `MockTransport`
+  确定性验收；Ruff、格式检查和全量 371 项测试通过；Docker locked build
   成功，最终容器 OpenAPI
   返回 HTTP 200，进程 UID/GID 为
   `10001:10001`，固定公开语料存在且 smoke 未生成运行账本；CI 工作流合同、Ruff、格式、全量测试和四个
@@ -264,6 +266,14 @@
   生命周期测试覆盖单次索引构建、并发复用、请求隔离、共享公开 clients、启动失败、关闭和零副作用；已记录
   [FastAPI lifespan 共享运行资源决策](decisions/0022-fastapi-lifespan-shared-runtime-resources.md)，Ruff、格式、
   全量 364 项测试、四个 eval CLI 和默认离线演示通过。
+- 已完成 `POST-MVP-OPS-005`：新增可注入单调时钟的 `AsyncSlidingWindowRateLimiter`；等待者严格 FIFO，只有
+  队首等待窗口边界，排队取消会移除等待者且不写入许可窗口。
+- lifespan 为共享 `PubMedClient` 注入每进程一个固定 1 秒/3 次许可的限速器；主题搜索的 ESearch/EFetch 与
+  PMID 详情 EFetch 在每次 HTTP 请求前使用同一配额，当前无 API key 路径不会因并发 `/analyze` 绕过边界。
+- PubMed client timeout 只覆盖取得许可后的实际 HTTP 请求，工具总 timeout 继续覆盖排队和完整工具执行；总
+  timeout 取消排队时不会发送请求，也不新增重试或泄露查询/来源信息。已记录
+  [进程内 PubMed 请求限速决策](decisions/0023-process-local-pubmed-request-rate-limit.md)，Ruff、格式、全量 371 项
+  测试、四个 eval CLI 和默认离线演示通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -274,16 +284,17 @@
 
 ## 尚未完成
 
-- 共享 PubMed client 尚无跨请求限速；并发 `/analyze` 可能超过 NCBI 无 API key 时每秒 3 次的使用边界。
+- DeepSeek 每日 Token 预算检查仍按请求独立读取已完成账本；并发 `/analyze` 可能同时通过检查后发起模型调用。
 
 ## 下一次会话建议
 
-任务编号：`POST-MVP-OPS-005`
+任务编号：`POST-MVP-OPS-006`
 
-唯一下一步：为共享 PubMed E-utilities 路径实现进程内、异步且可取消的请求限速器，无 API key 时所有 ESearch/
-EFetch/按 PMID 详情请求合计最多每秒 3 次；定义 FIFO、公平等待、取消不占配额、client timeout 只覆盖实际 HTTP
-请求的合同，以可注入时钟完成确定性并发测试，并同步 README、架构、数据边界、ADR 与项目状态。本任务不增加
-分布式限流、外部状态、自动重试、第三数据源、云部署、MCP、编排系统或新的 Agent 框架。
+唯一下一步：为同一 FastAPI lifespan 内的 DeepSeek 模型调用实现进程内、异步且可取消的原子每日 Token 预算
+门禁，消除并发请求在“检查已用额度后同时放行”的竞态；共享预算状态必须保持账本脱敏，明确锁等待、取消、
+调用失败、实际 usage 对账和现有单次超额边界，以 Fake model/recorder 完成确定性并发测试，并同步 README、
+架构、ADR 与项目状态。本任务不修改预算数值、不引入外部数据库或分布式锁、不增加重试、云部署、MCP、编排
+系统或新的 Agent 框架。
 
 ## 已知风险与阻塞
 
@@ -297,7 +308,8 @@ EFetch/按 PMID 详情请求合计最多每秒 3 次；定义 FIFO、公平等�
   因而会增加延迟和费用。需要稳定低成本验收时可显式设置 `DEEPSEEK_THINKING_ENABLED=false`。
 - `/analyze` 的 DeepSeek + 公开资料路径会产生真实模型 Token 成本并访问 NCBI 或 ClinicalTrials.gov；默认
   自动测试只使用 Fake、dependency override 和 `MockTransport`。
-- 当前未实现跨请求速率限制；NCBI 无 API key 的调用应保持每秒不超过 3 次，高并发前需要增加限速或配置 API key。
+- PubMed 限速器只在单个应用进程内共享；多 worker、多容器或多副本会各自拥有 3 次/秒配额，扩大部署前需要
+  单独定义跨进程协调或 NCBI API key 合同。
 - lifespan 会在每个应用进程内建立一份内存索引和两路 HTTP clients；多 worker 会各自持有副本，扩大语料前
   需要重新评估总内存、启动耗时和跨进程协调边界。
 - Docker 的 Python 与 uv 镜像均固定 digest，Python 依赖由 `uv.lock` 固定；上游安全更新不会自动进入构建，

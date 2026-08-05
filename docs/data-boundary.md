@@ -57,12 +57,23 @@
   包含请求的来源 ID、响应正文、底层网络消息或本地配置。
 - 自动测试只使用固定公开形状的 `MockTransport` 响应，默认测试继续拒绝真实网络访问。
 
+## PubMed 请求限速数据边界
+
+- 当前不配置 NCBI API key；同一应用进程中的 ESearch、EFetch 和 PMID 详情请求共享 3 次/秒的异步滑动窗口，
+  限速器只在内存保存单调时间戳和匿名等待对象，不保存 query、PMID、工具参数或响应正文。
+- 等待队列按 FIFO 放行；排队期间被工具 timeout 或调用方取消的任务会移出队列且不占配额。PubMed 单请求
+  timeout 只覆盖取得许可后的 HTTP 请求，工具总 timeout 继续覆盖排队和完整工具执行。
+- 限速器只协调一个进程；多 worker、多容器或多副本不会共享状态，因此不能把当前实现视为分布式总限速。
+  当前 Docker 默认单进程运行；扩大部署前必须另行定义跨进程协调或 API key 合同。
+- 自动测试通过可注入手动时钟和 `MockTransport` 验证并发、取消与 timeout，不访问 NCBI，也不把运行时
+  限速时间戳写入测试数据或日志。
+
 ## 应用生命周期数据边界
 
 - FastAPI lifespan 只读取配置的版本化公开 JSONL 语料并建立内存索引；不读取患者资料、内部文档或新的外部
   数据源，不把索引或上游响应写入持久化存储。
-- 启动时创建 PubMed 与 ClinicalTrials.gov 的共享异步 HTTP clients，但不发送请求；OpenAPI smoke 不读取
-  DeepSeek Key、不调用模型或工具、不联网且不写运行账本。
+- 启动时创建 PubMed 与 ClinicalTrials.gov 的共享异步 HTTP clients 以及空的 PubMed 进程内限速状态，但不
+  发送请求；OpenAPI smoke 不读取 DeepSeek Key、不调用模型或工具、不联网且不写运行账本。
 - 语料缺失、损坏或索引失败会在应用进入 serving 前返回稳定脱敏状态；错误不包含语料路径，初始化期间已创建
   的 HTTP clients 仍会关闭。
 - 共享索引与工具注册表只读复用；模型调用记录、Token usage 和 step 状态按请求创建，不跨请求共享正文或

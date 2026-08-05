@@ -7,7 +7,8 @@
 ```text
 FastAPI lifespan
    ├─ Settings + 版本化本地语料 → HybridRetrievalService（一次构建）
-   ├─ PubMed / ClinicalTrials.gov AsyncClient（共享）
+   ├─ PubMed AsyncClient + 3 req/s FIFO 限速器（共享）
+   ├─ ClinicalTrials.gov AsyncClient（共享）
    └─ ToolRegistry（共享只读；shutdown 统一关闭 clients）
    ↓ 每个请求只创建隔离的 RecordedDecisionModel.calls
 FastAPI POST /analyze
@@ -125,8 +126,18 @@ Pydantic 校验后按前缀分派：PMID 直接执行一次 EFetch，NCT 直接�
 
 两个公开客户端均可注入 `httpx.AsyncClient`，自动测试使用 `MockTransport`。正式 FastAPI 运行时由 lifespan
 分别创建并共享两路 client，shutdown 通过 `AsyncExitStack` 可靠关闭；显式 live demo 使用同一资源上下文。
-单次 HTTP timeout 与工具总 timeout 分层生效；timeout、网络、HTTP 和 JSON/XML/记录格式异常分别映射为
-稳定的安全 observation，不回传上游响应正文或底层网络错误消息。`search_local_evidence` 使用严格的
+
+同一 lifespan 还为 PubMed 构造一个 `AsyncSlidingWindowRateLimiter`。在当前不支持 NCBI API key 的模式下，
+`search_pubmed` 的 ESearch/EFetch 与 `get_source_metadata` 的 PMID EFetch 在发送每个 HTTP 请求前都从同一
+限速器取得许可，任意 1 秒滑动窗口最多放行 3 次。等待者按进入顺序组成 FIFO；只有队首等待下一个窗口，排队
+任务被工具 timeout 或调用方取消时会移出队列且不占配额。已取得许可后取消仍保留该配额，因为请求可能已经
+进入 HTTP 边界。
+
+PubMed 单次 HTTP timeout 只传给取得许可后的 `httpx` 请求，不消耗排队时间；`ToolRegistry` 的工具总 timeout
+继续覆盖限速等待和该工具的全部 HTTP 请求，超时会取消正在排队的 handler。timeout、网络、HTTP 和
+JSON/XML/记录格式异常分别映射为稳定的安全 observation，不回传上游响应正文或底层网络错误消息。限速状态
+只保存单调时间戳和匿名等待对象，不保存查询、PMID 或响应。该合同是单进程边界；多 worker/多副本会各自拥有
+3 次/秒配额，当前不提供跨进程协调、自动重试或 API key 提速模式。`search_local_evidence` 使用严格的
 `query` / `limit` 参数合同调用版本化本地检索服务。Sprint 01 的单轮结构化能力保留在 `POST /structure`。
 
 ## 本地检索基线
@@ -388,8 +399,8 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
   上限、每日 Token 预算和账本路径。
 - `src/med_evidence_agent/analyzer.py`：在结构化分析或真实 Tool Call 前检查 UTC 当日 Token 预算，并统一记录成功与错误。
 - `src/med_evidence_agent/api.py`：FastAPI `POST /analyze` 异步 Agent 入口与兼容的 `POST /structure` 单轮结构化入口。
-- `src/med_evidence_agent/runtime.py`：FastAPI lifespan 资源所有权、一次性本地索引、共享公开 HTTP clients、
-  请求级 Analyzer 工厂、稳定启动失败和 shutdown 关闭合同。
+- `src/med_evidence_agent/runtime.py`：FastAPI lifespan 资源所有权、一次性本地索引、共享公开 HTTP clients
+  与 PubMed 进程内限速器、请求级 Analyzer 工厂、稳定启动失败和 shutdown 关闭合同。
 - `src/med_evidence_agent/agent_loop.py`：有界状态循环、工具 observation、重复保护、来源验证和脱敏 step 日志。
 - `src/med_evidence_agent/agent_model.py`：基于 `httpx.AsyncClient` 的 DeepSeek 非流式决策适配，校验单 Tool
   Call 或结构化终态，并保留 Thinking Tool Call 的内部回传上下文。
@@ -397,7 +408,8 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
 - `src/med_evidence_agent/public_tools.py`：四个主项目工具合同的注册入口；连接真实 PubMed、ClinicalTrials.gov、
   按 PMID/NCT 分派的来源详情与本地检索 handler。
 - `src/med_evidence_agent/pubmed_client.py`：可注入的 NCBI ESearch/EFetch 异步客户端、按 PMID 直接记录查询、
-  XML 解析和安全错误映射。
+  统一请求许可、XML 解析和安全错误映射。
+- `src/med_evidence_agent/rate_limit.py`：可注入单调时钟的异步滑动窗口、FIFO 公平等待和排队取消清理。
 - `src/med_evidence_agent/clinical_trials_client.py`：可注入的 ClinicalTrials.gov API v2 异步客户端、统一记录
   搜索/按 NCT ID 直接查询、统一记录映射和安全错误状态。
 - `src/med_evidence_agent/corpus.py`：版本化文本清洗、确定性 chunk、`EvidenceChunk` 以及有界 JSON/JSONL

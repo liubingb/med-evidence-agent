@@ -4,7 +4,8 @@
 
 一个使用 Python 3.12 构建的公开医学证据整理 Agent。项目通过有界异步 Agent Loop 调用公开资料工具，
 当前已连接 DeepSeek、PubMed 和 ClinicalTrials.gov，并将版本化本地语料、BM25、exact vector 与 RRF hybrid
-封装为可复用的本地检索服务及 strict Agent 工具；应用层校验工具参数、执行次数、来源引用和医疗安全边界。
+封装为可复用的本地检索服务及 strict Agent 工具；共享 PubMed 路径以进程内异步 FIFO 限速遵守无 API key
+时每秒最多 3 次请求的边界，应用层校验工具参数、执行次数、来源引用和医疗安全边界。
 
 本项目只整理公开医学资料，不是诊断或治疗系统，不提供个体化用药、剂量或治疗建议。
 
@@ -12,6 +13,7 @@
 
 - FastAPI `POST /analyze` 异步 Agent 入口；
 - FastAPI lifespan 只构建一次本地 hybrid 索引并复用两路公开异步 HTTP clients；
+- PubMed ESearch、EFetch 和 PMID 详情共享每进程 3 次/秒的可取消 FIFO 滑动窗口限速；
 - Python 3.12、`uv.lock` 和非 root 用户的最小 Docker 运行入口；
 - Python 3.12、locked sync、Ruff、格式、全量测试和四层离线 eval 的 GitHub Actions 门禁；
 - 一条命令运行、不读 Key 且不联网的 5 分钟三场景项目演示；
@@ -53,7 +55,7 @@
 
 - 来源详情只支持规范化的 `PMID-<数字>` 与 `NCT<8 位数字>`，不解析 DOI、PMCID、别名或第三方来源；
 - lifespan 启动依赖版本化本地语料；语料缺失或损坏时应用会在进入 serving 前失败；
-- 共享 PubMed client 尚未实现跨请求限速，并发请求仍需遵守 NCBI 无 API key 时每秒最多 3 次的边界；
+- PubMed 限速只在单进程内协调；多 worker 或多副本会各自持有配额，当前不提供跨进程总限速或 API key 模式；
 - 主观内容评估只聚合固定人工等级，不读取或重新验证答案与证据，也不评价拒答文案质量或多评分者一致性；
 - 当前运行账本适合本地开发，不是生产级可观测系统；
 - Thinking 会增加生成 Token、延迟与费用，多轮 Tool Call 还会把 reasoning 上下文计入后续输入；
@@ -72,8 +74,8 @@ POST /analyze
   -> DeepSeekAgentModel
   -> ToolRegistry
   -> search / get_source_metadata
-  -> PubMedClient / ClinicalTrialsClient
-  -> NCBI ESearch / EFetch 或 ClinicalTrials.gov API v2 搜索/单条记录
+  -> PubMedClient -> 共享 FIFO 限速器 -> NCBI ESearch / EFetch
+     或 ClinicalTrialsClient -> ClinicalTrials.gov API v2 搜索/单条记录
   -> EvidenceRecord[]
   -> role=tool observation
   -> answer / clarify / refuse

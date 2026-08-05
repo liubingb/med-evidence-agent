@@ -40,6 +40,14 @@ def _http_client(requests: list[httpx.Request]) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
 
 
+class CountingRateLimiter:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def acquire(self) -> None:
+        self.calls += 1
+
+
 async def test_runtime_builds_index_once_and_isolates_concurrent_requests(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -124,10 +132,12 @@ async def test_runtime_registry_reuses_both_shared_public_http_clients(tmp_path:
 
     pubmed_http_client = httpx.AsyncClient(transport=httpx.MockTransport(pubmed_handler))
     trials_http_client = httpx.AsyncClient(transport=httpx.MockTransport(trials_handler))
+    pubmed_rate_limiter = CountingRateLimiter()
     async with runtime_resource_context(
         settings=_settings(tmp_path),
         pubmed_http_client=pubmed_http_client,
         clinical_trials_http_client=trials_http_client,
+        pubmed_rate_limiter=pubmed_rate_limiter,
     ) as resources:
         pubmed_result, trials_result = await asyncio.gather(
             resources.registry.execute(
@@ -142,6 +152,8 @@ async def test_runtime_registry_reuses_both_shared_public_http_clients(tmp_path:
 
         assert resources.pubmed_http_client is pubmed_http_client
         assert resources.clinical_trials_http_client is trials_http_client
+        assert resources.pubmed_rate_limiter is pubmed_rate_limiter
+        assert pubmed_rate_limiter.calls == 2
         assert pubmed_result["records"][0]["source_id"] == "PMID-12345678"
         assert trials_result["records"] == []
         assert [request.url.path.rsplit("/", 1)[-1] for request in pubmed_requests] == [

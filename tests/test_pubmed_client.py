@@ -1,3 +1,4 @@
+import asyncio
 import json
 from typing import Any
 
@@ -17,7 +18,7 @@ from med_evidence_agent.tool_calling import (
     SEARCH_LOCAL_EVIDENCE_TOOL_NAME,
     SEARCH_PUBMED_TOOL_NAME,
 )
-from med_evidence_agent.tool_errors import ToolUnavailableError
+from med_evidence_agent.tool_errors import ToolTimeoutError, ToolUnavailableError
 
 SEARCH_RESPONSE = {
     "header": {"type": "esearch", "version": "0.3"},
@@ -329,3 +330,100 @@ async def test_search_rejects_invalid_arguments_before_http(
             await client.search(query, limit=limit)
 
     assert called is False
+
+
+class BlockingRateLimiter:
+    def __init__(self) -> None:
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+        self.calls = 0
+        self.cancelled = False
+
+    async def acquire(self) -> None:
+        self.calls += 1
+        self.started.set()
+        try:
+            await self.release.wait()
+        except asyncio.CancelledError:
+            self.cancelled = True
+            raise
+
+
+async def test_rate_limit_wait_precedes_http_timeout_and_covers_all_eutilities_requests() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path.endswith("/esearch.fcgi"):
+            return httpx.Response(
+                200,
+                json={"esearchresult": {"count": "1", "idlist": ["12345678"]}},
+            )
+        if len(requests) == 3:
+            return httpx.Response(
+                200,
+                text=(
+                    "<PubmedArticleSet><PubmedArticle><MedlineCitation>"
+                    "<PMID>12345678</PMID><Article>"
+                    "<ArticleTitle>Direct public record</ArticleTitle>"
+                    "</Article></MedlineCitation></PubmedArticle></PubmedArticleSet>"
+                ),
+            )
+        return httpx.Response(200, text=FETCH_RESPONSE)
+
+    limiter = BlockingRateLimiter()
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    client = PubMedClient(
+        http_client=http_client,
+        base_url="https://eutils.test/entrez/eutils",
+        timeout_seconds=0.001,
+        rate_limiter=limiter,
+    )
+    async with http_client:
+        search_task = asyncio.create_task(client.search("diabetes exercise", limit=1))
+        await limiter.started.wait()
+        await asyncio.sleep(0.01)
+        assert search_task.done() is False
+        assert requests == []
+
+        limiter.release.set()
+        result = await search_task
+        assert result.records[0].source_id == "PMID-12345678"
+        assert limiter.calls == 2
+
+        record = await client.get_by_source_id("PMID-12345678")
+        assert record.source_id == "PMID-12345678"
+        assert limiter.calls == 3
+
+    assert [request.url.path.rsplit("/", 1)[-1] for request in requests] == [
+        "esearch.fcgi",
+        "efetch.fcgi",
+        "efetch.fcgi",
+    ]
+    assert all(request.extensions["timeout"]["read"] == 0.001 for request in requests)
+
+
+async def test_tool_timeout_cancels_rate_limit_wait_without_sending_http() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(500)
+
+    limiter = BlockingRateLimiter()
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    client = PubMedClient(http_client=http_client, rate_limiter=limiter)
+    registry = build_public_tool_registry(
+        pubmed_client=client,
+        pubmed_handler_timeout_seconds=0.001,
+    )
+
+    async with http_client:
+        with pytest.raises(ToolTimeoutError):
+            await registry.execute(
+                SEARCH_PUBMED_TOOL_NAME,
+                json.dumps({"query": "diabetes exercise", "limit": 1}),
+            )
+
+    assert limiter.cancelled is True
+    assert requests == []

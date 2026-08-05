@@ -1,4 +1,4 @@
-"""FastAPI lifespan 共享的只读检索索引与公开 HTTP 资源。"""
+"""FastAPI lifespan 共享的检索索引、PubMed 限速与公开 HTTP 资源。"""
 
 from __future__ import annotations
 
@@ -14,7 +14,12 @@ from med_evidence_agent.agent_service import AgentAnalyzer, RecordedDecisionMode
 from med_evidence_agent.analyzer import DailyTokenBudget
 from med_evidence_agent.clinical_trials_client import ClinicalTrialsClient
 from med_evidence_agent.public_tools import build_public_tool_registry
-from med_evidence_agent.pubmed_client import PubMedClient
+from med_evidence_agent.pubmed_client import (
+    NCBI_REQUESTS_PER_SECOND_WITHOUT_API_KEY,
+    PubMedClient,
+    PubMedRequestRateLimiter,
+)
+from med_evidence_agent.rate_limit import AsyncSlidingWindowRateLimiter
 from med_evidence_agent.retrieval_service import HybridRetrievalService, RetrievalServiceError
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.settings import Settings
@@ -36,16 +41,17 @@ class RuntimeStartupError(RuntimeError):
 
 @dataclass(frozen=True, slots=True)
 class RuntimeResources:
-    """在一个应用 lifespan 内共享、在请求之间只读的运行资源。"""
+    """在 lifespan 内共享索引、注册表、限速器和 HTTP clients。"""
 
     settings: Settings
     registry: ToolRegistry
     retrieval_service: HybridRetrievalService
+    pubmed_rate_limiter: PubMedRequestRateLimiter
     pubmed_http_client: httpx.AsyncClient
     clinical_trials_http_client: httpx.AsyncClient
 
     def create_analyzer(self) -> AgentAnalyzer:
-        """为单个请求创建隔离的可变模型状态，复用只读工具资源。"""
+        """为单个请求创建隔离的模型状态，并复用共享工具资源。"""
         recorder = RunRecorder(self.settings.deepseek_run_log_path)
         model = RecordedDecisionModel(
             client=DeepSeekAgentModel(self.settings),
@@ -62,6 +68,7 @@ async def runtime_resource_context(
     pubmed_http_client: httpx.AsyncClient | None = None,
     clinical_trials_http_client: httpx.AsyncClient | None = None,
     retrieval_service: HybridRetrievalService | None = None,
+    pubmed_rate_limiter: PubMedRequestRateLimiter | None = None,
 ) -> AsyncIterator[RuntimeResources]:
     """构造一次共享资源；初始化失败或 shutdown 时可靠关闭 HTTP clients。"""
     configured = settings or Settings.from_env()
@@ -82,6 +89,11 @@ async def runtime_resource_context(
         except RetrievalServiceError as error:
             raise RuntimeStartupError(error.status) from None
 
+        shared_pubmed_rate_limiter = pubmed_rate_limiter or AsyncSlidingWindowRateLimiter(
+            max_requests=NCBI_REQUESTS_PER_SECOND_WITHOUT_API_KEY,
+            window_seconds=1.0,
+        )
+
         registry = build_public_tool_registry(
             pubmed_client=PubMedClient(
                 http_client=shared_pubmed_http_client,
@@ -89,6 +101,7 @@ async def runtime_resource_context(
                 timeout_seconds=configured.pubmed_timeout_seconds,
                 tool_name=configured.pubmed_tool_name,
                 email=configured.pubmed_email,
+                rate_limiter=shared_pubmed_rate_limiter,
             ),
             pubmed_handler_timeout_seconds=(configured.pubmed_timeout_seconds * 2) + 1,
             clinical_trials_client=ClinicalTrialsClient(
@@ -112,6 +125,7 @@ async def runtime_resource_context(
             settings=configured,
             registry=registry,
             retrieval_service=shared_retrieval_service,
+            pubmed_rate_limiter=shared_pubmed_rate_limiter,
             pubmed_http_client=shared_pubmed_http_client,
             clinical_trials_http_client=shared_trials_http_client,
         )

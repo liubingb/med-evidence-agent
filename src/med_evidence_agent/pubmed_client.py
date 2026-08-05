@@ -6,7 +6,7 @@ import json
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Protocol
 
 import httpx
 from pydantic import ValidationError
@@ -16,6 +16,7 @@ from med_evidence_agent.models import (
     EvidenceSearchResult,
     EvidenceSource,
 )
+from med_evidence_agent.rate_limit import AsyncSlidingWindowRateLimiter
 from med_evidence_agent.tool_calling import (
     GET_SOURCE_METADATA_TOOL_NAME,
     SEARCH_PUBMED_TOOL_NAME,
@@ -25,6 +26,14 @@ from med_evidence_agent.tool_errors import SourceNotFoundError, ToolRegistryErro
 DEFAULT_PUBMED_BASE_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 PUBMED_RECORD_BASE_URL = "https://pubmed.ncbi.nlm.nih.gov"
 _PUBMED_SOURCE_ID_PATTERN = re.compile(r"^PMID-(\d+)$")
+NCBI_REQUESTS_PER_SECOND_WITHOUT_API_KEY = 3
+
+
+class PubMedRequestRateLimiter(Protocol):
+    """PubMed 每次 HTTP 请求取得配额所需的最小合同。"""
+
+    async def acquire(self) -> None:
+        """等待并取得一次请求许可。"""
 
 
 class PubMedClientError(ToolRegistryError):
@@ -101,6 +110,7 @@ class PubMedClient:
 
     测试可注入带 ``MockTransport`` 的 ``httpx.AsyncClient``。未注入时，
     每次 ``search`` 创建并关闭自己的客户端，避免应用请求泄漏连接资源。
+    每次 E-utilities HTTP 请求都先从同一 client 持有的限速器取得许可。
     """
 
     def __init__(
@@ -111,6 +121,7 @@ class PubMedClient:
         timeout_seconds: float = 10.0,
         tool_name: str = "med_evidence_agent",
         email: str | None = None,
+        rate_limiter: PubMedRequestRateLimiter | None = None,
     ) -> None:
         normalized_base_url = base_url.rstrip("/")
         normalized_tool_name = tool_name.strip()
@@ -129,6 +140,10 @@ class PubMedClient:
         self.timeout_seconds = timeout_seconds
         self.tool_name = normalized_tool_name
         self.email = normalized_email
+        self.rate_limiter = rate_limiter or AsyncSlidingWindowRateLimiter(
+            max_requests=NCBI_REQUESTS_PER_SECOND_WITHOUT_API_KEY,
+            window_seconds=1.0,
+        )
 
     async def search(self, query: str, *, limit: int) -> EvidenceSearchResult:
         """搜索公开 PubMed 记录并返回统一证据模型。"""
@@ -238,6 +253,7 @@ class PubMedClient:
         params: dict[str, str],
         tool_name: str = SEARCH_PUBMED_TOOL_NAME,
     ) -> httpx.Response:
+        await self.rate_limiter.acquire()
         try:
             response = await client.get(
                 f"{self.base_url}/{endpoint}",
