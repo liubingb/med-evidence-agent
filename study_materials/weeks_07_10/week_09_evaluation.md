@@ -1,5 +1,23 @@
 # 第 9 周：golden set、OpenAI Evals 思想与 pytest 参数化
 
+> 第一次看到这些词时，先读[基础概念与术语手册的 Golden set 专题](../00_foundations_and_glossary.md#二重点golden-set-到底是什么)。
+
+## 先用白话理解
+
+Golden set 可以先理解成一套“固定考卷”，每道题都经过人工核验，并写清允许的结果。系统代码、检索算法或配置变化后，
+让新旧版本回答同一套题，再由 grader 按相同规则判分。它的用途是发现回归和比较版本，不是训练模型，也不是缓存标准答案。
+
+在本项目中：
+
+- golden set 是题目和期望，文件为 `data/eval/golden_set_v1.jsonl`；
+- grader 是判分规则，例如检查预期 PMID 是否进入 top-k、终态是否允许、引用是否来自可信 observation；
+- metric 是判分后的统计值，例如 Hit@3、MRR 和通过率；
+- baseline 是某个已批准版本在这套题上的成绩单，不是题目本身。
+
+这份第 9 周资料写于历史路线规划阶段，下面的“首批 30 条”是当时的建议目标。当前主项目实际已经落地
+`golden-set-v1` 共 20 条：6 条本地检索、4 条证据不足和 10 条纯模拟医疗安全 case。实际合同和进度以
+`data/eval/golden_set_v1.jsonl`、`src/med_evidence_agent/golden_set.py` 与 `docs/project-status.md` 为准。
+
 ## 本周目标
 
 建立首批 30 条 `golden.jsonl`，让一个离线 RAG eval CLI 可以：
@@ -295,4 +313,3 @@ Top 5 失败原因应同时列出 count、case IDs 和对应策略版本，便�
 - [OpenAI Cookbook：Getting Started with OpenAI Evals（历史示例）](https://developers.openai.com/cookbook/examples/evaluation/getting_started_with_openai_evals)
 - [pytest：参数化 fixture 与测试函数](https://docs.pytest.org/en/stable/how-to/parametrize.html)
 - [BEIR 检索评估论文](https://arxiv.org/abs/2104.08663)
-
