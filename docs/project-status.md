@@ -14,13 +14,13 @@
   确定性本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合，以及
   FastAPI lifespan 共享运行资源、DeepSeek strict `finalize_analysis` 终态、受控 `/analyze/online` PubMed
   在线路径、预算账本读取或已确认 usage
-  追加失败时的 lifespan fail-closed、
+  追加失败时的 lifespan fail-closed、最终 AgentRun 摘要失败隔离、
   Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-AGENT-002`，新增固定一次 PubMed 检索、随后 strict 终态的
-  `POST /analyze/online`，不向模型或执行注册表暴露本地检索及其他工具。
-- 当前目标：让最终 AgentRun 脱敏摘要在已确认 usage 已成功落盘后追加失败时返回稳定错误，避免原始
-  `OSError` 形成通用 500，同时不误关仍可信的预算门禁。
+- 最近完成任务：`POST-MVP-OPS-010`，最终 AgentRun 脱敏摘要追加失败现在返回稳定 503，已落盘 usage 保持
+  不变且共享预算门禁继续可用。
+- 当前目标：收口不含已确认 usage 的 AgentDecision 错误元数据追加失败，避免本地 `OSError` 越过稳定 API
+  边界，同时不误关仍可信的预算门禁。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
@@ -44,7 +44,9 @@
   空行/非法 JSON/时间戳/record/usage 形状/Token、原文件不改写、并发等待者单次读取、零模型调用和脱敏
   503 已用临时 JSONL 与可控 Fake recorder 确定性验收；strict 终态工具 Schema、Thinking/非 Thinking
   `tool_choice` 和非法终态参数已用 `MockTransport` 验收；在线 PubMed-only 的两轮工具暴露、五条资源上限、
-  独立注册表、API 路由和输入前置拒绝已离线验收；Ruff、格式检查和全量 403 项
+  独立注册表、API 路由和输入前置拒绝已离线验收；最终 AgentRun 摘要写入失败、直接/工具后终态、已确认
+  usage 保留、API 脱敏 503 和后续请求继续通过共享门禁已用可控 Fake recorder 验收；Ruff、格式检查和全量
+  407 项
   测试通过；Docker
   locked build
   成功，最终容器 OpenAPI
@@ -336,6 +338,13 @@
   已用 `MockTransport`/Fake 验收，真实 HTTP 请求以 2 次模型调用、1 次在线工具执行发布 5 个已观察 PMID 并
   返回 200。已记录[受控在线 PubMed 接口决策](decisions/0029-controlled-online-pubmed-endpoint.md)；Ruff、格式、
   全量 403 项测试、四个 eval CLI、默认离线演示和真实接口验收通过。
+- 已完成 `POST-MVP-OPS-010`：新增独立 `AgentRunPersistenceError`；Agent Loop 结束且每轮已确认 usage 成功
+  落盘后，最终 `AgentRun` 脱敏摘要追加抛出的 `OSError` 现在转换为
+  `agent_run_persistence_failed`，`/analyze` 映射为不含底层消息或路径的 HTTP 503，不再形成通用 500 或模型
+  错误。该故障不调用预算门禁 fail-closed，不重试摘要，也不回滚、重复或补写 usage；直接终态、工具后终态、
+  安全 step metadata、API 映射和后续请求继续通过同一共享门禁已用可控 Fake recorder 验收。已记录
+  [最终 AgentRun 摘要失败隔离决策](decisions/0030-isolate-agent-run-summary-persistence-failure.md)；Ruff、格式、
+  全量 407 项测试、四个 eval CLI 和默认离线演示通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -346,18 +355,20 @@
 
 ## 尚未完成
 
-- Agent Loop 已完成且每轮已确认 usage 已成功落盘后，最终 `AgentRun` 脱敏摘要若追加失败，当前仍可能以底层
-  `OSError` 越过稳定应用错误边界并形成通用 500；该摘要不参与预算统计，不应误关仍可信的预算门禁。
+- DeepSeek 调用在未返回可确认 usage 前发生 HTTP、网络、timeout 或响应包错误时，若对应 AgentDecision
+  脱敏错误元数据追加又抛出 `OSError`，当前仍会越过稳定 API 错误边界；由于没有已确认 usage，该记录故障不应
+  误关仍可信的预算门禁。
 
 ## 下一次会话建议
 
-任务编号：`POST-MVP-OPS-010`
+任务编号：`POST-MVP-OPS-011`
 
-唯一下一步：让 `/analyze` 在 Agent Loop 已结束、各轮已确认 usage 已成功持久化，但最终 `AgentRun` 脱敏摘要
-追加失败时返回稳定、脱敏的非 500 错误；用可控 Fake recorder 覆盖成功终态、工具终态、摘要写入失败、API
-映射和后续请求仍可通过原共享预算门禁。不得重复或回滚已落盘 usage，不得把摘要失败误标为模型失败或关闭预算
-门禁，不得记录输入、答案、工具 observation、Prompt、reasoning、底层 I/O 消息或路径；本任务不扩展到
-`/structure`、历史 CLI、自动重试、外部数据库、分布式锁、云部署、MCP、编排系统或新的 Agent 框架。
+唯一下一步：让 `/analyze` 在 DeepSeek 调用未返回可确认 usage、已有稳定 HTTP/网络/timeout/响应包错误，但
+对应 AgentDecision 脱敏错误元数据追加失败时返回新的稳定、脱敏非 500 错误；用可控 Fake recorder 覆盖各类
+无 usage 模型错误、错误记录写入失败、API 映射和后续健康请求仍可通过原共享预算门禁。不得声明或估算 usage，
+不得重试模型或日志写入，不得把记录失败误作已确认 usage 丢失并关闭预算门禁，不得记录输入、响应、Prompt、
+reasoning、底层 I/O 消息或路径；本任务不扩展到 `/structure`、最终 AgentRun 摘要、携带合法 usage 的合同错误、
+外部数据库、分布式锁、云部署、MCP、编排系统或新的 Agent 框架。
 
 ## 已知风险与阻塞
 
@@ -367,8 +378,8 @@
 - 默认预算提高到 50000 后，单日潜在用量也随之提高；需要时通过环境变量主动调低。
 - HTTP 200 但本地决策合同失败时，合法 usage 已进入脱敏错误账本；预算账本读取或已确认 usage 追加失败会
   关闭当前 lifespan 的门禁，但该内存状态不跨重启、worker 或副本传播。请求已发送后的取消、usage
-  缺失/损坏、非法响应 JSON 或进程中断仍可能造成实际消耗无法对账；最终 AgentRun 摘要写入失败的稳定映射
-  尚待下一任务收口。
+  缺失/损坏、非法响应 JSON 或进程中断仍可能造成实际消耗无法对账；最终 AgentRun 摘要失败已稳定隔离且不
+  关闭门禁，无已确认 usage 的模型错误记录追加失败尚待下一任务收口。
 - `DEEPSEEK_MAX_TOKENS` 当前为 10240；较长输出会增加单次延迟与潜在费用，且不能替代 Tool Call 数量和
   终态 JSON 合同校验。
 - Thinking 默认开启且与最终内容共享 `DEEPSEEK_MAX_TOKENS`；Tool Call reasoning 在后续轮次又成为输入，

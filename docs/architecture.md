@@ -31,7 +31,7 @@ ToolRegistry → 参数校验 → timeout → 公开资料 handler
    ↓
 role=tool observation → 下一次模型决策
    ↓
-来源交叉验证 → AgentAnalysisResult + RunRecorder
+来源交叉验证 → AgentAnalysisResult + RunRecorder（摘要失败稳定 503，不关闭预算门禁）
 
 FastAPI POST /analyze/online
    ↓ 同一输入安全边界、共享预算门禁与 PubMed client/限速器
@@ -71,6 +71,12 @@ Tool Call。工具错误只以安全 observation 回传，最终 `answer` 的来
 异常。JSONL 不允许空行，每行和 usage 必须是对象；已确认 `total_tokens` 必须是非布尔的非负整数，即使记录不属于当天也
 不能忽略损坏值。门禁不会修复、删除、跳过或重写账本，也不估算缺失 usage。该读取失败状态与 usage 追加失败
 状态都只属于当前门禁实例，新 lifespan 会重新读取原账本并独立决定是否可用。
+
+Agent Loop 结束后，`AgentAnalyzer` 才追加不参与预算统计的 `AgentRun` 脱敏摘要。如果该次追加抛出 `OSError`，
+应用转换为独立的 `agent_run_persistence_failed` 并返回 HTTP 503；错误不归类为 DeepSeek 模型失败，也不包含
+输入、答案、工具 observation、Prompt、reasoning、底层 I/O 消息或路径。此前每轮已确认 usage 保持原样，
+不重复、回滚或补写；共享预算门禁不进入 fail-closed，后续请求仍按实际账本重新检查预算。当前不自动重试摘要
+写入，也不修复或重写账本。
 
 正式 Agent 默认通过 `DEEPSEEK_THINKING_ENABLED=true` 开启 Thinking，默认强度为 `high`，可显式关闭或将
 强度提高到 `max`。Thinking Tool Call 响应中的 `assistant.content` 与 `reasoning_content` 只保存在运行期
@@ -453,7 +459,8 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
 - `src/med_evidence_agent/agent_model.py`：基于 `httpx.AsyncClient` 的 DeepSeek 非流式决策适配，独立校验
   usage、单 Tool Call 或 strict `finalize_analysis` 终态，为合同失败保留已确认 usage，并保留 Thinking
   Tool Call 的内部回传上下文。
-- `src/med_evidence_agent/agent_service.py`：逐轮预算、模型元数据记录、Loop 调用与公开 API 响应装配。
+- `src/med_evidence_agent/agent_service.py`：逐轮预算、模型元数据记录、Loop 调用、最终脱敏摘要失败隔离与公开
+  API 响应装配。
 - `src/med_evidence_agent/public_tools.py`：四个可执行主项目工具合同的注册入口；连接真实 PubMed、ClinicalTrials.gov、
   按 PMID/NCT 分派的来源详情与本地检索 handler。
 - `src/med_evidence_agent/pubmed_client.py`：可注入的 NCBI ESearch/EFetch 异步客户端、按 PMID 直接记录查询、
@@ -511,7 +518,7 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
   strict schema、强制单工具或 `auto` 请求体、`ToolCall` 响应模型和首个调用提取。
 - `src/med_evidence_agent/tool_registry.py`：用冻结 `dataclass` 保存工具定义与超时，按精确名称查找白名单，校验 JSON 参数后限时执行异步 handler。
 - `src/med_evidence_agent/tool_errors.py`：无效 Tool Call、未知工具、非法参数、工具超时和后端不可用的稳定安全错误。
-- `src/med_evidence_agent/errors.py`：HTTP、超时、网络和响应错误的统一分类。
+- `src/med_evidence_agent/errors.py`：HTTP、超时、网络、响应与本地运行持久化错误的统一分类。
 - `src/med_evidence_agent/run_log.py`：不记录密钥、上游错误消息、完整 Prompt 或 Tool arguments 的本地 JSONL
   记录器，并严格校验后统计 UTC 每日成功调用及 Agent 响应合同错误中的已确认 Token。
 - `src/med_evidence_agent/__main__.py`：当前包启动与环境自检入口。

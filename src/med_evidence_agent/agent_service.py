@@ -16,6 +16,7 @@ from med_evidence_agent.agent_loop import (
 from med_evidence_agent.agent_model import AgentModelCall, DeepSeekAgentModel
 from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
 from med_evidence_agent.errors import (
+    AgentRunPersistenceError,
     DailyTokenBudgetExceeded,
     DeepSeekClientError,
     DeepSeekResponseError,
@@ -134,13 +135,16 @@ class AgentAnalyzer:
         step_logs = tuple(
             AgentStepResult.model_validate(step.to_record()) for step in run.step_logs
         )
-        self.recorder.record_agent_run(
-            status=run.status.value,
-            steps_used=run.steps_used,
-            tool_execution_count=run.tool_execution_count,
-            source_count=len(run.source_ids),
-            step_logs=[step.model_dump(exclude_none=True) for step in step_logs],
-        )
+        try:
+            self.recorder.record_agent_run(
+                status=run.status.value,
+                steps_used=run.steps_used,
+                tool_execution_count=run.tool_execution_count,
+                source_count=len(run.source_ids),
+                step_logs=[step.model_dump(exclude_none=True) for step in step_logs],
+            )
+        except OSError:
+            raise AgentRunPersistenceError() from None
         return AgentAnalysisResult(
             status=run.status,
             content=run.content,

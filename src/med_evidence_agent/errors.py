@@ -1,4 +1,4 @@
-"""把 HTTP、超时、网络和模型输出错误转换为稳定的项目错误。"""
+"""把外部调用与本地运行边界错误转换为稳定的项目错误。"""
 
 from typing import Any, ClassVar
 
@@ -147,6 +147,18 @@ class TokenUsagePersistenceError(DeepSeekClientError):
 
     def __init__(self) -> None:
         super().__init__("DeepSeek Token 用量无法安全持久化")
+
+    def to_record(self) -> dict[str, Any]:
+        return {"status": self.status, "error_type": type(self).__name__}
+
+
+class AgentRunPersistenceError(RuntimeError):
+    """Agent 已结束，但最终脱敏运行摘要无法持久化。"""
+
+    status: ClassVar[str] = "agent_run_persistence_failed"
+
+    def __init__(self) -> None:
+        super().__init__("Agent 运行摘要无法安全持久化")
 
     def to_record(self) -> dict[str, Any]:
         return {"status": self.status, "error_type": type(self).__name__}
