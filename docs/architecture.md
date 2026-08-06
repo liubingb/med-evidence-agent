@@ -7,7 +7,7 @@
 ```text
 FastAPI lifespan
    ├─ Settings + 版本化本地语料 → HybridRetrievalService（一次构建）
-   ├─ DeepSeek 每日 Token 预算门禁（共享；usage 追加失败时 fail-closed）
+   ├─ DeepSeek 每日 Token 预算门禁（共享；账本读/写失败时 fail-closed）
    ├─ PubMed AsyncClient + 3 req/s FIFO 限速器（共享）
    ├─ ClinicalTrials.gov AsyncClient（共享）
    └─ ToolRegistry（共享只读；shutdown 统一关闭 clients）
@@ -17,7 +17,7 @@ FastAPI POST /analyze
 AgentAnalyzer → AgentLoop（最多 3 次模型决策）
    ↓
 RecordedDecisionModel → 共享 AsyncDailyTokenBudgetGate
-   ↓ 原子预算检查 → DeepSeekAgentModel → 已确认 usage 记账或关闭门禁后释放
+   ↓ 原子账本读取/预算检查 → DeepSeekAgentModel → 已确认 usage 记账或关闭门禁后释放
    ↓
 Tool Call / answer / clarify / refuse
    ↓ Tool Call
@@ -35,6 +35,8 @@ role=tool observation → 下一次模型决策
 `POST /analyze` 已接入非流式异步 Agent Loop。每个 lifespan 构造一个共享、异步且可取消的每日 Token 预算
 门禁；一次模型决策从读取 UTC 当日已确认 usage、发起 DeepSeek 请求到把成功决策或本地合同失败响应中的
 合法 usage 追加到账本，始终处于同一临界区。并发请求在锁外等待，等待期间取消不会调用模型或占用预算；
+账本文件不可读、JSONL/时间戳损坏或已确认 Token 非法时，门禁会在模型调用前进入当前 lifespan 的独立
+fail-closed 状态，当前与后续请求只得到稳定脱敏 503，且不会重复读取或改写账本。
 模型错误会在释放门禁前写脱敏错误记录，后续调用重新读取账本。携带合法 usage 的成功或合同错误记录若因
 本地 I/O 无法追加，门禁会在仍持锁时进入当前 lifespan 的 fail-closed 状态；当前调用和后续等待者都得到稳定
 脱敏错误，等待者不会调用模型或重试写入。模型最多决策 3 次；第三次仍请求工具时不执行。工具错误只以安全
@@ -47,7 +49,12 @@ observation 回传，最终 `answer` 的来源 ID 必须来自此前可信工具
 独立校验 usage 与决策合同；Tool Call 或终态合同失败时，只有通过 `TokenUsage` 校验的 usage 会附加到不含
 响应正文的 `response_error` 并在持锁期间记账。已确认 usage 的追加失败会关闭当前门禁实例，但该内存状态不
 跨 lifespan、worker 或副本传播；新 lifespan 仍重新读取实际账本。usage 缺失/损坏、请求已发送后的取消、
-非法 JSON 或进程中断仍可能产生无法确认的 Token，继续作为账本低估风险保留。
+非法响应 JSON 或进程中断仍可能产生无法确认的 Token，继续作为账本低估风险保留。
+
+预算读取失败统一为 `token_budget_ledger_unavailable`，API 返回 HTTP 503；错误不包含路径、行内容或底层
+异常。JSONL 不允许空行，每行和 usage 必须是对象；已确认 `total_tokens` 必须是非布尔的非负整数，即使记录不属于当天也
+不能忽略损坏值。门禁不会修复、删除、跳过或重写账本，也不估算缺失 usage。该读取失败状态与 usage 追加失败
+状态都只属于当前门禁实例，新 lifespan 会重新读取原账本并独立决定是否可用。
 
 正式 Agent 默认通过 `DEEPSEEK_THINKING_ENABLED=true` 开启 Thinking，默认强度为 `high`，可显式关闭或将
 强度提高到 `max`。Thinking Tool Call 响应中的 `assistant.content` 与 `reasoning_content` 只保存在运行期
@@ -413,7 +420,7 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
 - `src/med_evidence_agent/settings.py`：项目级配置入口，读取密钥、模型、Thinking 开关/强度、超时、单次输出
   上限、每日 Token 预算和账本路径。
 - `src/med_evidence_agent/analyzer.py`：保留同步调用预算检查，并提供共享异步门禁，串行化 Agent 模型预算
-  检查、调用和已确认 usage 记账；追加失败时保存 lifespan 内存 fail-closed 状态。
+  账本读取、检查、调用和已确认 usage 记账；读取或追加失败时保存 lifespan 内存 fail-closed 状态。
 - `src/med_evidence_agent/api.py`：FastAPI `POST /analyze` 异步 Agent 入口与兼容的 `POST /structure` 单轮结构化入口。
 - `src/med_evidence_agent/runtime.py`：FastAPI lifespan 资源所有权、一次性本地索引、共享 DeepSeek 预算门禁、
   公开 HTTP clients 与 PubMed 进程内限速器、请求级 Analyzer 工厂、稳定启动失败和 shutdown 关闭合同。
@@ -480,7 +487,7 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
 - `src/med_evidence_agent/tool_errors.py`：无效 Tool Call、未知工具、非法参数、工具超时和后端不可用的稳定安全错误。
 - `src/med_evidence_agent/errors.py`：HTTP、超时、网络和响应错误的统一分类。
 - `src/med_evidence_agent/run_log.py`：不记录密钥、上游错误消息、完整 Prompt 或 Tool arguments 的本地 JSONL
-  记录器，并统计 UTC 每日成功调用及 Agent 响应合同错误中的已确认 Token。
+  记录器，并严格校验后统计 UTC 每日成功调用及 Agent 响应合同错误中的已确认 Token。
 - `src/med_evidence_agent/__main__.py`：当前包启动与环境自检入口。
 - `labs/sprint_01/first_api_call.py`：首次真实 API 调用实验，复用主项目模块。
 - `labs/sprint_01/pydantic_schema_demo.py`：离线 Schema 生成和合法/非法输出校验。

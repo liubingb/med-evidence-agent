@@ -9,6 +9,7 @@ from med_evidence_agent.deepseek_client import DeepSeekClient
 from med_evidence_agent.errors import (
     DailyTokenBudgetExceeded,
     DeepSeekClientError,
+    TokenBudgetLedgerError,
     TokenUsagePersistenceError,
 )
 from med_evidence_agent.models import EvidenceQueryResult
@@ -51,6 +52,12 @@ class AsyncDailyTokenBudgetGate:
         repr=False,
         compare=False,
     )
+    _budget_ledger_failed: asyncio.Event = field(
+        default_factory=asyncio.Event,
+        init=False,
+        repr=False,
+        compare=False,
+    )
 
     def fail_closed(self) -> TokenUsagePersistenceError:
         """标记当前 lifespan 的账本不再可信，并返回稳定脱敏错误。"""
@@ -63,10 +70,17 @@ class AsyncDailyTokenBudgetGate:
         async with self._lock:
             if self._usage_persistence_failed.is_set():
                 raise TokenUsagePersistenceError()
-            yield DailyTokenBudget(
-                recorder=self.recorder,
-                token_budget=self.token_budget,
-            ).ensure_available()
+            if self._budget_ledger_failed.is_set():
+                raise TokenBudgetLedgerError()
+            try:
+                tokens_used = DailyTokenBudget(
+                    recorder=self.recorder,
+                    token_budget=self.token_budget,
+                ).ensure_available()
+            except (OSError, ValueError):
+                self._budget_ledger_failed.set()
+                raise TokenBudgetLedgerError() from None
+            yield tokens_used
 
 
 @dataclass(frozen=True, slots=True)

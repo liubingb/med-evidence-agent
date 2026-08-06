@@ -15,6 +15,7 @@ from med_evidence_agent.errors import (
     DailyTokenBudgetExceeded,
     DeepSeekClientError,
     DeepSeekTimeoutError,
+    TokenBudgetLedgerError,
 )
 from med_evidence_agent.models import EvidenceQueryResult
 from med_evidence_agent.run_log import RunRecorder
@@ -103,6 +104,8 @@ async def analyze(
     try:
         result = analyzer.analyze(request.topic)
         return await result if isawaitable(result) else result
+    except TokenBudgetLedgerError as error:
+        raise HTTPException(status_code=503, detail=_safe_error_detail(error)) from error
     except DailyTokenBudgetExceeded as error:
         raise HTTPException(status_code=429, detail=_safe_error_detail(error)) from error
     except DeepSeekTimeoutError as error:

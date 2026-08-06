@@ -128,6 +128,18 @@ class DailyTokenBudgetExceeded(DeepSeekClientError):
         }
 
 
+class TokenBudgetLedgerError(DeepSeekClientError):
+    """预算账本无法安全读取，当前 lifespan 必须停止后续调用。"""
+
+    status = "token_budget_ledger_unavailable"
+
+    def __init__(self) -> None:
+        super().__init__("DeepSeek Token 预算账本无法安全读取")
+
+    def to_record(self) -> dict[str, Any]:
+        return {"status": self.status, "error_type": type(self).__name__}
+
+
 class TokenUsagePersistenceError(DeepSeekClientError):
     """已确认的模型用量无法持久化，当前 lifespan 必须停止后续调用。"""
 

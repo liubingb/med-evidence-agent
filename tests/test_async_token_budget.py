@@ -20,6 +20,7 @@ from med_evidence_agent.errors import (
     DeepSeekClientError,
     DeepSeekNetworkError,
     DeepSeekResponseError,
+    TokenBudgetLedgerError,
     TokenUsagePersistenceError,
 )
 from med_evidence_agent.models import TokenUsage
@@ -77,16 +78,22 @@ class ControlledRecorder:
     def __init__(
         self,
         *,
+        read_error: OSError | ValueError | None = None,
         fail_success_write: bool = False,
         fail_confirmed_error_write: bool = False,
     ) -> None:
+        self.read_error = read_error
         self.fail_success_write = fail_success_write
         self.fail_confirmed_error_write = fail_confirmed_error_write
+        self.read_attempts = 0
         self.success_write_attempts = 0
         self.error_write_attempts = 0
         self.records: list[dict[str, object]] = []
 
     def total_tokens_for_date(self) -> int:
+        self.read_attempts += 1
+        if self.read_error is not None:
+            raise self.read_error
         return 0
 
     def record_agent_model_success(self, **record: object) -> dict[str, object]:
@@ -443,3 +450,80 @@ async def test_usage_persistence_failure_state_is_isolated_between_gates() -> No
     assert second_client.call_count == 1
     assert healthy_recorder.success_write_attempts == 1
     assert len(healthy_recorder.records) == 1
+
+
+@pytest.mark.parametrize(
+    "serialized",
+    [
+        "{private-invalid-json\n",
+        json.dumps(
+            {
+                "started_at": "private-invalid-timestamp",
+                "status": "success",
+                "usage": {"total_tokens": 5},
+            }
+        )
+        + "\n",
+        json.dumps(
+            {
+                "started_at": datetime.now(UTC).isoformat(),
+                "status": "success",
+                "usage": {"total_tokens": -1},
+            }
+        )
+        + "\n",
+    ],
+    ids=("invalid-json", "invalid-timestamp", "invalid-total"),
+)
+async def test_damaged_budget_ledger_blocks_model_without_rewriting(
+    tmp_path: Path,
+    serialized: str,
+) -> None:
+    path = tmp_path / "private-damaged-ledger.jsonl"
+    path.write_text(serialized, encoding="utf-8")
+    recorder = RunRecorder(path)
+    gate = AsyncDailyTokenBudgetGate(recorder=recorder, token_budget=100)
+    client = ControlledAgentClient(result=_terminal_call("req-must-not-run", 1))
+
+    with pytest.raises(TokenBudgetLedgerError) as caught:
+        await _recorded_model(recorder, gate, client).decide(
+            [{"role": "user", "content": "private-prompt"}]
+        )
+
+    assert caught.value.to_record() == {
+        "status": "token_budget_ledger_unavailable",
+        "error_type": "TokenBudgetLedgerError",
+    }
+    assert "private" not in str(caught.value)
+    assert client.call_count == 0
+    assert path.read_text(encoding="utf-8") == serialized
+
+
+@pytest.mark.parametrize("error_type", [OSError, ValueError])
+async def test_budget_ledger_failure_closes_gate_for_concurrent_waiters(
+    error_type: type[OSError] | type[ValueError],
+) -> None:
+    recorder = ControlledRecorder(read_error=error_type("private-ledger-detail"))
+    gate = AsyncDailyTokenBudgetGate(  # type: ignore[arg-type]
+        recorder=recorder,
+        token_budget=100,
+    )
+    first_client = ControlledAgentClient(result=_terminal_call("req-first-must-not-run", 1))
+    second_client = ControlledAgentClient(result=_terminal_call("req-second-must-not-run", 1))
+
+    results = await asyncio.gather(
+        _recorded_model(recorder, gate, first_client).decide(
+            [{"role": "user", "content": "private-first"}]
+        ),
+        _recorded_model(recorder, gate, second_client).decide(
+            [{"role": "user", "content": "private-second"}]
+        ),
+        return_exceptions=True,
+    )
+
+    assert all(isinstance(result, TokenBudgetLedgerError) for result in results)
+    assert all("private" not in str(result) for result in results)
+    assert recorder.read_attempts == 1
+    assert recorder.success_write_attempts == 0
+    assert recorder.error_write_attempts == 0
+    assert first_client.call_count == second_client.call_count == 0

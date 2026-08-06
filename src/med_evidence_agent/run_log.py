@@ -137,24 +137,36 @@ class RunRecorder:
             start=1,
         ):
             if not line.strip():
-                continue
+                raise ValueError(f"运行日志第 {line_number} 行无法用于预算统计")
             try:
                 record = json.loads(line)
+                if not isinstance(record, dict):
+                    raise TypeError("运行日志记录必须是对象")
                 started_at = datetime.fromisoformat(record["started_at"])
                 usage = record.get("usage", {})
+                if not isinstance(usage, dict):
+                    raise TypeError("运行日志 usage 必须是对象")
                 total_tokens = usage.get("total_tokens", 0)
-            except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
+            except (
+                json.JSONDecodeError,
+                KeyError,
+                OverflowError,
+                TypeError,
+                ValueError,
+            ) as error:
                 raise ValueError(f"运行日志第 {line_number} 行无法用于预算统计") from error
 
             if started_at.tzinfo is None:
                 started_at = started_at.replace(tzinfo=UTC)
-            if (
-                self._has_confirmed_usage(record)
-                and started_at.astimezone(UTC).date() == expected_date
-            ):
-                if not isinstance(total_tokens, int) or isinstance(total_tokens, bool):
+            if self._has_confirmed_usage(record):
+                if (
+                    not isinstance(total_tokens, int)
+                    or isinstance(total_tokens, bool)
+                    or total_tokens < 0
+                ):
                     raise ValueError(f"运行日志第 {line_number} 行的 total_tokens 非法")
-                total += total_tokens
+                if started_at.astimezone(UTC).date() == expected_date:
+                    total += total_tokens
         return total
 
     @staticmethod
