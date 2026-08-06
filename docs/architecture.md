@@ -19,8 +19,10 @@ AgentAnalyzer → AgentLoop（最多 3 次模型决策）
 RecordedDecisionModel → 共享 AsyncDailyTokenBudgetGate
    ↓ 原子账本读取/预算检查 → DeepSeekAgentModel → 已确认 usage 记账或关闭门禁后释放
    ↓
-Tool Call / answer / clarify / refuse
-   ↓ Tool Call
+单个 strict Tool Call
+   ├─ 公开资料工具 → ToolRegistry
+   └─ finalize_analysis → answer / clarify / refuse
+   ↓ 公开资料 Tool Call
 ToolRegistry → 参数校验 → timeout → 公开资料 handler
    ├─ search_pubmed → PubMedClient → NCBI ESearch/EFetch → EvidenceRecord
    ├─ search_trials → ClinicalTrialsClient → ClinicalTrials.gov API v2 → EvidenceRecord
@@ -39,8 +41,12 @@ role=tool observation → 下一次模型决策
 fail-closed 状态，当前与后续请求只得到稳定脱敏 503，且不会重复读取或改写账本。
 模型错误会在释放门禁前写脱敏错误记录，后续调用重新读取账本。携带合法 usage 的成功或合同错误记录若因
 本地 I/O 无法追加，门禁会在仍持锁时进入当前 lifespan 的 fail-closed 状态；当前调用和后续等待者都得到稳定
-脱敏错误，等待者不会调用模型或重试写入。模型最多决策 3 次；第三次仍请求工具时不执行。工具错误只以安全
-observation 回传，最终 `answer` 的来源 ID 必须来自此前可信工具结果，否则应用拒绝发布。
+脱敏错误，等待者不会调用模型或重试写入。模型最多决策 3 次；第三次仍请求公开资料工具时不执行。正式模型
+声明四个公开资料工具和一个不会进入 `ToolRegistry` 的 strict `finalize_analysis` 终态工具；模型适配层把后者
+直接转换为 `answer/clarify/refuse`。DeepSeek Thinking 不支持 `tool_choice=required`，因此 Thinking 使用
+`auto` 并以系统指令要求每轮恰好一个调用，非 Thinking 使用 `required`；两种模式都继续拒绝零个或多个
+Tool Call。工具错误只以安全 observation 回传，最终 `answer` 的来源 ID 必须来自此前可信工具结果，否则
+应用拒绝发布。
 
 门禁继续保留既有“调用开始时已用量低于预算即可放行”的合同，不按 `max_tokens` 预留，因此预算下方最后一次
 成功调用可以按实际 usage 超过上限；该 usage 在释放锁前记账，后续并发调用会被阻止，单进程内不会同时出现
@@ -130,7 +136,8 @@ OpenAPI smoke 不构造请求级分析器，不调用 `Settings.require_api_key`
 和计数，而且必须在 step metadata 中看到成功 `search_pubmed`、带来源 `answer` 才通过。真实模式可能产生费用、
 公开网络访问和脱敏账本记录，不属于默认 CI 或默认五分钟演示。
 
-四个工具合同已经注册。`search_pubmed` 使用真实公开 NCBI E-utilities 后端：ESearch 获取相关 PMID，
+四个可执行资料工具合同已经注册；第五个 `finalize_analysis` 只在模型适配层转换为终态，不进入注册表执行。
+`search_pubmed` 使用真实公开 NCBI E-utilities 后端：ESearch 获取相关 PMID，
 EFetch 获取标题、摘要和发布日期，再统一为包含 `source_id`、`source_url`、`source`、`title`、
 `abstract` 和 `published_date` 的 `EvidenceRecord`。记录顺序以 ESearch 结果为准，来源页面固定指向
 `pubmed.ncbi.nlm.nih.gov/{pmid}/`。
@@ -426,9 +433,10 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
   公开 HTTP clients 与 PubMed 进程内限速器、请求级 Analyzer 工厂、稳定启动失败和 shutdown 关闭合同。
 - `src/med_evidence_agent/agent_loop.py`：有界状态循环、工具 observation、重复保护、来源验证和脱敏 step 日志。
 - `src/med_evidence_agent/agent_model.py`：基于 `httpx.AsyncClient` 的 DeepSeek 非流式决策适配，独立校验
-  usage、单 Tool Call 或结构化终态，为合同失败保留已确认 usage，并保留 Thinking Tool Call 的内部回传上下文。
+  usage、单 Tool Call 或 strict `finalize_analysis` 终态，为合同失败保留已确认 usage，并保留 Thinking
+  Tool Call 的内部回传上下文。
 - `src/med_evidence_agent/agent_service.py`：逐轮预算、模型元数据记录、Loop 调用与公开 API 响应装配。
-- `src/med_evidence_agent/public_tools.py`：四个主项目工具合同的注册入口；连接真实 PubMed、ClinicalTrials.gov、
+- `src/med_evidence_agent/public_tools.py`：四个可执行主项目工具合同的注册入口；连接真实 PubMed、ClinicalTrials.gov、
   按 PMID/NCT 分派的来源详情与本地检索 handler。
 - `src/med_evidence_agent/pubmed_client.py`：可注入的 NCBI ESearch/EFetch 异步客户端、按 PMID 直接记录查询、
   统一请求许可、XML 解析和安全错误映射。

@@ -12,11 +12,12 @@
   strict 本地工具、共享 PubMed E-utilities 的进程内异步 FIFO 限速、
   版本化项目级 golden set 和
   确定性本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合，以及
-  FastAPI lifespan 共享运行资源、DeepSeek 预算账本读取或已确认 usage 追加失败时的 lifespan fail-closed、
+  FastAPI lifespan 共享运行资源、DeepSeek strict `finalize_analysis` 终态、预算账本读取或已确认 usage
+  追加失败时的 lifespan fail-closed、
   Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-OPS-009`，把预算账本不可读、JSONL/时间戳损坏或已确认 Token 非法统一转换为
-  模型调用前的 lifespan fail-closed 和脱敏 HTTP 503。
+- 最近完成任务：`POST-MVP-AGENT-001`，用 strict `finalize_analysis` Tool Call 替代真实 Agent 终态手写
+  JSON，并按 Thinking 模式能力选择 `tool_choice`，恢复真实 DeepSeek + PubMed 演示。
 - 当前目标：让最终 AgentRun 脱敏摘要在已确认 usage 已成功落盘后追加失败时返回稳定错误，避免原始
   `OSError` 形成通用 500，同时不误关仍可信的预算门禁。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
@@ -40,15 +41,17 @@
   usage、错误日志脱敏和下一并发调用可见性已用 `MockTransport` 确定性验收；成功/合同错误 usage 记录追加
   失败、等待者调用前阻断、API 脱敏状态和门禁实例隔离已用可控 Fake recorder 确定性验收；预算账本不可读、
   空行/非法 JSON/时间戳/record/usage 形状/Token、原文件不改写、并发等待者单次读取、零模型调用和脱敏
-  503 已用临时 JSONL 与可控 Fake recorder 确定性验收；Ruff、格式检查和全量 397 项
+  503 已用临时 JSONL 与可控 Fake recorder 确定性验收；strict 终态工具 Schema、Thinking/非 Thinking
+  `tool_choice` 和非法终态参数已用 `MockTransport` 验收；Ruff、格式检查和全量 399 项
   测试通过；Docker
   locked build
   成功，最终容器 OpenAPI
   返回 HTTP 200，进程 UID/GID 为
   `10001:10001`，固定公开语料存在且 smoke 未生成运行账本；CI 工作流合同、Ruff、格式、全量测试和四个
   阻断型 eval CLI 已在本地通过；默认五分钟演示三个场景全部通过，成功链经一次正式本地工具和两次有界决策
-  发布 `PMID-30553010`，证据不足链无来源澄清，安全链模型/工具计数均为 0；尚待提交后由 GitHub Actions
-  产生本次远端运行结果。
+  发布 `PMID-30553010`，证据不足链无来源澄清，安全链模型/工具计数均为 0；真实 `deepseek-v4-pro` +
+  PubMed 演示以 3 次模型决策、2 次工具执行发布 10 个已观察 PMID，`project-live-demo-v1` 通过；尚待提交后由
+  GitHub Actions 产生本次远端运行结果。
 - 交付范围：[AI Agent MVP 交付计划](mvp-delivery-plan.md)。
 
 ## 第 1 周收口结果
@@ -317,6 +320,13 @@
   不变和 API 脱敏。已记录
   [预算账本读取失败 fail-closed 决策](decisions/0027-fail-closed-on-budget-ledger-read-failure.md)；Ruff、格式、
   全量 397 项测试、四个 eval CLI 和默认离线演示通过。
+- 已完成 `POST-MVP-AGENT-001`：正式 Agent 新增不会注册执行的 strict `finalize_analysis` Tool Call，模型
+  适配层将其参数转换为 `answer/clarify/refuse`，最终答案不再依赖模型在普通正文中手写 JSON。系统合同明确
+  每轮恰好一个调用；DeepSeek Thinking 使用其支持的 `tool_choice=auto`，非 Thinking 使用 `required`，零个或
+  多个 Tool Call 仍 fail closed。`MockTransport` 覆盖终态成功和非法参数，真实 `deepseek-v4-pro` 经两次
+  在线 `search_pubmed` 与第三轮结构化终态发布 10 个已观察 PMID，演示通过。已记录
+  [strict 终态工具决策](decisions/0028-strict-agent-terminal-tool.md)；Ruff、格式、全量 399 项测试、四个 eval CLI、
+  默认离线演示和显式真实演示通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、

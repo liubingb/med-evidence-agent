@@ -54,7 +54,8 @@
 ## 当前进度
 
 - [x] 有界异步 Agent Loop、工具白名单、参数校验、timeout/取消和重复调用保护；
-- [x] DeepSeek 非流式异步模型适配、可配置 Thinking、多轮 reasoning 回传、逐轮预算和安全运行记录；
+- [x] DeepSeek 非流式异步模型适配、可配置 Thinking、多轮 reasoning 回传、strict 结构化终态、逐轮预算和
+  安全运行记录；
 - [x] FastAPI `/analyze` 接入 Agent 主链；
 - [x] 18 条主项目集成用例，覆盖正常、异常、安全、本地 RAG 和 trace 回放；
 - [x] Ruff、格式检查和全量回归通过；

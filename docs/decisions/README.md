@@ -39,3 +39,4 @@ NNNN-short-title.md
 - [0025：对账 DeepSeek 决策合同错误中的合法 usage](0025-account-valid-usage-on-agent-contract-errors.md)
 - [0026：已确认 usage 追加失败时关闭 lifespan 模型门禁](0026-fail-closed-on-confirmed-usage-persistence-failure.md)
 - [0027：预算账本读取失败时关闭 lifespan 模型门禁](0027-fail-closed-on-budget-ledger-read-failure.md)
+- [0028：用 strict 终态工具完成 Agent 决策](0028-strict-agent-terminal-tool.md)

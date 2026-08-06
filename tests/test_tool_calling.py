@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from med_evidence_agent.tool_calling import (
+    FINALIZE_ANALYSIS_TOOL_NAME,
     GET_SOURCE_METADATA_TOOL_NAME,
     SEARCH_LOCAL_EVIDENCE_TOOL_NAME,
     SEARCH_PUBMED_TOOL_NAME,
@@ -18,6 +19,8 @@ from med_evidence_agent.tool_calling import (
     build_search_pubmed_tool_payload,
     build_tool_selection_payload,
     extract_first_tool_call,
+    finalize_analysis_parameters_schema,
+    finalize_analysis_tool_definition,
     get_source_metadata_tool_definition,
     search_local_evidence_parameters_schema,
     search_local_evidence_tool_definition,
@@ -82,14 +85,28 @@ def test_auto_selection_payload_declares_all_three_tools() -> None:
     assert all(tool["function"]["strict"] is True for tool in payload["tools"])
 
 
-def test_agent_declares_strict_local_evidence_tool_in_addition_to_legacy_tools() -> None:
+def test_agent_declares_strict_local_evidence_and_terminal_tools() -> None:
     definitions = agent_tool_definitions()
     local_definition = search_local_evidence_tool_definition()
+    terminal_definition = finalize_analysis_tool_definition()
 
-    assert len(definitions) == 4
+    assert len(definitions) == 5
     assert local_definition in definitions
+    assert terminal_definition in definitions
     assert local_definition["function"]["name"] == SEARCH_LOCAL_EVIDENCE_TOOL_NAME
     assert local_definition["function"]["strict"] is True
+    assert terminal_definition["function"]["name"] == FINALIZE_ANALYSIS_TOOL_NAME
+    assert terminal_definition["function"]["strict"] is True
+
+
+def test_terminal_tool_schema_is_strict_compatible() -> None:
+    schema = finalize_analysis_parameters_schema()
+
+    assert set(schema["properties"]) == {"status", "content", "source_ids"}
+    assert set(schema["required"]) == set(schema["properties"])
+    assert schema["additionalProperties"] is False
+    assert schema["properties"]["status"]["enum"] == ["answer", "clarify", "refuse"]
+    assert not {"minLength", "maxLength", "minItems", "maxItems"}.intersection(_nested_keys(schema))
 
 
 def test_local_evidence_schema_matches_bounded_local_arguments_model() -> None:

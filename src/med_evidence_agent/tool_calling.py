@@ -13,6 +13,7 @@ SEARCH_PUBMED_TOOL_NAME = "search_pubmed"
 SEARCH_TRIALS_TOOL_NAME = "search_trials"
 GET_SOURCE_METADATA_TOOL_NAME = "get_source_metadata"
 SEARCH_LOCAL_EVIDENCE_TOOL_NAME = "search_local_evidence"
+FINALIZE_ANALYSIS_TOOL_NAME = "finalize_analysis"
 
 
 class SearchPubMedArgs(BaseModel):
@@ -211,6 +212,38 @@ def search_local_evidence_parameters_schema() -> dict[str, Any]:
     }
 
 
+def finalize_analysis_parameters_schema() -> dict[str, Any]:
+    """返回 Agent 终态工具的 strict 兼容参数 Schema。"""
+    return {
+        "type": "object",
+        "properties": {
+            "status": {
+                "type": "string",
+                "description": "Final agent status.",
+                "enum": ["answer", "clarify", "refuse"],
+            },
+            "content": {
+                "type": "string",
+                "description": (
+                    "Final public medical evidence summary, clarification request, or refusal."
+                ),
+            },
+            "source_ids": {
+                "type": "array",
+                "description": (
+                    "Canonical source IDs observed in tool results; empty for clarify or refuse."
+                ),
+                "items": {
+                    "type": "string",
+                    "pattern": EVIDENCE_SOURCE_ID_PATTERN,
+                },
+            },
+        },
+        "required": ["status", "content", "source_ids"],
+        "additionalProperties": False,
+    }
+
+
 def search_pubmed_tool_definition() -> dict[str, Any]:
     """返回一个不执行工具、只供请求声明使用的 strict 工具定义。"""
     return {
@@ -272,6 +305,22 @@ def search_local_evidence_tool_definition() -> dict[str, Any]:
     }
 
 
+def finalize_analysis_tool_definition() -> dict[str, Any]:
+    """返回只供模型提交结构化终态、不会进入工具注册表执行的 strict 工具。"""
+    return {
+        "type": "function",
+        "function": {
+            "name": FINALIZE_ANALYSIS_TOOL_NAME,
+            "description": (
+                "Finish the agent run with exactly one answer, clarification, or refusal. "
+                "Use only source IDs that appeared in prior tool results."
+            ),
+            "strict": True,
+            "parameters": finalize_analysis_parameters_schema(),
+        },
+    }
+
+
 def all_tool_definitions() -> list[dict[str, Any]]:
     """返回第 2 周离线 Demo 提供给模型选择的三个工具。"""
     return [
@@ -282,8 +331,12 @@ def all_tool_definitions() -> list[dict[str, Any]]:
 
 
 def agent_tool_definitions() -> list[dict[str, Any]]:
-    """返回正式有界 Agent Loop 可选择的全部 strict 工具。"""
-    return [*all_tool_definitions(), search_local_evidence_tool_definition()]
+    """返回正式 Agent 可选择的公开资料工具和结构化终态工具。"""
+    return [
+        *all_tool_definitions(),
+        search_local_evidence_tool_definition(),
+        finalize_analysis_tool_definition(),
+    ]
 
 
 def build_search_pubmed_tool_payload(

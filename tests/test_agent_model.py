@@ -12,7 +12,11 @@ from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
 from med_evidence_agent.errors import DeepSeekResponseError
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.settings import Settings
-from med_evidence_agent.tool_calling import SEARCH_PUBMED_TOOL_NAME, SearchPubMedArgs
+from med_evidence_agent.tool_calling import (
+    FINALIZE_ANALYSIS_TOOL_NAME,
+    SEARCH_PUBMED_TOOL_NAME,
+    SearchPubMedArgs,
+)
 from med_evidence_agent.tool_registry import ToolDefinition, ToolRegistry
 
 
@@ -80,17 +84,27 @@ def terminal_response(request: httpx.Request) -> httpx.Response:
             "model": "deepseek-v4-flash",
             "choices": [
                 {
-                    "finish_reason": "stop",
+                    "finish_reason": "tool_calls",
                     "message": {
                         "reasoning_content": "reasoning-private-marker-terminal",
-                        "content": json.dumps(
+                        "content": None,
+                        "tool_calls": [
                             {
-                                "status": "answer",
-                                "content": "基于公开来源的固定测试总结。",
-                                "source_ids": ["PMID-12345678"],
+                                "id": "call-thinking-final-001",
+                                "type": "function",
+                                "function": {
+                                    "name": FINALIZE_ANALYSIS_TOOL_NAME,
+                                    "arguments": json.dumps(
+                                        {
+                                            "status": "answer",
+                                            "content": "基于公开来源的固定测试总结。",
+                                            "source_ids": ["PMID-12345678"],
+                                        },
+                                        ensure_ascii=False,
+                                    ),
+                                },
                             },
-                            ensure_ascii=False,
-                        ),
+                        ],
                     },
                 }
             ],
@@ -196,6 +210,16 @@ async def test_thinking_tool_call_preserves_reasoning_and_records_only_token_cou
     assert result.usage.reasoning_tokens == 17
     assert payloads[0]["thinking"] == {"type": "enabled"}
     assert payloads[0]["reasoning_effort"] == "high"
+    assert payloads[0]["tool_choice"] == "auto"
+    assert "每一轮必须且只能调用一个工具" in payloads[0]["messages"][0]["content"]
+    assert "finalize_analysis" in payloads[0]["messages"][0]["content"]
+    assert {tool["function"]["name"] for tool in payloads[0]["tools"]} == {
+        "search_pubmed",
+        "search_trials",
+        "get_source_metadata",
+        "search_local_evidence",
+        FINALIZE_ANALYSIS_TOOL_NAME,
+    }
     assistant_message = payloads[1]["messages"][2]
     assert assistant_message["content"] == "我会先检索公开资料。"
     assert assistant_message["reasoning_content"] == "reasoning-private-marker-first-turn"
@@ -203,6 +227,28 @@ async def test_thinking_tool_call_preserves_reasoning_and_records_only_token_cou
     assert '"reasoning_tokens": 8' in serialized_log
     assert '"reasoning_tokens": 9' in serialized_log
     assert "reasoning-private-marker" not in serialized_log
+
+
+async def test_terminal_tool_rejects_invalid_payload() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        response = terminal_response(request)
+        payload = response.json()
+        payload["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = json.dumps(
+            {
+                "status": "answer",
+                "content": "缺少来源。",
+                "source_ids": [],
+            },
+            ensure_ascii=False,
+        )
+        return httpx.Response(200, json=payload, request=request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
+        client = DeepSeekAgentModel(make_settings(), http_client=http_client)
+        with pytest.raises(DeepSeekResponseError) as caught:
+            await client.create_decision([{"role": "user", "content": "公开医学证据"}])
+
+    assert caught.value.response_error_code == "invalid_terminal_tool_payload"
 
 
 async def test_thinking_tool_call_requires_reasoning_content() -> None:
@@ -243,6 +289,7 @@ async def test_disabled_thinking_omits_effort_and_accepts_tool_call_without_reas
     def handler(request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
         assert payload["thinking"] == {"type": "disabled"}
+        assert payload["tool_choice"] == "required"
         assert "reasoning_effort" not in payload
         return tool_call_response(request, include_reasoning=False)
 

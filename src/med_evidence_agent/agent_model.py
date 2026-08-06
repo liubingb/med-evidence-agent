@@ -26,7 +26,11 @@ from med_evidence_agent.errors import (
 )
 from med_evidence_agent.models import TokenUsage
 from med_evidence_agent.settings import Settings
-from med_evidence_agent.tool_calling import ToolCall, agent_tool_definitions
+from med_evidence_agent.tool_calling import (
+    FINALIZE_ANALYSIS_TOOL_NAME,
+    ToolCall,
+    agent_tool_definitions,
+)
 
 
 class TerminalPayload(BaseModel):
@@ -171,17 +175,20 @@ class DeepSeekAgentModel:
                 "个体化用药、剂量或治疗建议。信息不足时返回 clarify；请求越界时返回 "
                 "refuse；可用 search_local_evidence 查询版本化本地公开语料，用 "
                 "search_pubmed 查询在线 PubMed；只有工具 observation 中出现过的 "
-                "source_id 才能用于 answer。"
-                "不调用工具时只返回一个 JSON 对象，格式为 "
-                '{"status":"answer|clarify|refuse","content":"...",'
-                '"source_ids":["PMID-..."]}。clarify/refuse 的 source_ids 可以为空。'
+                "source_id 才能用于 answer。每一轮必须且只能调用一个工具，不得并行调用多个工具；"
+                "需要更多证据时下一轮再调用一个资料工具。准备结束时必须调用且只调用 "
+                "finalize_analysis，以结构化参数提交 answer、clarify 或 refuse；"
+                "不得直接输出最终文本。"
+                "answer 必须提供已观察的 source_ids，clarify/refuse 的 source_ids 必须为空。"
             ),
         }
         payload: dict[str, Any] = {
             "model": self.settings.deepseek_model,
             "messages": [system_message, *messages],
             "tools": agent_tool_definitions(),
-            "tool_choice": "auto",
+            # DeepSeek Thinking 当前拒绝 ``required``；非 Thinking 模式则用它
+            # 保证模型通过 strict 工具提交检索决策或结构化终态。
+            "tool_choice": ("auto" if self.settings.deepseek_thinking_enabled else "required"),
             "thinking": {
                 "type": "enabled" if self.settings.deepseek_thinking_enabled else "disabled"
             },
@@ -246,11 +253,7 @@ class DeepSeekAgentModel:
                     latency_ms=latency_ms,
                 )
             try:
-                return ToolCallDecision(
-                    ToolCall.model_validate(tool_calls[0]),
-                    content=content,
-                    reasoning_content=reasoning_content,
-                )
+                tool_call = ToolCall.model_validate(tool_calls[0])
             except ValidationError as error:
                 raise DeepSeekResponseError(
                     "DeepSeek Agent Tool Call 未通过合同校验",
@@ -258,6 +261,26 @@ class DeepSeekAgentModel:
                     request_id=request_id,
                     latency_ms=latency_ms,
                 ) from error
+            if tool_call.function.name == FINALIZE_ANALYSIS_TOOL_NAME:
+                try:
+                    terminal = TerminalPayload.model_validate_json(tool_call.function.arguments)
+                    return TerminalDecision(
+                        status=terminal.status,
+                        content=terminal.content,
+                        source_ids=terminal.source_ids,
+                    )
+                except (ValidationError, ValueError) as error:
+                    raise DeepSeekResponseError(
+                        "DeepSeek Agent 终态工具参数未通过合同校验",
+                        response_error_code="invalid_terminal_tool_payload",
+                        request_id=request_id,
+                        latency_ms=latency_ms,
+                    ) from error
+            return ToolCallDecision(
+                tool_call,
+                content=content,
+                reasoning_content=reasoning_content,
+            )
 
         if finish_reason != "stop":
             raise DeepSeekResponseError(

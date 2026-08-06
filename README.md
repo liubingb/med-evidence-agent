@@ -20,7 +20,8 @@
 - Python 3.12、locked sync、Ruff、格式、全量测试和四层离线 eval 的 GitHub Actions 门禁；
 - 一条命令运行、不读 Key 且不联网的 5 分钟三场景项目演示；
 - 最多 3 次模型决策的有界 Agent Loop；
-- strict Tool Call 合同、Pydantic 参数校验和工具白名单；
+- 四个公开资料工具与 `finalize_analysis` 结构化终态工具的 strict Tool Call 合同、Pydantic 参数校验和
+  工具白名单；
 - 工具 timeout、任务取消、重复调用保护和最大步数保护；
 - DeepSeek 逐轮 Token 预算、同 lifespan 可取消原子门禁、响应合同失败的已确认 usage 对账、账本读取/追加
   失败 fail-closed 与脱敏运行记录；
@@ -176,6 +177,9 @@ uv run --locked python scripts/demo.py --live
 `--live` 会读取 `.env`，调用真实 DeepSeek，并要求模型通过 `search_pubmed` 访问 NCBI；它可能产生 Token 费用和
 公开网络请求，也会按现有配置写入脱敏运行账本。默认主题可以用 `--topic` 替换，但只允许公开医学证据主题。
 真实报告只有在成功执行 PubMed、得到带来源 `answer` 时通过；网络、预算、配置和模型响应故障返回脱敏非零状态。
+DeepSeek Thinking 模式使用 `tool_choice=auto`，非 Thinking 模式使用 `tool_choice=required`；两种模式都要求每轮
+恰好一个调用，并通过 strict `finalize_analysis` 提交最终 `answer/clarify/refuse`，不依赖模型在自然语言正文中
+手写终态 JSON。
 
 ## Docker 运行
 
