@@ -15,7 +15,11 @@ from med_evidence_agent.agent_loop import (
 )
 from med_evidence_agent.agent_model import AgentModelCall, DeepSeekAgentModel
 from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
-from med_evidence_agent.errors import DailyTokenBudgetExceeded, DeepSeekClientError
+from med_evidence_agent.errors import (
+    DailyTokenBudgetExceeded,
+    DeepSeekClientError,
+    DeepSeekResponseError,
+)
 from med_evidence_agent.models import CompletionTokenDetails, TokenUsage
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.tool_registry import ToolRegistry
@@ -70,17 +74,27 @@ class RecordedDecisionModel:
                 try:
                     call = await self.client.create_decision(messages)
                 except DeepSeekClientError as error:
-                    self.recorder.record_agent_model_error(error)
+                    try:
+                        self.recorder.record_agent_model_error(error)
+                    except OSError:
+                        if isinstance(error, DeepSeekResponseError) and error.usage is not None:
+                            raise self.budget_gate.fail_closed() from None
+                        raise
                     raise
-                self.recorder.record_agent_model_success(
-                    request_id=call.request_id,
-                    model=call.model,
-                    latency_ms=call.latency_ms,
-                    usage=call.usage.model_dump(exclude_none=True),
-                    decision_type=(
-                        "tool_call" if isinstance(call.decision, ToolCallDecision) else "terminal"
-                    ),
-                )
+                try:
+                    self.recorder.record_agent_model_success(
+                        request_id=call.request_id,
+                        model=call.model,
+                        latency_ms=call.latency_ms,
+                        usage=call.usage.model_dump(exclude_none=True),
+                        decision_type=(
+                            "tool_call"
+                            if isinstance(call.decision, ToolCallDecision)
+                            else "terminal"
+                        ),
+                    )
+                except OSError:
+                    raise self.budget_gate.fail_closed() from None
                 self.calls.append(call)
         except DailyTokenBudgetExceeded as error:
             self.recorder.record_agent_model_error(error)

@@ -6,8 +6,8 @@
 当前已连接 DeepSeek、PubMed 和 ClinicalTrials.gov，并将版本化本地语料、BM25、exact vector 与 RRF hybrid
 封装为可复用的本地检索服务及 strict Agent 工具；共享 PubMed 路径以进程内异步 FIFO 限速遵守无 API key
 时每秒最多 3 次请求的边界，同一 FastAPI lifespan 的 DeepSeek 决策通过共享异步门禁原子执行预算检查、
-模型调用与实际 usage 记账；HTTP 200 后即使决策合同失败，合法 usage 也会先进入脱敏预算账本。应用层校验
-工具参数、执行次数、来源引用和医疗安全边界。
+模型调用与实际 usage 记账；HTTP 200 后即使决策合同失败，合法 usage 也会先进入脱敏预算账本，已确认 usage
+追加失败则关闭当前 lifespan 的模型门禁。应用层校验工具参数、执行次数、来源引用和医疗安全边界。
 
 本项目只整理公开医学资料，不是诊断或治疗系统，不提供个体化用药、剂量或治疗建议。
 
@@ -22,7 +22,8 @@
 - 最多 3 次模型决策的有界 Agent Loop；
 - strict Tool Call 合同、Pydantic 参数校验和工具白名单；
 - 工具 timeout、任务取消、重复调用保护和最大步数保护；
-- DeepSeek 逐轮 Token 预算、同进程可取消原子门禁、响应合同失败的已确认 usage 对账与脱敏运行记录；
+- DeepSeek 逐轮 Token 预算、同 lifespan 可取消原子门禁、响应合同失败的已确认 usage 对账、追加失败
+  fail-closed 与脱敏运行记录；
 - 可配置 DeepSeek Thinking（默认 `high`），Tool Call 后完整回传内部 reasoning 上下文；
 - `usage.completion_tokens_details.reasoning_tokens` 推理用量观测，思维正文不进入 API 或日志；
 - PubMed ESearch + EFetch 公开数据检索；
@@ -60,7 +61,8 @@
 - PubMed 限速只在单进程内协调；多 worker 或多副本会各自持有配额，当前不提供跨进程总限速或 API key 模式；
 - DeepSeek 预算门禁只协调同一 lifespan 的 `/analyze`，并在模型调用期间串行持锁；`/structure`、多 worker 与
   多副本不共享该门禁，预算下方最后一次调用仍可按实际 usage 超过上限；只有 HTTP 200 响应中的合法 usage
-  能在本地合同失败时对账，usage 缺失/损坏、请求取消或进程中断仍可能低估消耗；
+  能在本地合同失败时对账；已确认 usage 追加失败会阻断当前 lifespan，usage 缺失/损坏、请求取消或进程中断
+  仍可能低估消耗，新 lifespan 也不会继承内存阻断状态；
 - 主观内容评估只聚合固定人工等级，不读取或重新验证答案与证据，也不评价拒答文案质量或多评分者一致性；
 - 当前运行账本适合本地开发，不是生产级可观测系统；
 - Thinking 会增加生成 Token、延迟与费用，多轮 Tool Call 还会把 reasoning 上下文计入后续输入；

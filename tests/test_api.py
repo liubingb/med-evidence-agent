@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from med_evidence_agent.api import app, get_analyzer
-from med_evidence_agent.errors import DailyTokenBudgetExceeded
+from med_evidence_agent.errors import DailyTokenBudgetExceeded, TokenUsagePersistenceError
 from med_evidence_agent.models import EvidenceQuery, EvidenceQueryResult, TokenUsage
 
 
@@ -24,6 +24,12 @@ class StubAnalyzer:
 class BlockedAnalyzer:
     def analyze(self, topic: str) -> EvidenceQueryResult:
         raise DailyTokenBudgetExceeded(token_budget=100, tokens_used=100)
+
+
+class UsagePersistenceFailedAnalyzer:
+    def analyze(self, topic: str) -> EvidenceQueryResult:
+        del topic
+        raise TokenUsagePersistenceError()
 
 
 @pytest.mark.asyncio
@@ -91,3 +97,29 @@ async def test_analyze_maps_budget_exhaustion_to_429() -> None:
 
     assert response.status_code == 429
     assert response.json()["detail"]["tokens_used"] == 100
+
+
+@pytest.mark.asyncio
+async def test_analyze_returns_stable_sanitized_usage_persistence_error() -> None:
+    app.dependency_overrides[get_analyzer] = lambda: UsagePersistenceFailedAnalyzer()
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://test",
+        ) as client:
+            response = await client.post(
+                "/analyze",
+                json={"topic": "private-marker must not be reflected"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 502
+    assert response.json() == {
+        "detail": {
+            "status": "token_usage_persistence_failed",
+            "error_type": "TokenUsagePersistenceError",
+        }
+    }
+    assert "private-marker" not in response.text

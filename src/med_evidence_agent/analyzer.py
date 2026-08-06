@@ -6,7 +6,11 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
 from med_evidence_agent.deepseek_client import DeepSeekClient
-from med_evidence_agent.errors import DailyTokenBudgetExceeded, DeepSeekClientError
+from med_evidence_agent.errors import (
+    DailyTokenBudgetExceeded,
+    DeepSeekClientError,
+    TokenUsagePersistenceError,
+)
 from med_evidence_agent.models import EvidenceQueryResult
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.tool_calling import ToolCallResult
@@ -31,7 +35,7 @@ class DailyTokenBudget:
 
 @dataclass(frozen=True, slots=True)
 class AsyncDailyTokenBudgetGate:
-    """串行化同一进程内的预算检查、模型调用与已确认用量记账。"""
+    """串行化同一 lifespan 的预算检查、模型调用与已确认用量记账。"""
 
     recorder: RunRecorder
     token_budget: int
@@ -41,11 +45,24 @@ class AsyncDailyTokenBudgetGate:
         repr=False,
         compare=False,
     )
+    _usage_persistence_failed: asyncio.Event = field(
+        default_factory=asyncio.Event,
+        init=False,
+        repr=False,
+        compare=False,
+    )
+
+    def fail_closed(self) -> TokenUsagePersistenceError:
+        """标记当前 lifespan 的账本不再可信，并返回稳定脱敏错误。"""
+        self._usage_persistence_failed.set()
+        return TokenUsagePersistenceError()
 
     @asynccontextmanager
     async def guard_model_call(self) -> AsyncIterator[int]:
         """取得可取消门禁；调用方必须在退出前写入响应中已确认的 usage。"""
         async with self._lock:
+            if self._usage_persistence_failed.is_set():
+                raise TokenUsagePersistenceError()
             yield DailyTokenBudget(
                 recorder=self.recorder,
                 token_budget=self.token_budget,

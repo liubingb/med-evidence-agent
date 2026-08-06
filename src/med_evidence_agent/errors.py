@@ -126,3 +126,15 @@ class DailyTokenBudgetExceeded(DeepSeekClientError):
             "token_budget": self.token_budget,
             "tokens_used": self.tokens_used,
         }
+
+
+class TokenUsagePersistenceError(DeepSeekClientError):
+    """已确认的模型用量无法持久化，当前 lifespan 必须停止后续调用。"""
+
+    status = "token_usage_persistence_failed"
+
+    def __init__(self) -> None:
+        super().__init__("DeepSeek Token 用量无法安全持久化")
+
+    def to_record(self) -> dict[str, Any]:
+        return {"status": self.status, "error_type": type(self).__name__}

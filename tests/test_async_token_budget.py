@@ -20,6 +20,7 @@ from med_evidence_agent.errors import (
     DeepSeekClientError,
     DeepSeekNetworkError,
     DeepSeekResponseError,
+    TokenUsagePersistenceError,
 )
 from med_evidence_agent.models import TokenUsage
 from med_evidence_agent.run_log import RunRecorder
@@ -70,14 +71,53 @@ class ControlledAgentClient:
         return self.result
 
 
+class ControlledRecorder:
+    """只模拟预算门禁需要的账本接口，并可控触发本地追加失败。"""
+
+    def __init__(
+        self,
+        *,
+        fail_success_write: bool = False,
+        fail_confirmed_error_write: bool = False,
+    ) -> None:
+        self.fail_success_write = fail_success_write
+        self.fail_confirmed_error_write = fail_confirmed_error_write
+        self.success_write_attempts = 0
+        self.error_write_attempts = 0
+        self.records: list[dict[str, object]] = []
+
+    def total_tokens_for_date(self) -> int:
+        return 0
+
+    def record_agent_model_success(self, **record: object) -> dict[str, object]:
+        self.success_write_attempts += 1
+        if self.fail_success_write:
+            raise OSError("private-success-ledger-path")
+        self.records.append(record)
+        return record
+
+    def record_agent_model_error(self, error: DeepSeekClientError) -> dict[str, object]:
+        self.error_write_attempts += 1
+        if (
+            self.fail_confirmed_error_write
+            and isinstance(error, DeepSeekResponseError)
+            and error.usage is not None
+        ):
+            raise OSError("private-error-ledger-path")
+        record = error.to_record()
+        record.pop("error_message", None)
+        self.records.append(record)
+        return record
+
+
 def _recorded_model(
-    recorder: RunRecorder,
+    recorder: RunRecorder | ControlledRecorder,
     gate: AsyncDailyTokenBudgetGate,
     client: ControlledAgentClient,
 ) -> RecordedDecisionModel:
     return RecordedDecisionModel(
         client=client,  # type: ignore[arg-type]
-        recorder=recorder,
+        recorder=recorder,  # type: ignore[arg-type]
         budget_gate=gate,
     )
 
@@ -297,3 +337,109 @@ async def test_confirmed_error_usage_is_visible_to_next_concurrent_call(
     serialized = json.dumps(records)
     assert "private-" not in serialized
     assert records[1]["usage"]["total_tokens"] == 5
+
+
+async def test_success_record_failure_closes_shared_gate_before_waiter_calls_model() -> None:
+    recorder = ControlledRecorder(fail_success_write=True)
+    gate = AsyncDailyTokenBudgetGate(  # type: ignore[arg-type]
+        recorder=recorder,
+        token_budget=100,
+    )
+    release_first = asyncio.Event()
+    first_client = ControlledAgentClient(
+        result=_terminal_call("req-persistence-failure", total_tokens=7),
+        release=release_first,
+    )
+    waiting_client = ControlledAgentClient(
+        result=_terminal_call("req-waiter-must-not-run", total_tokens=1)
+    )
+    first = _recorded_model(recorder, gate, first_client)
+    waiting = _recorded_model(recorder, gate, waiting_client)
+
+    first_task = asyncio.create_task(first.decide([{"role": "user", "content": "first"}]))
+    await first_client.started.wait()
+    waiting_task = asyncio.create_task(
+        waiting.decide([{"role": "user", "content": "private-waiting-prompt"}])
+    )
+    await asyncio.sleep(0)
+
+    assert waiting_client.call_count == 0
+    release_first.set()
+    with pytest.raises(TokenUsagePersistenceError) as first_error:
+        await first_task
+    with pytest.raises(TokenUsagePersistenceError) as waiting_error:
+        await waiting_task
+
+    assert first_error.value.status == waiting_error.value.status
+    assert first_error.value.status == "token_usage_persistence_failed"
+    assert "private" not in str(first_error.value)
+    assert first_client.call_count == 1
+    assert waiting_client.call_count == 0
+    assert recorder.success_write_attempts == 1
+    assert recorder.error_write_attempts == 0
+    assert recorder.records == []
+
+
+async def test_confirmed_contract_error_record_failure_closes_gate() -> None:
+    recorder = ControlledRecorder(fail_confirmed_error_write=True)
+    gate = AsyncDailyTokenBudgetGate(  # type: ignore[arg-type]
+        recorder=recorder,
+        token_budget=100,
+    )
+    confirmed_error = DeepSeekResponseError(
+        "private-invalid-model-body",
+        response_error_code="invalid_terminal_payload",
+        usage=TokenUsage(prompt_tokens=4, completion_tokens=2, total_tokens=6),
+    )
+    failing_client = ControlledAgentClient(error=confirmed_error)
+    blocked_client = ControlledAgentClient(
+        result=_terminal_call("req-after-contract-error-must-not-run", total_tokens=1)
+    )
+
+    with pytest.raises(TokenUsagePersistenceError) as caught:
+        await _recorded_model(recorder, gate, failing_client).decide(
+            [{"role": "user", "content": "private-contract-error-prompt"}]
+        )
+    with pytest.raises(TokenUsagePersistenceError):
+        await _recorded_model(recorder, gate, blocked_client).decide(
+            [{"role": "user", "content": "private-blocked-prompt"}]
+        )
+
+    assert caught.value.to_record()["status"] == "token_usage_persistence_failed"
+    assert "private" not in str(caught.value)
+    assert failing_client.call_count == 1
+    assert blocked_client.call_count == 0
+    assert recorder.error_write_attempts == 1
+    assert recorder.success_write_attempts == 0
+    assert recorder.records == []
+
+
+async def test_usage_persistence_failure_state_is_isolated_between_gates() -> None:
+    failing_recorder = ControlledRecorder(fail_success_write=True)
+    first_gate = AsyncDailyTokenBudgetGate(  # type: ignore[arg-type]
+        recorder=failing_recorder,
+        token_budget=100,
+    )
+    with pytest.raises(TokenUsagePersistenceError):
+        await _recorded_model(
+            failing_recorder,
+            first_gate,
+            ControlledAgentClient(result=_terminal_call("req-first-lifespan", 3)),
+        ).decide([{"role": "user", "content": "first lifespan"}])
+
+    healthy_recorder = ControlledRecorder()
+    second_gate = AsyncDailyTokenBudgetGate(  # type: ignore[arg-type]
+        recorder=healthy_recorder,
+        token_budget=100,
+    )
+    second_client = ControlledAgentClient(
+        result=_terminal_call("req-second-lifespan", total_tokens=4)
+    )
+    decision = await _recorded_model(healthy_recorder, second_gate, second_client).decide(
+        [{"role": "user", "content": "second lifespan"}]
+    )
+
+    assert isinstance(decision, TerminalDecision)
+    assert second_client.call_count == 1
+    assert healthy_recorder.success_write_attempts == 1
+    assert len(healthy_recorder.records) == 1
