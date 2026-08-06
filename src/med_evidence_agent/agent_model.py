@@ -119,22 +119,49 @@ class DeepSeekAgentModel:
                 latency_ms=latency_ms,
             ) from error
 
-        decision = self._extract_decision(
-            envelope,
-            request_id=request_id,
-            latency_ms=latency_ms,
-            thinking_enabled=self.settings.deepseek_thinking_enabled,
-        )
         completion_id = envelope.get("id") if isinstance(envelope, dict) else None
         response_model = envelope.get("model") if isinstance(envelope, dict) else None
         response_usage = envelope.get("usage") if isinstance(envelope, dict) else None
+        resolved_request_id = request_id or (
+            completion_id if isinstance(completion_id, str) else None
+        )
+        usage, usage_is_valid, usage_is_confirmed = self._parse_response_usage(response_usage)
+        try:
+            decision = self._extract_decision(
+                envelope,
+                request_id=resolved_request_id,
+                latency_ms=latency_ms,
+                thinking_enabled=self.settings.deepseek_thinking_enabled,
+            )
+        except DeepSeekResponseError as error:
+            if usage_is_confirmed:
+                error.usage = usage
+            raise
+
+        if not usage_is_valid:
+            raise DeepSeekResponseError(
+                "DeepSeek Agent usage 未通过合同校验",
+                response_error_code="invalid_usage",
+                request_id=resolved_request_id,
+                latency_ms=latency_ms,
+            )
         return AgentModelCall(
             decision=decision,
-            request_id=request_id or (completion_id if isinstance(completion_id, str) else None),
+            request_id=resolved_request_id,
             model=str(response_model or self.settings.deepseek_model),
             latency_ms=latency_ms,
-            usage=TokenUsage.model_validate(response_usage or {}),
+            usage=usage,
         )
+
+    @staticmethod
+    def _parse_response_usage(response_usage: Any) -> tuple[TokenUsage, bool, bool]:
+        """解析 usage；缺失保持兼容，损坏值不得用于失败预算对账。"""
+        if response_usage is None:
+            return TokenUsage(), True, False
+        try:
+            return TokenUsage.model_validate(response_usage), True, True
+        except ValidationError:
+            return TokenUsage(), False, False
 
     def _build_payload(self, messages: Sequence[Message]) -> dict[str, Any]:
         system_message = {

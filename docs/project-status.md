@@ -1,6 +1,6 @@
 # 项目状态
 
-最后更新：2026-08-05
+最后更新：2026-08-06
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
@@ -15,10 +15,10 @@
   FastAPI lifespan 共享运行资源、Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和
   五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-OPS-006`，为同一 FastAPI lifespan 的 DeepSeek 模型决策增加共享异步预算门禁，
-  原子覆盖预算检查、模型调用和实际 usage 记账，并明确等待取消、失败释放和单次超额合同。
-- 当前目标：让 DeepSeek 已返回 HTTP 200 且携带合法 usage、但本地决策合同解析失败的调用仍能进入脱敏预算
-  账本，减少已确认 Token 用量被低估的范围。
+- 最近完成任务：`POST-MVP-OPS-007`，让 DeepSeek HTTP 200 响应中的合法 usage 在 Tool Call 或终态合同失败
+  时仍通过现有脱敏错误记录进入预算账本，并在释放共享门禁前对下一并发调用可见。
+- 当前目标：让同一 lifespan 在已确认 usage 的模型记录无法追加到账本时 fail closed，避免释放门禁后继续用
+  过时预算快照调用 DeepSeek。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
@@ -36,7 +36,9 @@
   关闭和 OpenAPI 空 Key/禁网/零账本已离线验收；PubMed 3 次/秒滑动窗口、FIFO、公平等待、排队取消不占配额、
   ESearch/EFetch/PMID 详情共享许可、HTTP timeout 起点和工具总 timeout 取消已用注入时钟与 `MockTransport`
   确定性验收；共享 DeepSeek 预算门禁的并发实际 usage 对账、单次超额后阻断、锁等待取消、失败释放和
-  lifespan 共享身份已用受控 Fake model/recorder 确定性验收；Ruff、格式检查和全量 374 项测试通过；Docker
+  lifespan 共享身份已用受控 Fake model/recorder 确定性验收；HTTP 200 的非法终态/Tool Call、合法/损坏
+  usage、错误日志脱敏和下一并发调用可见性已用 `MockTransport` 确定性验收；Ruff、格式检查和全量 379 项
+  测试通过；Docker
   locked build
   成功，最终容器 OpenAPI
   返回 HTTP 200，进程 UID/GID 为
@@ -285,6 +287,16 @@
   失败释放和日志脱敏；lifespan 测试确认不同请求 analyzer 共享同一门禁。已记录
   [进程内 DeepSeek 原子预算决策](decisions/0024-process-local-atomic-deepseek-token-budget.md)，Ruff、格式、全量
   374 项测试、四个 eval CLI 和默认离线演示通过。
+- 已完成 `POST-MVP-OPS-007`：DeepSeek Agent 适配器现在独立校验 HTTP 200 envelope 中的 usage 与决策合同；
+  Tool Call 或终态合同失败时，只有通过现有 `TokenUsage` 校验的 usage 会附加到 `response_error`，缺失/损坏
+  usage 不补记，合法决策携带损坏 usage 时返回稳定 `invalid_usage`。
+- `RunRecorder` 的 UTC 每日预算统计现在同时累计成功记录和带合法 usage 的 Agent `response_error`；模型成功或
+  错误记录都在共享门禁锁内落盘，使下一并发等待者在发请求前看到已确认用量。错误记录继续排除响应正文、
+  reasoning、Prompt、工具参数和损坏 usage 原文。
+- 新增 5 个 `MockTransport` case，覆盖非法终态、非法 Tool Call、合法/损坏 usage、稳定错误映射、脱敏和
+  下一并发调用可见性；已记录
+  [合同错误 usage 对账决策](decisions/0025-account-valid-usage-on-agent-contract-errors.md)，Ruff、格式、全量
+  379 项测试、四个 eval CLI 和默认离线演示通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -295,18 +307,18 @@
 
 ## 尚未完成
 
-- DeepSeek HTTP 200 响应若已携带合法 usage、但 Tool Call/终态合同在本地解析失败，当前错误记录仍不包含该
-  usage，可能低估已确认的实际消耗。
+- 已确认 usage 的模型成功或错误记录若因本地 I/O 失败无法追加，当前共享门禁仍会释放；同一 lifespan 的下一
+  调用可能继续读取过时账本并发起请求。
 
 ## 下一次会话建议
 
-任务编号：`POST-MVP-OPS-007`
+任务编号：`POST-MVP-OPS-008`
 
-唯一下一步：为 DeepSeek HTTP 200 且 `usage` 合法、但 Tool Call 或终态合同在本地解析失败的 Agent 决策保留
-可安全记账的实际 Token，用现有脱敏错误记录完成预算对账，并以 `MockTransport` 覆盖非法终态、非法 Tool
-Call、usage 合法/损坏和下一并发调用可见性；不得记录响应正文、reasoning、Prompt 或工具参数。本任务不猜测
-无合法 usage 的网络/timeout/非法 JSON 消耗，不修改预算数值、单次超额合同，不增加重试、外部数据库、分布式
-锁、云部署、MCP、编排系统或新的 Agent 框架。
+唯一下一步：让共享 DeepSeek 预算门禁在模型成功或错误已经携带合法 usage、但 `RunRecorder` 追加该记录失败
+时进入同一 lifespan 的 fail-closed 状态，后续等待者必须在调用模型前得到稳定脱敏错误；用可控 Fake recorder
+覆盖成功记录失败、合同错误记录失败、后续并发阻断和不同 lifespan 隔离。不得吞掉或猜测 usage，不得记录
+响应正文、reasoning、Prompt 或工具参数；本任务不修改预算数值、单次超额合同，不增加自动重试、外部数据库、
+分布式锁、云部署、MCP、编排系统或新的 Agent 框架。
 
 ## 已知风险与阻塞
 
@@ -314,8 +326,9 @@ Call、usage 合法/损坏和下一并发调用可见性；不得记录响应正
 - 当前共享门禁只协调同一 lifespan 的 `/analyze`；`/structure`、历史 CLI、多 worker 和多副本仍各自检查账本。
   预算下方最后一次调用可以按实际 usage 超过上限，若要硬上限需要另行定义预留口径。
 - 默认预算提高到 50000 后，单日潜在用量也随之提高；需要时通过环境变量主动调低。
-- HTTP 200 但本地响应解析失败时也可能消耗 Token；当前错误未携带响应中的合法 usage，账本可能低估已确认
-  消耗。请求已发送后的取消、无合法 usage 的错误、账本写入失败或进程中断也可能造成实际消耗无法对账。
+- HTTP 200 但本地决策合同失败时，合法 usage 已进入脱敏错误账本；请求已发送后的取消、usage 缺失/损坏、
+  非法 JSON、账本写入失败或进程中断仍可能造成实际消耗无法对账。当前账本写入失败也不会主动阻断同一
+  lifespan 的后续模型调用。
 - `DEEPSEEK_MAX_TOKENS` 当前为 10240；较长输出会增加单次延迟与潜在费用，且不能替代 Tool Call 数量和
   终态 JSON 合同校验。
 - Thinking 默认开启且与最终内容共享 `DEEPSEEK_MAX_TOKENS`；Tool Call reasoning 在后续轮次又成为输入，

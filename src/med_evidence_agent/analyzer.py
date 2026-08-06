@@ -31,7 +31,7 @@ class DailyTokenBudget:
 
 @dataclass(frozen=True, slots=True)
 class AsyncDailyTokenBudgetGate:
-    """串行化同一进程内的预算检查、模型调用与实际用量记账。"""
+    """串行化同一进程内的预算检查、模型调用与已确认用量记账。"""
 
     recorder: RunRecorder
     token_budget: int
@@ -44,7 +44,7 @@ class AsyncDailyTokenBudgetGate:
 
     @asynccontextmanager
     async def guard_model_call(self) -> AsyncIterator[int]:
-        """取得可取消门禁；调用方必须在退出前写入成功调用的实际 usage。"""
+        """取得可取消门禁；调用方必须在退出前写入响应中已确认的 usage。"""
         async with self._lock:
             yield DailyTokenBudget(
                 recorder=self.recorder,

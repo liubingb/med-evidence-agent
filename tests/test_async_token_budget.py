@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
+import httpx
 import pytest
 
 from med_evidence_agent.agent_loop import (
@@ -11,16 +12,18 @@ from med_evidence_agent.agent_loop import (
     TerminalDecision,
     TerminalStatus,
 )
-from med_evidence_agent.agent_model import AgentModelCall
+from med_evidence_agent.agent_model import AgentModelCall, DeepSeekAgentModel
 from med_evidence_agent.agent_service import RecordedDecisionModel
 from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
 from med_evidence_agent.errors import (
     DailyTokenBudgetExceeded,
     DeepSeekClientError,
     DeepSeekNetworkError,
+    DeepSeekResponseError,
 )
 from med_evidence_agent.models import TokenUsage
 from med_evidence_agent.run_log import RunRecorder
+from med_evidence_agent.settings import Settings
 
 
 def _terminal_call(request_id: str, total_tokens: int) -> AgentModelCall:
@@ -209,3 +212,88 @@ async def test_failed_model_call_releases_gate_without_consuming_tokens(
     assert recorder.total_tokens_for_date() == 4
     assert {record["status"] for record in records} == {"network_error", "success"}
     assert "private-provider-message" not in json.dumps(records)
+
+
+async def test_confirmed_error_usage_is_visible_to_next_concurrent_call(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "runs.jsonl"
+    _write_success(path, total_tokens=6)
+    recorder = RunRecorder(path)
+    gate = AsyncDailyTokenBudgetGate(recorder=recorder, token_budget=10)
+    first_started = asyncio.Event()
+    release_first = asyncio.Event()
+    second_request_count = 0
+
+    async def first_handler(request: httpx.Request) -> httpx.Response:
+        first_started.set()
+        await release_first.wait()
+        return httpx.Response(
+            200,
+            headers={"x-request-id": "req-invalid-with-usage"},
+            json={
+                "model": "deepseek-v4-flash",
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": "private-invalid-terminal"},
+                    }
+                ],
+                "usage": {"prompt_tokens": 4, "completion_tokens": 1, "total_tokens": 5},
+            },
+            request=request,
+        )
+
+    def second_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal second_request_count
+        second_request_count += 1
+        return httpx.Response(500, request=request)
+
+    settings = Settings(
+        _env_file=None,
+        deepseek_api_key="test-key",
+        deepseek_tool_base_url="https://example.test/beta",
+        deepseek_thinking_enabled=False,
+    )
+    async with (
+        httpx.AsyncClient(transport=httpx.MockTransport(first_handler)) as first_http,
+        httpx.AsyncClient(transport=httpx.MockTransport(second_handler)) as second_http,
+    ):
+        first = RecordedDecisionModel(
+            client=DeepSeekAgentModel(settings, http_client=first_http),
+            recorder=recorder,
+            budget_gate=gate,
+        )
+        second = RecordedDecisionModel(
+            client=DeepSeekAgentModel(settings, http_client=second_http),
+            recorder=recorder,
+            budget_gate=gate,
+        )
+        first_task = asyncio.create_task(
+            first.decide([{"role": "user", "content": "private-first-topic"}])
+        )
+        await first_started.wait()
+        second_task = asyncio.create_task(
+            second.decide([{"role": "user", "content": "private-second-topic"}])
+        )
+        await asyncio.sleep(0)
+
+        assert second_request_count == 0
+        release_first.set()
+        with pytest.raises(DeepSeekResponseError):
+            await first_task
+        with pytest.raises(DailyTokenBudgetExceeded) as caught:
+            await second_task
+
+    assert caught.value.tokens_used == 11
+    assert second_request_count == 0
+    assert recorder.total_tokens_for_date() == 11
+    records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    assert [record["status"] for record in records] == [
+        "success",
+        "response_error",
+        "budget_exceeded",
+    ]
+    serialized = json.dumps(records)
+    assert "private-" not in serialized
+    assert records[1]["usage"]["total_tokens"] == 5

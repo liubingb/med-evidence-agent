@@ -105,6 +105,48 @@ def terminal_response(request: httpx.Request) -> httpx.Response:
     )
 
 
+def invalid_decision_response(
+    request: httpx.Request,
+    *,
+    decision_kind: str,
+    usage: Any,
+) -> httpx.Response:
+    if decision_kind == "terminal":
+        choice = {
+            "finish_reason": "stop",
+            "message": {
+                "content": "private-invalid-terminal-marker",
+                "reasoning_content": "private-invalid-reasoning-marker",
+            },
+        }
+    else:
+        choice = {
+            "finish_reason": "tool_calls",
+            "message": {
+                "content": "private-invalid-tool-marker",
+                "reasoning_content": "private-invalid-reasoning-marker",
+                "tool_calls": [
+                    {
+                        "id": "call-invalid",
+                        "type": "function",
+                        "function": {"name": SEARCH_PUBMED_TOOL_NAME},
+                    }
+                ],
+            },
+        }
+    return httpx.Response(
+        200,
+        headers={"x-request-id": f"req-invalid-{decision_kind}"},
+        json={
+            "id": f"chat-invalid-{decision_kind}",
+            "model": "deepseek-v4-flash",
+            "choices": [choice],
+            "usage": usage,
+        },
+        request=request,
+    )
+
+
 def make_registry() -> ToolRegistry:
     async def search_pubmed(arguments: SearchPubMedArgs) -> dict[str, Any]:
         return {
@@ -211,3 +253,130 @@ async def test_disabled_thinking_omits_effort_and_accepts_tool_call_without_reas
         ).create_decision([{"role": "user", "content": "公开医学证据"}])
 
     assert call.decision.to_assistant_message().get("reasoning_content") is None
+
+
+@pytest.mark.parametrize(
+    ("decision_kind", "expected_code"),
+    [
+        ("terminal", "invalid_terminal_payload"),
+        ("tool_call", "invalid_tool_call_shape"),
+    ],
+)
+async def test_invalid_decision_records_confirmed_usage_without_response_body(
+    tmp_path: Path,
+    decision_kind: str,
+    expected_code: str,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return invalid_decision_response(
+            request,
+            decision_kind=decision_kind,
+            usage={
+                "prompt_tokens": 20,
+                "completion_tokens": 7,
+                "total_tokens": 27,
+                "completion_tokens_details": {"reasoning_tokens": 4},
+            },
+        )
+
+    log_path = tmp_path / f"invalid-{decision_kind}.jsonl"
+    recorder = RunRecorder(log_path)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
+        model = RecordedDecisionModel(
+            client=DeepSeekAgentModel(make_settings(), http_client=http_client),
+            recorder=recorder,
+            budget_gate=AsyncDailyTokenBudgetGate(recorder, 10_000),
+        )
+        with pytest.raises(DeepSeekResponseError) as caught:
+            await model.decide([{"role": "user", "content": "private-invalid-prompt-marker"}])
+
+    assert caught.value.response_error_code == expected_code
+    assert caught.value.usage is not None
+    assert caught.value.usage.total_tokens == 27
+    assert recorder.total_tokens_for_date() == 27
+    record = json.loads(log_path.read_text(encoding="utf-8"))
+    assert record["status"] == "response_error"
+    assert record["schema_name"] == "AgentDecision"
+    assert record["usage"]["total_tokens"] == 27
+    assert record["usage"]["completion_tokens_details"] == {"reasoning_tokens": 4}
+    serialized = log_path.read_text(encoding="utf-8")
+    assert "private-invalid" not in serialized
+    assert "reasoning_content" not in serialized
+
+
+async def test_invalid_decision_does_not_account_for_damaged_usage(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return invalid_decision_response(
+            request,
+            decision_kind="terminal",
+            usage={"prompt_tokens": 20, "completion_tokens": 7, "total_tokens": -1},
+        )
+
+    log_path = tmp_path / "damaged-usage.jsonl"
+    recorder = RunRecorder(log_path)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
+        model = RecordedDecisionModel(
+            client=DeepSeekAgentModel(make_settings(), http_client=http_client),
+            recorder=recorder,
+            budget_gate=AsyncDailyTokenBudgetGate(recorder, 10_000),
+        )
+        with pytest.raises(DeepSeekResponseError) as caught:
+            await model.decide([{"role": "user", "content": "private-damaged-prompt"}])
+
+    assert caught.value.response_error_code == "invalid_terminal_payload"
+    assert caught.value.usage is None
+    assert recorder.total_tokens_for_date() == 0
+    record = json.loads(log_path.read_text(encoding="utf-8"))
+    assert "usage" not in record
+    assert "private-" not in json.dumps(record)
+
+
+async def test_valid_decision_rejects_damaged_usage_without_accounting(
+    tmp_path: Path,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "id": "chat-valid-decision-invalid-usage",
+                "model": "deepseek-v4-flash",
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "status": "clarify",
+                                    "content": "请补充公开医学主题。",
+                                    "source_ids": [],
+                                },
+                                ensure_ascii=False,
+                            )
+                        },
+                    }
+                ],
+                "usage": {"total_tokens": {"private": "damaged"}},
+            },
+            request=request,
+        )
+
+    log_path = tmp_path / "valid-decision-damaged-usage.jsonl"
+    recorder = RunRecorder(log_path)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
+        model = RecordedDecisionModel(
+            client=DeepSeekAgentModel(
+                make_settings(deepseek_thinking_enabled=False),
+                http_client=http_client,
+            ),
+            recorder=recorder,
+            budget_gate=AsyncDailyTokenBudgetGate(recorder, 10_000),
+        )
+        with pytest.raises(DeepSeekResponseError) as caught:
+            await model.decide([{"role": "user", "content": "private-prompt"}])
+
+    assert caught.value.response_error_code == "invalid_usage"
+    assert caught.value.usage is None
+    assert recorder.total_tokens_for_date() == 0
+    record = json.loads(log_path.read_text(encoding="utf-8"))
+    assert "usage" not in record
+    assert "private" not in json.dumps(record)

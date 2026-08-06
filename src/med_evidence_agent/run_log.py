@@ -126,7 +126,7 @@ class RunRecorder:
         return record
 
     def total_tokens_for_date(self, target_date: date | None = None) -> int:
-        """统计 UTC 日期内成功调用的总 Token；日志损坏时安全地阻止调用。"""
+        """统计 UTC 日期内已确认的总 Token；日志损坏时安全地阻止调用。"""
         if not self.path.exists():
             return 0
 
@@ -149,13 +149,22 @@ class RunRecorder:
             if started_at.tzinfo is None:
                 started_at = started_at.replace(tzinfo=UTC)
             if (
-                record.get("status") == "success"
+                self._has_confirmed_usage(record)
                 and started_at.astimezone(UTC).date() == expected_date
             ):
                 if not isinstance(total_tokens, int) or isinstance(total_tokens, bool):
                     raise ValueError(f"运行日志第 {line_number} 行的 total_tokens 非法")
                 total += total_tokens
         return total
+
+    @staticmethod
+    def _has_confirmed_usage(record: dict[str, Any]) -> bool:
+        """成功调用或带合法 usage 的 Agent 响应错误均应进入预算。"""
+        return record.get("status") == "success" or (
+            record.get("status") == "response_error"
+            and record.get("schema_name") == "AgentDecision"
+            and "usage" in record
+        )
 
     def _append(self, record: dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

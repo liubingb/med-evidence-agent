@@ -36,3 +36,4 @@ NNNN-short-title.md
 - [0022：用 FastAPI lifespan 管理共享只读运行资源](0022-fastapi-lifespan-shared-runtime-resources.md)
 - [0023：用进程内异步滑动窗口限制 PubMed 请求](0023-process-local-pubmed-request-rate-limit.md)
 - [0024：用共享异步门禁原子执行 DeepSeek 每日预算](0024-process-local-atomic-deepseek-token-budget.md)
+- [0025：对账 DeepSeek 决策合同错误中的合法 usage](0025-account-valid-usage-on-agent-contract-errors.md)

@@ -15,7 +15,7 @@ from med_evidence_agent.agent_loop import (
 )
 from med_evidence_agent.agent_model import AgentModelCall, DeepSeekAgentModel
 from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
-from med_evidence_agent.errors import DeepSeekClientError
+from med_evidence_agent.errors import DailyTokenBudgetExceeded, DeepSeekClientError
 from med_evidence_agent.models import CompletionTokenDetails, TokenUsage
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.tool_registry import ToolRegistry
@@ -67,7 +67,11 @@ class RecordedDecisionModel:
     async def decide(self, messages: Sequence[Message]) -> AgentDecision:
         try:
             async with self.budget_gate.guard_model_call():
-                call = await self.client.create_decision(messages)
+                try:
+                    call = await self.client.create_decision(messages)
+                except DeepSeekClientError as error:
+                    self.recorder.record_agent_model_error(error)
+                    raise
                 self.recorder.record_agent_model_success(
                     request_id=call.request_id,
                     model=call.model,
@@ -78,7 +82,7 @@ class RecordedDecisionModel:
                     ),
                 )
                 self.calls.append(call)
-        except DeepSeekClientError as error:
+        except DailyTokenBudgetExceeded as error:
             self.recorder.record_agent_model_error(error)
             raise
         return call.decision

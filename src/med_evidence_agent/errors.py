@@ -2,6 +2,8 @@
 
 from typing import Any, ClassVar
 
+from med_evidence_agent.models import TokenUsage
+
 
 class DeepSeekClientError(RuntimeError):
     """所有 DeepSeek 客户端错误的父类，可安全转换成运行日志。"""
@@ -92,12 +94,20 @@ class DeepSeekResponseError(DeepSeekClientError):
         response_error_code: str,
         request_id: str | None = None,
         latency_ms: int | None = None,
+        usage: TokenUsage | None = None,
     ) -> None:
         super().__init__(message, request_id=request_id, latency_ms=latency_ms)
         self.response_error_code = response_error_code
+        self.usage = usage
 
     def to_record(self) -> dict[str, Any]:
-        return {**super().to_record(), "response_error_code": self.response_error_code}
+        record = {
+            **super().to_record(),
+            "response_error_code": self.response_error_code,
+        }
+        if self.usage is not None:
+            record["usage"] = self.usage.model_dump(exclude_none=True)
+        return record
 
 
 class DailyTokenBudgetExceeded(DeepSeekClientError):
