@@ -9,7 +9,7 @@ from typing import Any, ClassVar
 
 import httpx
 
-from med_evidence_agent.agent_model import DeepSeekAgentModel
+from med_evidence_agent.agent_model import AgentModelWorkflow, DeepSeekAgentModel
 from med_evidence_agent.agent_service import AgentAnalyzer, RecordedDecisionModel
 from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
 from med_evidence_agent.clinical_trials_client import ClinicalTrialsClient
@@ -23,6 +23,7 @@ from med_evidence_agent.rate_limit import AsyncSlidingWindowRateLimiter
 from med_evidence_agent.retrieval_service import HybridRetrievalService, RetrievalServiceError
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.settings import Settings
+from med_evidence_agent.tool_calling import SEARCH_PUBMED_TOOL_NAME
 from med_evidence_agent.tool_registry import ToolRegistry
 
 
@@ -45,6 +46,7 @@ class RuntimeResources:
 
     settings: Settings
     registry: ToolRegistry
+    online_pubmed_registry: ToolRegistry
     retrieval_service: HybridRetrievalService
     deepseek_budget_gate: AsyncDailyTokenBudgetGate
     pubmed_rate_limiter: PubMedRequestRateLimiter
@@ -60,6 +62,24 @@ class RuntimeResources:
             budget_gate=self.deepseek_budget_gate,
         )
         return AgentAnalyzer(model=model, registry=self.registry, recorder=recorder)
+
+    def create_online_pubmed_analyzer(self) -> AgentAnalyzer:
+        """创建固定执行一次在线 PubMed 检索后结束的请求级 Analyzer。"""
+        recorder = RunRecorder(self.settings.deepseek_run_log_path)
+        model = RecordedDecisionModel(
+            client=DeepSeekAgentModel(
+                self.settings,
+                workflow=AgentModelWorkflow.ONLINE_PUBMED,
+            ),
+            recorder=recorder,
+            budget_gate=self.deepseek_budget_gate,
+        )
+        return AgentAnalyzer(
+            model=model,
+            registry=self.online_pubmed_registry,
+            recorder=recorder,
+            max_model_turns=2,
+        )
 
 
 @asynccontextmanager
@@ -126,9 +146,12 @@ async def runtime_resource_context(
             ),
             local_retrieval_service=shared_retrieval_service,
         )
+        online_pubmed_registry = ToolRegistry()
+        online_pubmed_registry.register(registry.get(SEARCH_PUBMED_TOOL_NAME))
         yield RuntimeResources(
             settings=configured,
             registry=registry,
+            online_pubmed_registry=online_pubmed_registry,
             retrieval_service=shared_retrieval_service,
             deepseek_budget_gate=shared_deepseek_budget_gate,
             pubmed_rate_limiter=shared_pubmed_rate_limiter,

@@ -14,6 +14,7 @@ SEARCH_TRIALS_TOOL_NAME = "search_trials"
 GET_SOURCE_METADATA_TOOL_NAME = "get_source_metadata"
 SEARCH_LOCAL_EVIDENCE_TOOL_NAME = "search_local_evidence"
 FINALIZE_ANALYSIS_TOOL_NAME = "finalize_analysis"
+ONLINE_PUBMED_RESULT_LIMIT = 5
 
 
 class SearchPubMedArgs(BaseModel):
@@ -256,6 +257,24 @@ def search_pubmed_tool_definition() -> dict[str, Any]:
             ),
             "strict": True,
             "parameters": search_pubmed_parameters_schema(),
+        },
+    }
+
+
+def online_search_pubmed_tool_definition() -> dict[str, Any]:
+    """返回在线接口专用、最多五条记录的 strict PubMed 工具定义。"""
+    parameters = search_pubmed_parameters_schema()
+    parameters["properties"]["limit"]["maximum"] = ONLINE_PUBMED_RESULT_LIMIT
+    return {
+        "type": "function",
+        "function": {
+            "name": SEARCH_PUBMED_TOOL_NAME,
+            "description": (
+                "Search up to five public PubMed records for one research topic; "
+                "do not provide diagnosis or treatment advice."
+            ),
+            "strict": True,
+            "parameters": parameters,
         },
     }
 

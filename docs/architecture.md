@@ -32,6 +32,16 @@ ToolRegistry → 参数校验 → timeout → 公开资料 handler
 role=tool observation → 下一次模型决策
    ↓
 来源交叉验证 → AgentAnalysisResult + RunRecorder
+
+FastAPI POST /analyze/online
+   ↓ 同一输入安全边界、共享预算门禁与 PubMed client/限速器
+DeepSeekAgentModel（online_pubmed；Thinking disabled；最多 2 次决策）
+   ↓ 第 1 轮只声明并强制 search_pubmed（最多 5 条）
+PubMed-only ToolRegistry → NCBI ESearch/EFetch
+   ↓ role=tool observation
+第 2 轮只声明并强制 finalize_analysis
+   ↓
+来源交叉验证 → AgentAnalysisResult + RunRecorder
 ```
 
 `POST /analyze` 已接入非流式异步 Agent Loop。每个 lifespan 构造一个共享、异步且可取消的每日 Token 预算
@@ -68,6 +78,13 @@ Tool Call。工具错误只以安全 observation 回传，最终 `answer` 的来
 适配层以稳定响应错误停止，避免下一轮形成无效上下文。API、step trace 和运行账本均不发布思维正文，账本只
 记录供应商 `usage` 中的 `completion_tokens_details.reasoning_tokens` 数值。`max_tokens` 同时约束推理与最终
 内容，多轮回传还会增加下一轮输入 Token，因此 Thinking 的延迟和费用高于非 Thinking 模式。
+
+`POST /analyze/online` 使用独立 `online_pubmed` 模型策略和只注册 `search_pubmed` 的执行注册表。为了让
+DeepSeek 支持指定函数 `tool_choice` 并固定演示控制流，该入口无条件关闭 Thinking：首次请求只暴露并强制
+`search_pubmed`，strict 传输 Schema 把结果上限收紧为 5；收到一次 observation 后只暴露并强制
+`finalize_analysis`，`AgentAnalyzer` 同时把最大决策数限制为 2。终态来源仍必须属于这次 PubMed observation，
+工具、网络、预算和记录失败继续复用现有稳定错误映射。该策略不读取本地语料、不调用 ClinicalTrials.gov 或
+`get_source_metadata`，也不在证据不足时自动回退其他来源。
 
 兼容的单轮 `POST /structure` 使用同一 Thinking 配置，但不需要回传 reasoning；历史
 `real_single_tool_call` 学习 CLI 继续显式关闭 Thinking，保持原单轮指定工具验收合同不变。
@@ -428,7 +445,8 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
   上限、每日 Token 预算和账本路径。
 - `src/med_evidence_agent/analyzer.py`：保留同步调用预算检查，并提供共享异步门禁，串行化 Agent 模型预算
   账本读取、检查、调用和已确认 usage 记账；读取或追加失败时保存 lifespan 内存 fail-closed 状态。
-- `src/med_evidence_agent/api.py`：FastAPI `POST /analyze` 异步 Agent 入口与兼容的 `POST /structure` 单轮结构化入口。
+- `src/med_evidence_agent/api.py`：FastAPI `POST /analyze` 通用 Agent、`POST /analyze/online` 受控 PubMed
+  在线入口与兼容的 `POST /structure` 单轮结构化入口。
 - `src/med_evidence_agent/runtime.py`：FastAPI lifespan 资源所有权、一次性本地索引、共享 DeepSeek 预算门禁、
   公开 HTTP clients 与 PubMed 进程内限速器、请求级 Analyzer 工厂、稳定启动失败和 shutdown 关闭合同。
 - `src/med_evidence_agent/agent_loop.py`：有界状态循环、工具 observation、重复保护、来源验证和脱敏 step 日志。

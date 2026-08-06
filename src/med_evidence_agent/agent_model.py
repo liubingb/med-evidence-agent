@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from time import perf_counter
 from typing import Any
 
@@ -28,8 +29,11 @@ from med_evidence_agent.models import TokenUsage
 from med_evidence_agent.settings import Settings
 from med_evidence_agent.tool_calling import (
     FINALIZE_ANALYSIS_TOOL_NAME,
+    SEARCH_PUBMED_TOOL_NAME,
     ToolCall,
     agent_tool_definitions,
+    finalize_analysis_tool_definition,
+    online_search_pubmed_tool_definition,
 )
 
 
@@ -41,6 +45,13 @@ class TerminalPayload(BaseModel):
     status: TerminalStatus
     content: str = Field(strict=True, min_length=1, max_length=4000)
     source_ids: tuple[str, ...] = Field(default=(), max_length=20)
+
+
+class AgentModelWorkflow(StrEnum):
+    """正式模型适配器支持的工具暴露策略。"""
+
+    GENERAL = "general"
+    ONLINE_PUBMED = "online_pubmed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,9 +73,11 @@ class DeepSeekAgentModel:
         settings: Settings,
         *,
         http_client: httpx.AsyncClient | None = None,
+        workflow: AgentModelWorkflow = AgentModelWorkflow.GENERAL,
     ) -> None:
         self.settings = settings
         self.http_client = http_client
+        self.workflow = workflow
 
     async def create_decision(self, messages: Sequence[Message]) -> AgentModelCall:
         """发送完整必要消息历史，并解析一个工具调用或终态。"""
@@ -130,12 +143,13 @@ class DeepSeekAgentModel:
             completion_id if isinstance(completion_id, str) else None
         )
         usage, usage_is_valid, usage_is_confirmed = self._parse_response_usage(response_usage)
+        thinking_enabled = self._thinking_enabled()
         try:
             decision = self._extract_decision(
                 envelope,
                 request_id=resolved_request_id,
                 latency_ms=latency_ms,
-                thinking_enabled=self.settings.deepseek_thinking_enabled,
+                thinking_enabled=thinking_enabled,
             )
         except DeepSeekResponseError as error:
             if usage_is_confirmed:
@@ -168,6 +182,9 @@ class DeepSeekAgentModel:
             return TokenUsage(), False, False
 
     def _build_payload(self, messages: Sequence[Message]) -> dict[str, Any]:
+        if self.workflow is AgentModelWorkflow.ONLINE_PUBMED:
+            return self._build_online_pubmed_payload(messages)
+
         system_message = {
             "role": "system",
             "content": (
@@ -197,6 +214,44 @@ class DeepSeekAgentModel:
         if self.settings.deepseek_thinking_enabled:
             payload["reasoning_effort"] = self.settings.deepseek_reasoning_effort
         return payload
+
+    def _build_online_pubmed_payload(self, messages: Sequence[Message]) -> dict[str, Any]:
+        """构造固定为一次 PubMed 检索、随后 strict 终态的非 Thinking 请求。"""
+        has_observation = any(message.get("role") == "tool" for message in messages)
+        selected_tool = (
+            finalize_analysis_tool_definition()
+            if has_observation
+            else online_search_pubmed_tool_definition()
+        )
+        selected_name = FINALIZE_ANALYSIS_TOOL_NAME if has_observation else SEARCH_PUBMED_TOOL_NAME
+        system_message = {
+            "role": "system",
+            "content": (
+                "你是公开医学证据整理 Agent。本工作流只允许查询在线 PubMed，不使用本地语料、"
+                "ClinicalTrials.gov 或其他来源，也不提供诊断、个体化用药、剂量或治疗建议。"
+                "尚未收到 observation 时，只调用一次 search_pubmed，将用户主题转换为 PubMed "
+                "公开医学检索式；收到 observation 后，只调用 finalize_analysis 提交 answer、"
+                "clarify 或 refuse，不再请求其他工具。answer 只能引用 observation 中出现的 PMID "
+                "source_ids；"
+                "证据不足时使用 clarify 或 refuse，source_ids 为空。"
+            ),
+        }
+        return {
+            "model": self.settings.deepseek_model,
+            "messages": [system_message, *messages],
+            "tools": [selected_tool],
+            "tool_choice": {
+                "type": "function",
+                "function": {"name": selected_name},
+            },
+            "thinking": {"type": "disabled"},
+            "max_tokens": self.settings.deepseek_max_tokens,
+        }
+
+    def _thinking_enabled(self) -> bool:
+        return (
+            self.settings.deepseek_thinking_enabled and self.workflow is AgentModelWorkflow.GENERAL
+        )
 
     @staticmethod
     def _extract_decision(

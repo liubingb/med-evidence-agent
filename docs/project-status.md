@@ -12,12 +12,13 @@
   strict 本地工具、共享 PubMed E-utilities 的进程内异步 FIFO 限速、
   版本化项目级 golden set 和
   确定性本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合，以及
-  FastAPI lifespan 共享运行资源、DeepSeek strict `finalize_analysis` 终态、预算账本读取或已确认 usage
+  FastAPI lifespan 共享运行资源、DeepSeek strict `finalize_analysis` 终态、受控 `/analyze/online` PubMed
+  在线路径、预算账本读取或已确认 usage
   追加失败时的 lifespan fail-closed、
   Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-AGENT-001`，用 strict `finalize_analysis` Tool Call 替代真实 Agent 终态手写
-  JSON，并按 Thinking 模式能力选择 `tool_choice`，恢复真实 DeepSeek + PubMed 演示。
+- 最近完成任务：`POST-MVP-AGENT-002`，新增固定一次 PubMed 检索、随后 strict 终态的
+  `POST /analyze/online`，不向模型或执行注册表暴露本地检索及其他工具。
 - 当前目标：让最终 AgentRun 脱敏摘要在已确认 usage 已成功落盘后追加失败时返回稳定错误，避免原始
   `OSError` 形成通用 500，同时不误关仍可信的预算门禁。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
@@ -42,7 +43,8 @@
   失败、等待者调用前阻断、API 脱敏状态和门禁实例隔离已用可控 Fake recorder 确定性验收；预算账本不可读、
   空行/非法 JSON/时间戳/record/usage 形状/Token、原文件不改写、并发等待者单次读取、零模型调用和脱敏
   503 已用临时 JSONL 与可控 Fake recorder 确定性验收；strict 终态工具 Schema、Thinking/非 Thinking
-  `tool_choice` 和非法终态参数已用 `MockTransport` 验收；Ruff、格式检查和全量 399 项
+  `tool_choice` 和非法终态参数已用 `MockTransport` 验收；在线 PubMed-only 的两轮工具暴露、五条资源上限、
+  独立注册表、API 路由和输入前置拒绝已离线验收；Ruff、格式检查和全量 403 项
   测试通过；Docker
   locked build
   成功，最终容器 OpenAPI
@@ -327,6 +329,13 @@
   在线 `search_pubmed` 与第三轮结构化终态发布 10 个已观察 PMID，演示通过。已记录
   [strict 终态工具决策](decisions/0028-strict-agent-terminal-tool.md)；Ruff、格式、全量 399 项测试、四个 eval CLI、
   默认离线演示和显式真实演示通过。
+- 已完成 `POST-MVP-AGENT-002`：新增 `POST /analyze/online`，使用独立 `online_pubmed` 模型策略、只包含
+  `search_pubmed` 的执行注册表和最多两次决策的 Analyzer。该入口关闭 Thinking，第一轮只暴露并强制最多
+  5 条结果的 strict `search_pubmed`，第二轮只暴露并强制 `finalize_analysis`；不使用本地语料、ClinicalTrials
+  或来源详情工具，继续共享预算、HTTP client、PubMed 限速、引用校验和脱敏错误合同。模型策略、运行时和 API
+  已用 `MockTransport`/Fake 验收，真实 HTTP 请求以 2 次模型调用、1 次在线工具执行发布 5 个已观察 PMID 并
+  返回 200。已记录[受控在线 PubMed 接口决策](decisions/0029-controlled-online-pubmed-endpoint.md)；Ruff、格式、
+  全量 403 项测试、四个 eval CLI、默认离线演示和真实接口验收通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、

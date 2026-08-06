@@ -1,7 +1,9 @@
 import httpx
 import pytest
 
-from med_evidence_agent.api import app, get_analyzer
+from med_evidence_agent.agent_loop import AgentRunStatus
+from med_evidence_agent.agent_service import AgentAnalysisResult
+from med_evidence_agent.api import app, get_analyzer, get_online_pubmed_analyzer
 from med_evidence_agent.errors import (
     DailyTokenBudgetExceeded,
     TokenBudgetLedgerError,
@@ -23,6 +25,28 @@ class StubAnalyzer:
             latency_ms=3,
             usage=TokenUsage(total_tokens=12),
         )
+
+
+class StubOnlineAnalyzer:
+    async def analyze(self, topic: str) -> AgentAnalysisResult:
+        return AgentAnalysisResult(
+            status=AgentRunStatus.ANSWER,
+            content=f"在线 PubMed 测试结果：{topic}",
+            source_ids=("PMID-12345678",),
+            steps_used=2,
+            model_call_count=2,
+            tool_execution_count=1,
+            usage=TokenUsage(total_tokens=24),
+        )
+
+
+class NeverCalledOnlineAnalyzer:
+    def __init__(self) -> None:
+        self.called = False
+
+    async def analyze(self, topic: str) -> AgentAnalysisResult:
+        self.called = True
+        raise AssertionError(f"非法输入不应进入在线 Agent：{topic}")
 
 
 class BlockedAnalyzer:
@@ -58,6 +82,47 @@ async def test_analyze_returns_structured_result() -> None:
     assert response.status_code == 200
     assert response.json()["query"]["research_topic"] == "公开糖尿病运动证据"
     assert response.json()["usage"]["total_tokens"] == 12
+
+
+@pytest.mark.asyncio
+async def test_analyze_online_uses_dedicated_pubmed_analyzer() -> None:
+    app.dependency_overrides[get_online_pubmed_analyzer] = lambda: StubOnlineAnalyzer()
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://test",
+        ) as client:
+            response = await client.post(
+                "/analyze/online",
+                json={"topic": "公开糖尿病运动证据"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "answer"
+    assert response.json()["source_ids"] == ["PMID-12345678"]
+    assert response.json()["model_call_count"] == 2
+    assert response.json()["tool_execution_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_analyze_online_rejects_private_input_before_model_or_tool() -> None:
+    analyzer = NeverCalledOnlineAnalyzer()
+    app.dependency_overrides[get_online_pubmed_analyzer] = lambda: analyzer
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            response = await client.post(
+                "/analyze/online",
+                json={"topic": "患者姓名张三的真实病历"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 422
+    assert analyzer.called is False
 
 
 @pytest.mark.asyncio

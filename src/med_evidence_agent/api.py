@@ -69,6 +69,13 @@ def get_analyzer(
     return resources.create_analyzer()
 
 
+def get_online_pubmed_analyzer(
+    resources: Annotated[RuntimeResources, Depends(get_runtime_resources)],
+) -> AgentAnalyzer:
+    """创建只允许真实 PubMed 检索的请求级 Agent。"""
+    return resources.create_online_pubmed_analyzer()
+
+
 def get_structured_analyzer() -> EvidenceAnalyzer:
     """保留 Sprint 01 单轮结构化能力，供 ``/structure`` 使用。"""
     settings = Settings.from_env()
@@ -114,6 +121,14 @@ async def analyze(
         raise HTTPException(status_code=502, detail=_safe_error_detail(error)) from error
 
 
+async def analyze_online(
+    request: AnalyzeRequest,
+    analyzer: Annotated[AgentAnalyzer, Depends(get_online_pubmed_analyzer)],
+) -> AgentAnalysisResult:
+    """固定执行一次在线 PubMed 检索，再生成带可信 PMID 引用的终态。"""
+    return await analyze(request, analyzer)
+
+
 def structure(
     request: AnalyzeRequest,
     analyzer: Annotated[EvidenceAnalyzer, Depends(get_structured_analyzer)],
@@ -153,6 +168,7 @@ def create_app(
         "/analyze",
         response_model=AgentAnalysisResult | EvidenceQueryResult,
     )(analyze)
+    application.post("/analyze/online", response_model=AgentAnalysisResult)(analyze_online)
     application.post("/structure", response_model=EvidenceQueryResult)(structure)
     return application
 

@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from med_evidence_agent.agent_loop import AgentRunStatus
-from med_evidence_agent.agent_model import DeepSeekAgentModel
+from med_evidence_agent.agent_model import AgentModelWorkflow, DeepSeekAgentModel
 from med_evidence_agent.agent_service import AgentAnalyzer, RecordedDecisionModel
 from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
 from med_evidence_agent.errors import DeepSeekResponseError
@@ -227,6 +227,53 @@ async def test_thinking_tool_call_preserves_reasoning_and_records_only_token_cou
     assert '"reasoning_tokens": 8' in serialized_log
     assert '"reasoning_tokens": 9' in serialized_log
     assert "reasoning-private-marker" not in serialized_log
+
+
+async def test_online_pubmed_workflow_forces_search_then_terminal_without_thinking(
+    tmp_path: Path,
+) -> None:
+    payloads: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payloads.append(json.loads(request.content))
+        return tool_call_response(request) if len(payloads) == 1 else terminal_response(request)
+
+    log_path = tmp_path / "online-pubmed-runs.jsonl"
+    recorder = RunRecorder(log_path)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
+        model = RecordedDecisionModel(
+            client=DeepSeekAgentModel(
+                make_settings(),
+                http_client=http_client,
+                workflow=AgentModelWorkflow.ONLINE_PUBMED,
+            ),
+            recorder=recorder,
+            budget_gate=AsyncDailyTokenBudgetGate(recorder, 10_000),
+        )
+        result = await AgentAnalyzer(
+            model=model,
+            registry=make_registry(),
+            recorder=recorder,
+            max_model_turns=2,
+        ).analyze("整理糖尿病运动干预的在线 PubMed 证据")
+
+    assert result.status is AgentRunStatus.ANSWER
+    assert result.model_call_count == 2
+    assert result.tool_execution_count == 1
+    assert [payload["thinking"] for payload in payloads] == [
+        {"type": "disabled"},
+        {"type": "disabled"},
+    ]
+    assert all("reasoning_effort" not in payload for payload in payloads)
+    assert [payload["tools"][0]["function"]["name"] for payload in payloads] == [
+        SEARCH_PUBMED_TOOL_NAME,
+        FINALIZE_ANALYSIS_TOOL_NAME,
+    ]
+    assert [payload["tool_choice"]["function"]["name"] for payload in payloads] == [
+        SEARCH_PUBMED_TOOL_NAME,
+        FINALIZE_ANALYSIS_TOOL_NAME,
+    ]
+    assert all(len(payload["tools"]) == 1 for payload in payloads)
 
 
 async def test_terminal_tool_rejects_invalid_payload() -> None:

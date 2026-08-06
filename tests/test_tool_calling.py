@@ -22,6 +22,7 @@ from med_evidence_agent.tool_calling import (
     finalize_analysis_parameters_schema,
     finalize_analysis_tool_definition,
     get_source_metadata_tool_definition,
+    online_search_pubmed_tool_definition,
     search_local_evidence_parameters_schema,
     search_local_evidence_tool_definition,
     search_pubmed_parameters_schema,
@@ -68,6 +69,15 @@ def test_transport_schema_is_strict_compatible_and_matches_local_model() -> None
 
     unsupported_keywords = {"minLength", "maxLength", "minItems", "maxItems"}
     assert not unsupported_keywords.intersection(_nested_keys(schema))
+
+
+def test_online_pubmed_tool_limits_response_records() -> None:
+    definition = online_search_pubmed_tool_definition()
+
+    assert definition["function"]["name"] == SEARCH_PUBMED_TOOL_NAME
+    assert definition["function"]["strict"] is True
+    assert definition["function"]["parameters"]["properties"]["limit"]["maximum"] == 5
+    assert search_pubmed_parameters_schema()["properties"]["limit"]["maximum"] == 10
 
 
 def test_auto_selection_payload_declares_all_three_tools() -> None:

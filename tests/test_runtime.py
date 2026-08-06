@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 import pytest
 
+from med_evidence_agent.agent_model import AgentModelWorkflow
 from med_evidence_agent.api import create_app, get_analyzer
 from med_evidence_agent.retrieval_service import HybridRetrievalService
 from med_evidence_agent.runtime import RuntimeStartupError, runtime_resource_context
@@ -80,6 +81,7 @@ async def test_runtime_builds_index_once_and_isolates_concurrent_requests(
     ) as resources:
         first_analyzer = resources.create_analyzer()
         second_analyzer = resources.create_analyzer()
+        online_analyzer = resources.create_online_pubmed_analyzer()
 
         assert first_analyzer is not second_analyzer
         assert first_analyzer.model is not second_analyzer.model
@@ -90,6 +92,11 @@ async def test_runtime_builds_index_once_and_isolates_concurrent_requests(
             is resources.deepseek_budget_gate
         )
         assert first_analyzer.registry is second_analyzer.registry is resources.registry
+        assert online_analyzer.registry is resources.online_pubmed_registry
+        assert online_analyzer.registry.registered_names == (SEARCH_PUBMED_TOOL_NAME,)
+        assert online_analyzer.max_model_turns == 2
+        assert online_analyzer.model.budget_gate is resources.deepseek_budget_gate
+        assert online_analyzer.model.client.workflow is AgentModelWorkflow.ONLINE_PUBMED
 
         arguments = json.dumps(
             {

@@ -68,6 +68,17 @@
 - 自动测试通过可注入手动时钟和 `MockTransport` 验证并发、取消与 timeout，不访问 NCBI，也不把运行时
   限速时间戳写入测试数据或日志。
 
+## 在线 PubMed 分析入口数据边界
+
+- `POST /analyze/online` 只接受与 `/analyze` 相同的公开医学主题，不接入真实患者、内部或私密资料；输入安全
+  校验发生在模型和工具调用前；
+- 该入口不读取本地证据语料作为回答上下文，只执行一次公开 PubMed ESearch/EFetch，最多返回 5 条记录，随后
+  以 strict `finalize_analysis` 结束；不调用 ClinicalTrials.gov、来源详情工具或其他外部数据源；
+- 它复用同一 lifespan 的 PubMed HTTP client、FIFO 限速器和 DeepSeek 预算门禁；输出来源必须来自本次
+  PubMed observation，日志仍不保存查询、工具结果、答案或 reasoning 正文；
+- 为支持强制指定工具并固定为两次模型决策，该入口显式关闭 Thinking；真实请求仍会产生模型费用和公开网络
+  访问，自动测试只使用 `MockTransport` 和 Fake Analyzer。
+
 ## 应用生命周期数据边界
 
 - FastAPI lifespan 只读取配置的版本化公开 JSONL 语料并建立内存索引；不读取患者资料、内部文档或新的外部
