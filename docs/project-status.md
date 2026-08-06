@@ -12,13 +12,13 @@
   strict 本地工具、共享 PubMed E-utilities 的进程内异步 FIFO 限速、
   版本化项目级 golden set 和
   确定性本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合，以及
-  FastAPI lifespan 共享运行资源、DeepSeek strict `finalize_analysis` 终态、受控 `/analyze/online` PubMed
-  在线路径、预算账本读取或已确认 usage
+  FastAPI lifespan 共享运行资源、DeepSeek strict `finalize_analysis` 终态、受控 `/analyze/online` 请求级
+  PubMed Online RAG 路径、预算账本读取或已确认 usage
   追加失败时的 lifespan fail-closed、最终 AgentRun 摘要失败隔离、
   Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-OPS-010`，最终 AgentRun 脱敏摘要追加失败现在返回稳定 503，已落盘 usage 保持
-  不变且共享预算门禁继续可用。
+- 最近完成任务：`POST-MVP-RAG-006`，`/analyze/online` 现在在线获取最多 10 条 PubMed 候选，在请求内临时
+  切块并以 BM25/hashing vector/RRF 重排 Top 5，不写入本地语料或跨请求缓存。
 - 当前目标：收口不含已确认 usage 的 AgentDecision 错误元数据追加失败，避免本地 `OSError` 越过稳定 API
   边界，同时不误关仍可信的预算门禁。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
@@ -43,10 +43,11 @@
   失败、等待者调用前阻断、API 脱敏状态和门禁实例隔离已用可控 Fake recorder 确定性验收；预算账本不可读、
   空行/非法 JSON/时间戳/record/usage 形状/Token、原文件不改写、并发等待者单次读取、零模型调用和脱敏
   503 已用临时 JSONL 与可控 Fake recorder 确定性验收；strict 终态工具 Schema、Thinking/非 Thinking
-  `tool_choice` 和非法终态参数已用 `MockTransport` 验收；在线 PubMed-only 的两轮工具暴露、五条资源上限、
-  独立注册表、API 路由和输入前置拒绝已离线验收；最终 AgentRun 摘要写入失败、直接/工具后终态、已确认
+  `tool_choice` 和非法终态参数已用 `MockTransport` 验收；在线 PubMed-only 的两轮工具暴露、10 条候选、
+  请求级临时切块与 hybrid Top 5、空结果、脱敏建索引失败、独立注册表、API 路由和输入前置拒绝已离线验收；
+  最终 AgentRun 摘要写入失败、直接/工具后终态、已确认
   usage 保留、API 脱敏 503 和后续请求继续通过共享门禁已用可控 Fake recorder 验收；Ruff、格式检查和全量
-  407 项
+  411 项
   测试通过；Docker
   locked build
   成功，最终容器 OpenAPI
@@ -345,6 +346,13 @@
   安全 step metadata、API 映射和后续请求继续通过同一共享门禁已用可控 Fake recorder 验收。已记录
   [最终 AgentRun 摘要失败隔离决策](decisions/0030-isolate-agent-run-summary-persistence-failure.md)；Ruff、格式、
   全量 407 项测试、四个 eval CLI 和默认离线演示通过。
+- 已完成 `POST-MVP-RAG-006`：保留 `/analyze/online` 固定两轮控制流，将第一轮专用工具升级为
+  `search_pubmed_rag`。每次调用固定获取最多 10 条 PubMed 候选，复用正式清洗/切块与
+  `HybridRetrievalService`，在请求栈内执行 BM25、确定性 hashing vector、exact vector 和 RRF，只把 Top 5
+  chunk 交给终态模型；全部候选和索引都不落盘、不加入版本化语料、不跨请求缓存。空结果与脱敏索引故障已
+  自动验收；真实 NCBI smoke 返回 10 条候选、21 个临时 chunk 和 5 个融合 PMID，未调用 DeepSeek。已记录
+  [请求级 Online PubMed RAG 决策](decisions/0031-request-scoped-online-pubmed-rag.md)；Ruff、格式、全量 411 项
+  测试、四个 eval CLI、默认离线演示和真实 PubMed Online RAG smoke 通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -386,6 +394,8 @@ reasoning、底层 I/O 消息或路径；本任务不扩展到 `/structure`、�
   因而会增加延迟和费用。需要稳定低成本验收时可显式设置 `DEEPSEEK_THINKING_ENABLED=false`。
 - `/analyze` 的 DeepSeek + 公开资料路径会产生真实模型 Token 成本并访问 NCBI 或 ClinicalTrials.gov；默认
   自动测试只使用 Fake、dependency override 和 `MockTransport`。
+- `/analyze/online` 的检索范围仍仅为 PubMed，不是全网；每次请求会重新构建最多 10 条候选的临时索引，当前
+  vector 路线是确定性 hashing baseline，不是医学语义 embedding 或 cross-encoder reranker。
 - PubMed 限速器只在单个应用进程内共享；多 worker、多容器或多副本会各自拥有 3 次/秒配额，扩大部署前需要
   单独定义跨进程协调或 NCBI API key 合同。
 - lifespan 会在每个应用进程内建立一份内存索引和两路 HTTP clients；多 worker 会各自持有副本，扩大语料前

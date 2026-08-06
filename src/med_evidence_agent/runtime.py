@@ -13,7 +13,11 @@ from med_evidence_agent.agent_model import AgentModelWorkflow, DeepSeekAgentMode
 from med_evidence_agent.agent_service import AgentAnalyzer, RecordedDecisionModel
 from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
 from med_evidence_agent.clinical_trials_client import ClinicalTrialsClient
-from med_evidence_agent.public_tools import build_public_tool_registry
+from med_evidence_agent.online_rag import OnlinePubMedRagService
+from med_evidence_agent.public_tools import (
+    build_online_pubmed_rag_registry,
+    build_public_tool_registry,
+)
 from med_evidence_agent.pubmed_client import (
     NCBI_REQUESTS_PER_SECOND_WITHOUT_API_KEY,
     PubMedClient,
@@ -23,7 +27,6 @@ from med_evidence_agent.rate_limit import AsyncSlidingWindowRateLimiter
 from med_evidence_agent.retrieval_service import HybridRetrievalService, RetrievalServiceError
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.settings import Settings
-from med_evidence_agent.tool_calling import SEARCH_PUBMED_TOOL_NAME
 from med_evidence_agent.tool_registry import ToolRegistry
 
 
@@ -119,15 +122,16 @@ async def runtime_resource_context(
             token_budget=configured.deepseek_daily_token_budget,
         )
 
+        shared_pubmed_client = PubMedClient(
+            http_client=shared_pubmed_http_client,
+            base_url=configured.pubmed_base_url,
+            timeout_seconds=configured.pubmed_timeout_seconds,
+            tool_name=configured.pubmed_tool_name,
+            email=configured.pubmed_email,
+            rate_limiter=shared_pubmed_rate_limiter,
+        )
         registry = build_public_tool_registry(
-            pubmed_client=PubMedClient(
-                http_client=shared_pubmed_http_client,
-                base_url=configured.pubmed_base_url,
-                timeout_seconds=configured.pubmed_timeout_seconds,
-                tool_name=configured.pubmed_tool_name,
-                email=configured.pubmed_email,
-                rate_limiter=shared_pubmed_rate_limiter,
-            ),
+            pubmed_client=shared_pubmed_client,
             pubmed_handler_timeout_seconds=(configured.pubmed_timeout_seconds * 2) + 1,
             clinical_trials_client=ClinicalTrialsClient(
                 http_client=shared_trials_http_client,
@@ -146,8 +150,10 @@ async def runtime_resource_context(
             ),
             local_retrieval_service=shared_retrieval_service,
         )
-        online_pubmed_registry = ToolRegistry()
-        online_pubmed_registry.register(registry.get(SEARCH_PUBMED_TOOL_NAME))
+        online_pubmed_registry = build_online_pubmed_rag_registry(
+            OnlinePubMedRagService(shared_pubmed_client),
+            handler_timeout_seconds=(configured.pubmed_timeout_seconds * 2) + 1,
+        )
         yield RuntimeResources(
             settings=configured,
             registry=registry,

@@ -57,7 +57,8 @@
 - [x] DeepSeek 非流式异步模型适配、可配置 Thinking、多轮 reasoning 回传、strict 结构化终态、逐轮预算和
   安全运行记录；
 - [x] FastAPI `/analyze` 接入 Agent 主链；
-- [x] FastAPI `/analyze/online` 固定执行一次真实 PubMed 检索和 strict 终态，不使用本地检索；
+- [x] FastAPI `/analyze/online` 固定执行一次真实 PubMed 请求级 Online RAG 和 strict 终态：获取最多 10 条
+  候选、临时 hybrid 重排 Top 5，不读取或写入本地语料；
 - [x] 18 条主项目集成用例，覆盖正常、异常、安全、本地 RAG 和 trace 回放；
 - [x] Ruff、格式检查和全量回归通过；
 - [x] 真实 PubMed 公开资料后端与统一 `EvidenceRecord`；

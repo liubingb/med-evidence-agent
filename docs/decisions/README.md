@@ -42,3 +42,4 @@ NNNN-short-title.md
 - [0028：用 strict 终态工具完成 Agent 决策](0028-strict-agent-terminal-tool.md)
 - [0029：提供受控的在线 PubMed 分析入口](0029-controlled-online-pubmed-endpoint.md)
 - [0030：隔离最终 AgentRun 摘要持久化失败](0030-isolate-agent-run-summary-persistence-failure.md)
+- [0031：在线 PubMed 入口采用请求级临时 RAG](0031-request-scoped-online-pubmed-rag.md)

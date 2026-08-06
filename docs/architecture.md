@@ -36,9 +36,10 @@ role=tool observation → 下一次模型决策
 FastAPI POST /analyze/online
    ↓ 同一输入安全边界、共享预算门禁与 PubMed client/限速器
 DeepSeekAgentModel（online_pubmed；Thinking disabled；最多 2 次决策）
-   ↓ 第 1 轮只声明并强制 search_pubmed（最多 5 条）
-PubMed-only ToolRegistry → NCBI ESearch/EFetch
-   ↓ role=tool observation
+   ↓ 第 1 轮只声明并强制 search_pubmed_rag
+OnlinePubMedRagService → NCBI ESearch/EFetch（最多 10 条候选）
+   ↓ 请求内 clean/chunk → BM25 + hashing vector → RRF Top 5
+PubMed-only ToolRegistry → role=tool observation（不返回全部候选，不持久化索引）
 第 2 轮只声明并强制 finalize_analysis
    ↓
 来源交叉验证 → AgentAnalysisResult + RunRecorder
@@ -85,12 +86,14 @@ Agent Loop 结束后，`AgentAnalyzer` 才追加不参与预算统计的 `AgentR
 记录供应商 `usage` 中的 `completion_tokens_details.reasoning_tokens` 数值。`max_tokens` 同时约束推理与最终
 内容，多轮回传还会增加下一轮输入 Token，因此 Thinking 的延迟和费用高于非 Thinking 模式。
 
-`POST /analyze/online` 使用独立 `online_pubmed` 模型策略和只注册 `search_pubmed` 的执行注册表。为了让
+`POST /analyze/online` 使用独立 `online_pubmed` 模型策略和只注册 `search_pubmed_rag` 的执行注册表。为了让
 DeepSeek 支持指定函数 `tool_choice` 并固定演示控制流，该入口无条件关闭 Thinking：首次请求只暴露并强制
-`search_pubmed`，strict 传输 Schema 把结果上限收紧为 5；收到一次 observation 后只暴露并强制
-`finalize_analysis`，`AgentAnalyzer` 同时把最大决策数限制为 2。终态来源仍必须属于这次 PubMed observation，
-工具、网络、预算和记录失败继续复用现有稳定错误映射。该策略不读取本地语料、不调用 ClinicalTrials.gov 或
-`get_source_metadata`，也不在证据不足时自动回退其他来源。
+`search_pubmed_rag`，执行端固定获取最多 10 条候选，在工具调用栈内临时构造 `EvidenceChunk` 和
+`HybridRetrievalService`，用 BM25、确定性 hashing vector 与 RRF 返回 Top 5；随后释放临时索引，只把融合
+命中作为 observation。收到 observation 后只暴露并强制 `finalize_analysis`，`AgentAnalyzer` 同时把最大
+决策数限制为 2。终态来源仍必须属于这次 PubMed observation，工具、网络、预算和记录失败继续复用现有稳定
+错误映射。该策略不读取或写入本地语料、不跨请求缓存、不调用 ClinicalTrials.gov 或 `get_source_metadata`，
+也不在证据不足时自动回退其他来源。
 
 兼容的单轮 `POST /structure` 使用同一 Thinking 配置，但不需要回传 reasoning；历史
 `real_single_tool_call` 学习 CLI 继续显式关闭 Thinking，保持原单轮指定工具验收合同不变。
@@ -159,7 +162,8 @@ OpenAPI smoke 不构造请求级分析器，不调用 `Settings.require_api_key`
 和计数，而且必须在 step metadata 中看到成功 `search_pubmed`、带来源 `answer` 才通过。真实模式可能产生费用、
 公开网络访问和脱敏账本记录，不属于默认 CI 或默认五分钟演示。
 
-四个可执行资料工具合同已经注册；第五个 `finalize_analysis` 只在模型适配层转换为终态，不进入注册表执行。
+通用注册表的四个可执行资料工具合同已经注册；在线入口另有隔离的 `search_pubmed_rag` 注册表；
+`finalize_analysis` 只在模型适配层转换为终态，不进入注册表执行。
 `search_pubmed` 使用真实公开 NCBI E-utilities 后端：ESearch 获取相关 PMID，
 EFetch 获取标题、摘要和发布日期，再统一为包含 `source_id`、`source_url`、`source`、`title`、
 `abstract` 和 `published_date` 的 `EvidenceRecord`。记录顺序以 ESearch 结果为准，来源页面固定指向
@@ -462,7 +466,9 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
 - `src/med_evidence_agent/agent_service.py`：逐轮预算、模型元数据记录、Loop 调用、最终脱敏摘要失败隔离与公开
   API 响应装配。
 - `src/med_evidence_agent/public_tools.py`：四个可执行主项目工具合同的注册入口；连接真实 PubMed、ClinicalTrials.gov、
-  按 PMID/NCT 分派的来源详情与本地检索 handler。
+  按 PMID/NCT 分派的来源详情、本地检索 handler，以及隔离的请求级 Online RAG 注册表。
+- `src/med_evidence_agent/online_rag.py`：在线获取最多 10 条 PubMed 候选，在单次工具调用内临时切块并构建
+  BM25/vector/RRF 索引，返回 Top 5 后释放；不包含磁盘写入或跨请求缓存。
 - `src/med_evidence_agent/pubmed_client.py`：可注入的 NCBI ESearch/EFetch 异步客户端、按 PMID 直接记录查询、
   统一请求许可、XML 解析和安全错误映射。
 - `src/med_evidence_agent/rate_limit.py`：可注入单调时钟的异步滑动窗口、FIFO 公平等待和排队取消清理。

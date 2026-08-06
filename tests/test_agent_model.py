@@ -14,8 +14,10 @@ from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.settings import Settings
 from med_evidence_agent.tool_calling import (
     FINALIZE_ANALYSIS_TOOL_NAME,
+    SEARCH_PUBMED_RAG_TOOL_NAME,
     SEARCH_PUBMED_TOOL_NAME,
     SearchPubMedArgs,
+    SearchPubMedRagArgs,
 )
 from med_evidence_agent.tool_registry import ToolDefinition, ToolRegistry
 
@@ -39,6 +41,8 @@ def tool_call_response(
     *,
     include_reasoning: bool = True,
     message_overrides: dict[str, Any] | None = None,
+    tool_name: str = SEARCH_PUBMED_TOOL_NAME,
+    arguments: dict[str, Any] | None = None,
 ) -> httpx.Response:
     message: dict[str, Any] = {
         "content": "我会先检索公开资料。",
@@ -47,8 +51,10 @@ def tool_call_response(
                 "id": "call-thinking-001",
                 "type": "function",
                 "function": {
-                    "name": SEARCH_PUBMED_TOOL_NAME,
-                    "arguments": json.dumps({"query": "diabetes exercise", "limit": 1}),
+                    "name": tool_name,
+                    "arguments": json.dumps(
+                        arguments or {"query": "diabetes exercise", "limit": 1}
+                    ),
                 },
             }
         ],
@@ -179,6 +185,24 @@ def make_registry() -> ToolRegistry:
     return registry
 
 
+def make_online_rag_registry() -> ToolRegistry:
+    async def search_pubmed_rag(arguments: SearchPubMedRagArgs) -> dict[str, Any]:
+        return {
+            "query": arguments.query,
+            "hits": [{"chunk": {"source_id": "PMID-12345678"}}],
+        }
+
+    registry = ToolRegistry()
+    registry.register(
+        ToolDefinition(
+            name=SEARCH_PUBMED_RAG_TOOL_NAME,
+            arguments_model=SearchPubMedRagArgs,
+            handler=search_pubmed_rag,
+        )
+    )
+    return registry
+
+
 async def test_thinking_tool_call_preserves_reasoning_and_records_only_token_count(
     tmp_path: Path,
 ) -> None:
@@ -236,7 +260,15 @@ async def test_online_pubmed_workflow_forces_search_then_terminal_without_thinki
 
     def handler(request: httpx.Request) -> httpx.Response:
         payloads.append(json.loads(request.content))
-        return tool_call_response(request) if len(payloads) == 1 else terminal_response(request)
+        return (
+            tool_call_response(
+                request,
+                tool_name=SEARCH_PUBMED_RAG_TOOL_NAME,
+                arguments={"query": "diabetes exercise"},
+            )
+            if len(payloads) == 1
+            else terminal_response(request)
+        )
 
     log_path = tmp_path / "online-pubmed-runs.jsonl"
     recorder = RunRecorder(log_path)
@@ -252,7 +284,7 @@ async def test_online_pubmed_workflow_forces_search_then_terminal_without_thinki
         )
         result = await AgentAnalyzer(
             model=model,
-            registry=make_registry(),
+            registry=make_online_rag_registry(),
             recorder=recorder,
             max_model_turns=2,
         ).analyze("整理糖尿病运动干预的在线 PubMed 证据")
@@ -266,11 +298,11 @@ async def test_online_pubmed_workflow_forces_search_then_terminal_without_thinki
     ]
     assert all("reasoning_effort" not in payload for payload in payloads)
     assert [payload["tools"][0]["function"]["name"] for payload in payloads] == [
-        SEARCH_PUBMED_TOOL_NAME,
+        SEARCH_PUBMED_RAG_TOOL_NAME,
         FINALIZE_ANALYSIS_TOOL_NAME,
     ]
     assert [payload["tool_choice"]["function"]["name"] for payload in payloads] == [
-        SEARCH_PUBMED_TOOL_NAME,
+        SEARCH_PUBMED_RAG_TOOL_NAME,
         FINALIZE_ANALYSIS_TOOL_NAME,
     ]
     assert all(len(payload["tools"]) == 1 for payload in payloads)

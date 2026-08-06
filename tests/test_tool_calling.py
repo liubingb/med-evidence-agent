@@ -8,11 +8,13 @@ from med_evidence_agent.tool_calling import (
     FINALIZE_ANALYSIS_TOOL_NAME,
     GET_SOURCE_METADATA_TOOL_NAME,
     SEARCH_LOCAL_EVIDENCE_TOOL_NAME,
+    SEARCH_PUBMED_RAG_TOOL_NAME,
     SEARCH_PUBMED_TOOL_NAME,
     SEARCH_TRIALS_TOOL_NAME,
     GetSourceMetadataArgs,
     SearchLocalEvidenceArgs,
     SearchPubMedArgs,
+    SearchPubMedRagArgs,
     SearchTrialsArgs,
     TrialStatus,
     agent_tool_definitions,
@@ -22,7 +24,7 @@ from med_evidence_agent.tool_calling import (
     finalize_analysis_parameters_schema,
     finalize_analysis_tool_definition,
     get_source_metadata_tool_definition,
-    online_search_pubmed_tool_definition,
+    online_search_pubmed_rag_tool_definition,
     search_local_evidence_parameters_schema,
     search_local_evidence_tool_definition,
     search_pubmed_parameters_schema,
@@ -71,13 +73,26 @@ def test_transport_schema_is_strict_compatible_and_matches_local_model() -> None
     assert not unsupported_keywords.intersection(_nested_keys(schema))
 
 
-def test_online_pubmed_tool_limits_response_records() -> None:
-    definition = online_search_pubmed_tool_definition()
+def test_online_pubmed_rag_tool_has_fixed_application_limits() -> None:
+    definition = online_search_pubmed_rag_tool_definition()
+    schema = definition["function"]["parameters"]
 
-    assert definition["function"]["name"] == SEARCH_PUBMED_TOOL_NAME
+    assert definition["function"]["name"] == SEARCH_PUBMED_RAG_TOOL_NAME
     assert definition["function"]["strict"] is True
-    assert definition["function"]["parameters"]["properties"]["limit"]["maximum"] == 5
+    assert set(schema["properties"]) == set(SearchPubMedRagArgs.model_fields) == {"query"}
+    assert schema["required"] == ["query"]
+    assert schema["additionalProperties"] is False
     assert search_pubmed_parameters_schema()["properties"]["limit"]["maximum"] == 10
+
+    assert SearchPubMedRagArgs.model_validate({"query": "  hypertension evidence  "}) == (
+        SearchPubMedRagArgs(query="hypertension evidence")
+    )
+    for payload in (
+        {"query": "---"},
+        {"query": "public evidence", "limit": 5},
+    ):
+        with pytest.raises(ValidationError):
+            SearchPubMedRagArgs.model_validate(payload)
 
 
 def test_auto_selection_payload_declares_all_three_tools() -> None:

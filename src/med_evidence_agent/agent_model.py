@@ -29,11 +29,11 @@ from med_evidence_agent.models import TokenUsage
 from med_evidence_agent.settings import Settings
 from med_evidence_agent.tool_calling import (
     FINALIZE_ANALYSIS_TOOL_NAME,
-    SEARCH_PUBMED_TOOL_NAME,
+    SEARCH_PUBMED_RAG_TOOL_NAME,
     ToolCall,
     agent_tool_definitions,
     finalize_analysis_tool_definition,
-    online_search_pubmed_tool_definition,
+    online_search_pubmed_rag_tool_definition,
 )
 
 
@@ -221,16 +221,19 @@ class DeepSeekAgentModel:
         selected_tool = (
             finalize_analysis_tool_definition()
             if has_observation
-            else online_search_pubmed_tool_definition()
+            else online_search_pubmed_rag_tool_definition()
         )
-        selected_name = FINALIZE_ANALYSIS_TOOL_NAME if has_observation else SEARCH_PUBMED_TOOL_NAME
+        selected_name = (
+            FINALIZE_ANALYSIS_TOOL_NAME if has_observation else SEARCH_PUBMED_RAG_TOOL_NAME
+        )
         system_message = {
             "role": "system",
             "content": (
                 "你是公开医学证据整理 Agent。本工作流只允许查询在线 PubMed，不使用本地语料、"
                 "ClinicalTrials.gov 或其他来源，也不提供诊断、个体化用药、剂量或治疗建议。"
-                "尚未收到 observation 时，只调用一次 search_pubmed，将用户主题转换为 PubMed "
-                "公开医学检索式；收到 observation 后，只调用 finalize_analysis 提交 answer、"
+                "尚未收到 observation 时，只调用一次 search_pubmed_rag，将用户主题转换为 PubMed "
+                "公开医学检索式；应用会在线获取十条候选并在请求内临时 hybrid 重排，只返回最多五个"
+                "证据块。收到 observation 后，只调用 finalize_analysis 提交 answer、"
                 "clarify 或 refuse，不再请求其他工具。answer 只能引用 observation 中出现的 PMID "
                 "source_ids；"
                 "证据不足时使用 clarify 或 refuse，source_ids 为空。"

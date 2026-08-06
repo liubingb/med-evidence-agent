@@ -15,7 +15,8 @@
 ## 当前能力
 
 - FastAPI `POST /analyze` 异步 Agent 入口；
-- FastAPI `POST /analyze/online` 受控在线入口，固定一次 PubMed 检索后以 strict 终态结束；
+- FastAPI `POST /analyze/online` 请求级 Online RAG：在线获取 10 条 PubMed 候选，临时 hybrid 重排 Top 5
+  后以 strict 终态结束，不写入本地语料；
 - FastAPI lifespan 只构建一次本地 hybrid 索引并复用两路公开异步 HTTP clients；
 - PubMed ESearch、EFetch 和 PMID 详情共享每进程 3 次/秒的可取消 FIFO 滑动窗口限速；
 - Python 3.12、`uv.lock` 和非 root 用户的最小 Docker 运行入口；
@@ -153,9 +154,11 @@ curl -sS http://127.0.0.1:8000/analyze/online \
   -d '{"topic":"2 型糖尿病运动干预的系统综述公开证据"}'
 ```
 
-该入口显式关闭 Thinking：第一轮强制 `search_pubmed`，最多返回 5 条公开记录；第二轮强制
-`finalize_analysis`，因此正常链固定为两次模型调用和一次在线工具执行。它继续复用 `/analyze` 的输入安全、
-共享 Token 预算、PubMed FIFO 限速、可信来源校验和脱敏错误边界，不回退到本地语料或其他数据源。
+该入口显式关闭 Thinking：第一轮强制 `search_pubmed_rag`，应用固定在线获取最多 10 条公开 PubMed 记录，
+在当前请求内完成确定性清洗/切块、BM25、hashing vector 与 RRF 融合，只把 Top 5 证据块交给第二轮；第二轮
+强制 `finalize_analysis`。因此正常链固定为两次模型调用和一次在线工具执行。临时索引不写入磁盘、不加入
+版本化本地语料，也不跨请求缓存；它继续复用 `/analyze` 的输入安全、共享 Token 预算、PubMed FIFO 限速、
+可信来源校验和脱敏错误边界，不回退到本地语料或其他数据源。
 
 `POST /structure` 保留不调用工具的单轮结构化入口。
 

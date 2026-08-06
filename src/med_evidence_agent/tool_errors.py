@@ -81,6 +81,14 @@ class LocalEvidenceRetrievalError(ToolRegistryError):
         self.status = retrieval_status
 
 
+class OnlineEvidenceRetrievalError(ToolRegistryError):
+    """把请求级 Online RAG 故障转换为不泄漏查询内容的安全工具错误。"""
+
+    def __init__(self, retrieval_status: str, *, tool_name: str) -> None:
+        super().__init__("请求级在线证据检索失败", tool_name=tool_name)
+        self.status = retrieval_status
+
+
 class InvalidToolCallError(RuntimeError):
     """模拟或真实模型响应中没有合法的第一个 Function Tool Call。"""
 

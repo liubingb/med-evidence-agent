@@ -72,8 +72,11 @@
 
 - `POST /analyze/online` 只接受与 `/analyze` 相同的公开医学主题，不接入真实患者、内部或私密资料；输入安全
   校验发生在模型和工具调用前；
-- 该入口不读取本地证据语料作为回答上下文，只执行一次公开 PubMed ESearch/EFetch，最多返回 5 条记录，随后
-  以 strict `finalize_analysis` 结束；不调用 ClinicalTrials.gov、来源详情工具或其他外部数据源；
+- 该入口不读取本地证据语料作为回答上下文，只执行一次公开 PubMed ESearch/EFetch，最多获取 10 条候选；
+  候选仅在当前工具调用内完成清洗、切块和 BM25/hashing vector/RRF 融合，向模型返回 Top 5 证据块后释放，
+  不写入版本化语料、不落盘索引、不跨请求缓存；随后以 strict `finalize_analysis` 结束；
+- 该入口不调用 ClinicalTrials.gov、来源详情工具、通用网页搜索或其他外部数据源；当前“在线”范围仍只指
+  NCBI PubMed，不代表全网检索；
 - 它复用同一 lifespan 的 PubMed HTTP client、FIFO 限速器和 DeepSeek 预算门禁；输出来源必须来自本次
   PubMed observation，日志仍不保存查询、工具结果、答案或 reasoning 正文；
 - 为支持强制指定工具并固定为两次模型决策，该入口显式关闭 Thinking；真实请求仍会产生模型费用和公开网络

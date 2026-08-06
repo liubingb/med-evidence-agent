@@ -14,6 +14,7 @@ from med_evidence_agent.runtime import RuntimeStartupError, runtime_resource_con
 from med_evidence_agent.settings import Settings
 from med_evidence_agent.tool_calling import (
     SEARCH_LOCAL_EVIDENCE_TOOL_NAME,
+    SEARCH_PUBMED_RAG_TOOL_NAME,
     SEARCH_PUBMED_TOOL_NAME,
     SEARCH_TRIALS_TOOL_NAME,
 )
@@ -93,7 +94,7 @@ async def test_runtime_builds_index_once_and_isolates_concurrent_requests(
         )
         assert first_analyzer.registry is second_analyzer.registry is resources.registry
         assert online_analyzer.registry is resources.online_pubmed_registry
-        assert online_analyzer.registry.registered_names == (SEARCH_PUBMED_TOOL_NAME,)
+        assert online_analyzer.registry.registered_names == (SEARCH_PUBMED_RAG_TOOL_NAME,)
         assert online_analyzer.max_model_turns == 2
         assert online_analyzer.model.budget_gate is resources.deepseek_budget_gate
         assert online_analyzer.model.client.workflow is AgentModelWorkflow.ONLINE_PUBMED
@@ -161,14 +162,24 @@ async def test_runtime_registry_reuses_both_shared_public_http_clients(tmp_path:
                 json.dumps({"condition": "public diabetes", "status": "all", "limit": 1}),
             ),
         )
+        online_rag_result = await resources.online_pubmed_registry.execute(
+            SEARCH_PUBMED_RAG_TOOL_NAME,
+            json.dumps({"query": "public diabetes evidence"}),
+        )
 
         assert resources.pubmed_http_client is pubmed_http_client
         assert resources.clinical_trials_http_client is trials_http_client
         assert resources.pubmed_rate_limiter is pubmed_rate_limiter
-        assert pubmed_rate_limiter.calls == 2
+        assert pubmed_rate_limiter.calls == 4
         assert pubmed_result["records"][0]["source_id"] == "PMID-12345678"
+        assert online_rag_result["candidate_record_count"] == 1
+        assert online_rag_result["candidate_chunk_count"] == 1
+        assert online_rag_result["hits"][0]["chunk"]["source_id"] == "PMID-12345678"
+        assert "records" not in online_rag_result
         assert trials_result["records"] == []
         assert [request.url.path.rsplit("/", 1)[-1] for request in pubmed_requests] == [
+            "esearch.fcgi",
+            "efetch.fcgi",
             "esearch.fcgi",
             "efetch.fcgi",
         ]

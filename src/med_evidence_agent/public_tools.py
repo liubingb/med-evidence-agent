@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from med_evidence_agent.clinical_trials_client import ClinicalTrialsClient
+from med_evidence_agent.online_rag import OnlinePubMedRagService, OnlineRagError
 from med_evidence_agent.pubmed_client import PubMedClient
 from med_evidence_agent.retrieval_service import (
     HybridRetrievalQuery,
@@ -14,14 +15,20 @@ from med_evidence_agent.retrieval_service import (
 from med_evidence_agent.tool_calling import (
     GET_SOURCE_METADATA_TOOL_NAME,
     SEARCH_LOCAL_EVIDENCE_TOOL_NAME,
+    SEARCH_PUBMED_RAG_TOOL_NAME,
     SEARCH_PUBMED_TOOL_NAME,
     SEARCH_TRIALS_TOOL_NAME,
     GetSourceMetadataArgs,
     SearchLocalEvidenceArgs,
     SearchPubMedArgs,
+    SearchPubMedRagArgs,
     SearchTrialsArgs,
 )
-from med_evidence_agent.tool_errors import LocalEvidenceRetrievalError, ToolUnavailableError
+from med_evidence_agent.tool_errors import (
+    LocalEvidenceRetrievalError,
+    OnlineEvidenceRetrievalError,
+    ToolUnavailableError,
+)
 from med_evidence_agent.tool_registry import ToolDefinition, ToolRegistry
 
 
@@ -85,6 +92,40 @@ def build_public_tool_registry(
         )
     )
     return registry
+
+
+def build_online_pubmed_rag_registry(
+    service: OnlinePubMedRagService,
+    *,
+    handler_timeout_seconds: float = 25.0,
+) -> ToolRegistry:
+    """注册只供 ``/analyze/online`` 使用的请求级临时 Online RAG 工具。"""
+    registry = ToolRegistry()
+    registry.register(
+        ToolDefinition(
+            name=SEARCH_PUBMED_RAG_TOOL_NAME,
+            arguments_model=SearchPubMedRagArgs,
+            handler=_online_pubmed_rag_handler(service),
+            timeout_seconds=handler_timeout_seconds,
+        )
+    )
+    return registry
+
+
+def _online_pubmed_rag_handler(
+    service: OnlinePubMedRagService,
+) -> Callable[[SearchPubMedRagArgs], Awaitable[dict[str, Any]]]:
+    async def handler(arguments: SearchPubMedRagArgs) -> dict[str, Any]:
+        try:
+            result = await service.search(arguments.query)
+        except OnlineRagError as error:
+            raise OnlineEvidenceRetrievalError(
+                error.status,
+                tool_name=SEARCH_PUBMED_RAG_TOOL_NAME,
+            ) from error
+        return result.model_dump(mode="json")
+
+    return handler
 
 
 def _search_pubmed_handler(

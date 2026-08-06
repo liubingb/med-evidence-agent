@@ -10,11 +10,11 @@ from med_evidence_agent.models import EVIDENCE_SOURCE_ID_PATTERN, TokenUsage
 from med_evidence_agent.tool_errors import InvalidToolCallError
 
 SEARCH_PUBMED_TOOL_NAME = "search_pubmed"
+SEARCH_PUBMED_RAG_TOOL_NAME = "search_pubmed_rag"
 SEARCH_TRIALS_TOOL_NAME = "search_trials"
 GET_SOURCE_METADATA_TOOL_NAME = "get_source_metadata"
 SEARCH_LOCAL_EVIDENCE_TOOL_NAME = "search_local_evidence"
 FINALIZE_ANALYSIS_TOOL_NAME = "finalize_analysis"
-ONLINE_PUBMED_RESULT_LIMIT = 5
 
 
 class SearchPubMedArgs(BaseModel):
@@ -34,6 +34,26 @@ class SearchPubMedArgs(BaseModel):
         le=10,
         description="Maximum number of public PubMed records to request.",
     )
+
+
+class SearchPubMedRagArgs(BaseModel):
+    """请求级 Online RAG 的固定边界参数合同。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    query: str = Field(
+        strict=True,
+        min_length=3,
+        max_length=300,
+        description="Public medical literature query without personal health information.",
+    )
+
+    @field_validator("query")
+    @classmethod
+    def require_searchable_text(cls, value: str) -> str:
+        if not tokenize_for_bm25(value):
+            raise ValueError("query 必须至少包含一个字母或数字")
+        return value
 
 
 class TrialStatus(StrEnum):
@@ -261,16 +281,28 @@ def search_pubmed_tool_definition() -> dict[str, Any]:
     }
 
 
-def online_search_pubmed_tool_definition() -> dict[str, Any]:
-    """返回在线接口专用、最多五条记录的 strict PubMed 工具定义。"""
-    parameters = search_pubmed_parameters_schema()
-    parameters["properties"]["limit"]["maximum"] = ONLINE_PUBMED_RESULT_LIMIT
+def online_search_pubmed_rag_tool_definition() -> dict[str, Any]:
+    """返回在线接口专用、边界由应用固定的 strict Online RAG 工具定义。"""
+    parameters = {
+        "type": "object",
+        "properties": {
+            "query": {
+                "type": "string",
+                "description": (
+                    "Public medical literature query without personal health information."
+                ),
+            }
+        },
+        "required": ["query"],
+        "additionalProperties": False,
+    }
     return {
         "type": "function",
         "function": {
-            "name": SEARCH_PUBMED_TOOL_NAME,
+            "name": SEARCH_PUBMED_RAG_TOOL_NAME,
             "description": (
-                "Search up to five public PubMed records for one research topic; "
+                "Search ten public PubMed candidates, build a request-local hybrid index, "
+                "and return up to five reranked evidence chunks; "
                 "do not provide diagnosis or treatment advice."
             ),
             "strict": True,
