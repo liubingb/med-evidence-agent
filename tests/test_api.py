@@ -1,5 +1,6 @@
 import httpx
 import pytest
+from pydantic import ValidationError
 
 from med_evidence_agent.agent_loop import AgentRunStatus
 from med_evidence_agent.agent_service import AgentAnalysisResult
@@ -9,7 +10,12 @@ from med_evidence_agent.errors import (
     TokenBudgetLedgerError,
     TokenUsagePersistenceError,
 )
-from med_evidence_agent.models import EvidenceQuery, EvidenceQueryResult, TokenUsage
+from med_evidence_agent.models import (
+    EvidenceQuery,
+    EvidenceQueryResult,
+    EvidenceSourceReference,
+    TokenUsage,
+)
 
 
 class StubAnalyzer:
@@ -33,6 +39,15 @@ class StubOnlineAnalyzer:
             status=AgentRunStatus.ANSWER,
             content=f"在线 PubMed 测试结果：{topic}",
             source_ids=("PMID-12345678",),
+            sources=(
+                EvidenceSourceReference(
+                    source_id="PMID-12345678",
+                    source_url="https://pubmed.ncbi.nlm.nih.gov/12345678/",
+                    source="pubmed",
+                    title="Public diabetes exercise evidence",
+                    published_date="2026",
+                ),
+            ),
             steps_used=2,
             model_call_count=2,
             tool_execution_count=1,
@@ -64,6 +79,46 @@ class BudgetLedgerFailedAnalyzer:
     def analyze(self, topic: str) -> EvidenceQueryResult:
         del topic
         raise TokenBudgetLedgerError()
+
+
+def _source_reference(source_id: str) -> EvidenceSourceReference:
+    pmid = source_id.removeprefix("PMID-")
+    return EvidenceSourceReference(
+        source_id=source_id,
+        source_url=f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
+        source="pubmed",
+        title=f"Public evidence {pmid}",
+        published_date="2026",
+    )
+
+
+@pytest.mark.parametrize(
+    ("source_ids", "sources"),
+    [
+        (("PMID-12345678",), (_source_reference("PMID-87654321"),)),
+        (
+            ("PMID-12345678",),
+            (
+                _source_reference("PMID-12345678"),
+                _source_reference("PMID-12345678"),
+            ),
+        ),
+    ],
+)
+def test_agent_response_rejects_unpublished_or_duplicate_source_details(
+    source_ids: tuple[str, ...],
+    sources: tuple[EvidenceSourceReference, ...],
+) -> None:
+    with pytest.raises(ValidationError):
+        AgentAnalysisResult(
+            status=AgentRunStatus.ANSWER,
+            content="Public evidence answer.",
+            source_ids=source_ids,
+            sources=sources,
+            steps_used=2,
+            model_call_count=2,
+            tool_execution_count=1,
+        )
 
 
 @pytest.mark.asyncio
@@ -103,6 +158,15 @@ async def test_analyze_online_uses_dedicated_pubmed_analyzer() -> None:
     assert response.status_code == 200
     assert response.json()["status"] == "answer"
     assert response.json()["source_ids"] == ["PMID-12345678"]
+    assert response.json()["sources"] == [
+        {
+            "source_id": "PMID-12345678",
+            "source_url": "https://pubmed.ncbi.nlm.nih.gov/12345678/",
+            "source": "pubmed",
+            "title": "Public diabetes exercise evidence",
+            "published_date": "2026",
+        }
+    ]
     assert response.json()["model_call_count"] == 2
     assert response.json()["tool_execution_count"] == 1
 

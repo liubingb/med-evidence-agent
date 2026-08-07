@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from med_evidence_agent.agent_loop import (
     AgentDecision,
@@ -21,7 +22,11 @@ from med_evidence_agent.errors import (
     DeepSeekClientError,
     DeepSeekResponseError,
 )
-from med_evidence_agent.models import CompletionTokenDetails, TokenUsage
+from med_evidence_agent.models import (
+    CompletionTokenDetails,
+    EvidenceSourceReference,
+    TokenUsage,
+)
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.tool_registry import ToolRegistry
 
@@ -46,12 +51,26 @@ class AgentAnalysisResult(BaseModel):
     status: AgentRunStatus
     content: str
     source_ids: tuple[str, ...] = ()
+    sources: tuple[EvidenceSourceReference, ...] = ()
     steps_used: int = Field(ge=1, le=3)
     model_call_count: int = Field(ge=1, le=3)
     tool_execution_count: int = Field(ge=0, le=2)
     request_ids: tuple[str, ...] = ()
     usage: TokenUsage = Field(default_factory=TokenUsage)
     step_logs: tuple[AgentStepResult, ...] = ()
+
+    @model_validator(mode="after")
+    def require_sources_to_match_published_ids(self) -> Self:
+        detailed_ids = tuple(source.source_id for source in self.sources)
+        if len(detailed_ids) != len(set(detailed_ids)):
+            raise ValueError("sources 不能包含重复来源")
+        detailed_id_set = set(detailed_ids)
+        expected_order = tuple(
+            source_id for source_id in self.source_ids if source_id in detailed_id_set
+        )
+        if detailed_ids != expected_order:
+            raise ValueError("sources 必须是 source_ids 的有序子集")
+        return self
 
 
 class RecordedDecisionModel:
@@ -149,6 +168,7 @@ class AgentAnalyzer:
             status=run.status,
             content=run.content,
             source_ids=run.source_ids,
+            sources=run.sources,
             steps_used=run.steps_used,
             model_call_count=len(self.model.calls),
             tool_execution_count=run.tool_execution_count,

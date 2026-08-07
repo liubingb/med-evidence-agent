@@ -1,6 +1,6 @@
 # 项目状态
 
-最后更新：2026-08-06
+最后更新：2026-08-07
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
@@ -12,13 +12,13 @@
   strict 本地工具、共享 PubMed E-utilities 的进程内异步 FIFO 限速、
   版本化项目级 golden set 和
   确定性本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合，以及
-  FastAPI lifespan 共享运行资源、DeepSeek strict `finalize_analysis` 终态、受控 `/analyze/online` 请求级
-  PubMed Online RAG 路径、预算账本读取或已确认 usage
+  FastAPI lifespan 共享运行资源、DeepSeek strict `finalize_analysis` 终态、最终引用来源的标题/公开 URL
+  详情、受控 `/analyze/online` 请求级 PubMed Online RAG 路径、预算账本读取或已确认 usage
   追加失败时的 lifespan fail-closed、最终 AgentRun 摘要失败隔离、
   Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-RAG-006`，`/analyze/online` 现在在线获取最多 10 条 PubMed 候选，在请求内临时
-  切块并以 BM25/hashing vector/RRF 重排 Top 5，不写入本地语料或跨请求缓存。
+- 最近完成任务：`POST-MVP-API-001`，Agent API 在 `source_ids` 外新增最终引用来源的标题、公开 URL、来源
+  类型和发布日期，详情只来自本次可信 observation，未引用候选不发布。
 - 当前目标：收口不含已确认 usage 的 AgentDecision 错误元数据追加失败，避免本地 `OSError` 越过稳定 API
   边界，同时不误关仍可信的预算门禁。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
@@ -45,9 +45,11 @@
   503 已用临时 JSONL 与可控 Fake recorder 确定性验收；strict 终态工具 Schema、Thinking/非 Thinking
   `tool_choice` 和非法终态参数已用 `MockTransport` 验收；在线 PubMed-only 的两轮工具暴露、10 条候选、
   请求级临时切块与 hybrid Top 5、空结果、脱敏建索引失败、独立注册表、API 路由和输入前置拒绝已离线验收；
+  PubMed/ClinicalTrials/local chunk 的完整来源详情提取、来源类型匹配、只发布最终引用来源、API JSON 链接和
+  clarify/refuse 空详情已离线验收；
   最终 AgentRun 摘要写入失败、直接/工具后终态、已确认
   usage 保留、API 脱敏 503 和后续请求继续通过共享门禁已用可控 Fake recorder 验收；Ruff、格式检查和全量
-  411 项
+  417 项
   测试通过；Docker
   locked build
   成功，最终容器 OpenAPI
@@ -353,6 +355,12 @@
   自动验收；真实 NCBI smoke 返回 10 条候选、21 个临时 chunk 和 5 个融合 PMID，未调用 DeepSeek。已记录
   [请求级 Online PubMed RAG 决策](decisions/0031-request-scoped-online-pubmed-rag.md)；Ruff、格式、全量 411 项
   测试、四个 eval CLI、默认离线演示和真实 PubMed Online RAG smoke 通过。
+- 已完成 `POST-MVP-API-001`：新增 `EvidenceSourceReference` 与 `AgentAnalysisResult.sources`；Agent Loop
+  从成功工具 observation 中递归提取经过校验的来源 ID、公开 URL、来源类型、标题和日期，并只按最终
+  `source_ids` 的顺序发布实际引用来源。未引用候选、损坏/不完整详情和非 answer 终态不会发布；不增加模型或
+  外部请求，运行账本仍只记录来源数量。已记录
+  [API 发布引用来源详情决策](decisions/0032-publish-cited-source-details.md)；Ruff、格式、全量 417 项测试、四个
+  eval CLI 和默认离线演示通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、

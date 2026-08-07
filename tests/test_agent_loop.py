@@ -84,6 +84,59 @@ async def test_successful_loop_returns_answer_with_tool_result_history() -> None
     ]
 
 
+async def test_answer_returns_details_only_for_cited_observed_sources() -> None:
+    async def handler(arguments: SearchPubMedArgs) -> dict[str, Any]:
+        del arguments
+        return {
+            "records": [
+                {
+                    "source_id": "PMID-12345678",
+                    "source_url": "https://pubmed.ncbi.nlm.nih.gov/12345678/",
+                    "source": "pubmed",
+                    "title": "First retrieved public record",
+                    "published_date": "2025",
+                },
+                {
+                    "source_id": "PMID-87654321",
+                    "source_url": "https://pubmed.ncbi.nlm.nih.gov/87654321/",
+                    "source": "pubmed",
+                    "title": "Cited public record",
+                    "published_date": "2026",
+                },
+            ]
+        }
+
+    registry = ToolRegistry()
+    registry.register(
+        ToolDefinition(
+            name=SEARCH_PUBMED_TOOL_NAME,
+            arguments_model=SearchPubMedArgs,
+            handler=handler,
+        )
+    )
+    model = ScriptedModel(
+        [
+            make_tool_call(
+                "call-source-details-001",
+                json.dumps({"query": "public evidence", "limit": 2}),
+            ),
+            TerminalDecision(
+                status=TerminalStatus.ANSWER,
+                content="只引用第二篇公开文献。",
+                source_ids=("PMID-87654321",),
+            ),
+        ]
+    )
+
+    result = await AgentLoop(model=model, registry=registry).run("整理公开医学证据")
+
+    assert result.source_ids == ("PMID-87654321",)
+    assert len(result.sources) == 1
+    assert result.sources[0].source_id == "PMID-87654321"
+    assert result.sources[0].title == "Cited public record"
+    assert str(result.sources[0].source_url) == ("https://pubmed.ncbi.nlm.nih.gov/87654321/")
+
+
 async def test_semantically_repeated_tool_call_is_not_executed_twice() -> None:
     calls: list[SearchPubMedArgs] = []
     model = ScriptedModel(

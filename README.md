@@ -55,6 +55,8 @@
   `answer-content-human-eval-v1`；
 - 证据支持、证据覆盖和不确定性表达的逐 case 失败项与分维度通过率；
 - 答案引用必须来自本次可信工具 observation；
+- `/analyze` 与 `/analyze/online` 在 `source_ids` 之外返回最终引用文献的 `sources`，包含公开标题、可点击 URL、
+  发布日期和来源类型；
 - 对私密资料和个体化诊疗请求的输入拦截；
 - 默认离线的单元、组件和 API 集成测试。
 
@@ -159,6 +161,26 @@ curl -sS http://127.0.0.1:8000/analyze/online \
 强制 `finalize_analysis`。因此正常链固定为两次模型调用和一次在线工具执行。临时索引不写入磁盘、不加入
 版本化本地语料，也不跨请求缓存；它继续复用 `/analyze` 的输入安全、共享 Token 预算、PubMed FIFO 限速、
 可信来源校验和脱敏错误边界，不回退到本地语料或其他数据源。
+
+成功响应中的 `sources` 只包含最终答案实际引用、且已在本次工具结果中观察到的公开来源，例如：
+
+```json
+{
+  "source_ids": ["PMID-25125745"],
+  "sources": [
+    {
+      "source_id": "PMID-25125745",
+      "source_url": "https://pubmed.ncbi.nlm.nih.gov/25125745/",
+      "source": "pubmed",
+      "title": "Public article title",
+      "published_date": "2014"
+    }
+  ]
+}
+```
+
+标题、链接和日期由可信工具 observation 提供，不由最终回答模型生成；检索到但未被最终答案引用的候选不会进入
+`sources`。
 
 `POST /structure` 保留不调用工具的单轮结构化入口。
 

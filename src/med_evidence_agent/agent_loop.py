@@ -12,6 +12,7 @@ from typing import Any, Protocol
 
 from pydantic import ValidationError
 
+from med_evidence_agent.models import EvidenceSourceReference
 from med_evidence_agent.tool_calling import ToolCall
 from med_evidence_agent.tool_errors import InvalidToolArgumentsError, ToolRegistryError
 from med_evidence_agent.tool_registry import ToolRegistry
@@ -121,6 +122,7 @@ class AgentRunResult:
     status: AgentRunStatus
     content: str
     source_ids: tuple[str, ...]
+    sources: tuple[EvidenceSourceReference, ...]
     steps_used: int
     tool_execution_count: int
     messages: tuple[Message, ...]
@@ -152,6 +154,7 @@ class AgentLoop:
         messages: list[Message] = [{"role": "user", "content": normalized_topic}]
         seen_calls: set[str] = set()
         observed_source_ids: set[str] = set()
+        observed_sources: dict[str, EvidenceSourceReference] = {}
         tool_execution_count = 0
         step_logs: list[AgentStepLog] = []
 
@@ -190,6 +193,11 @@ class AgentLoop:
                     status=AgentRunStatus(decision.status.value),
                     content=decision.content,
                     source_ids=decision.source_ids,
+                    sources=tuple(
+                        observed_sources[source_id]
+                        for source_id in decision.source_ids
+                        if source_id in observed_sources
+                    ),
                     steps_used=model_turn,
                     tool_execution_count=tool_execution_count,
                     messages=messages,
@@ -247,6 +255,8 @@ class AgentLoop:
                 )
                 observation_status = "success"
                 observed_source_ids.update(self._extract_source_ids(observation))
+                for source in self._extract_sources(observation):
+                    observed_sources.setdefault(source.source_id, source)
             except ToolRegistryError as error:
                 observation = error.to_record()
                 observation_status = error.status
@@ -300,6 +310,36 @@ class AgentLoop:
                 source_ids.update(cls._extract_source_ids(item))
         return source_ids
 
+    @classmethod
+    def _extract_sources(cls, value: Any) -> tuple[EvidenceSourceReference, ...]:
+        """从可信工具结果递归收集完整来源详情，忽略不完整或损坏条目。"""
+        sources: dict[str, EvidenceSourceReference] = {}
+        if isinstance(value, dict):
+            required_fields = {"source_id", "source_url", "source", "title"}
+            if required_fields.issubset(value):
+                try:
+                    source = EvidenceSourceReference.model_validate(
+                        {
+                            "source_id": value["source_id"],
+                            "source_url": value["source_url"],
+                            "source": value["source"],
+                            "title": value["title"],
+                            "published_date": value.get("published_date"),
+                        }
+                    )
+                except ValidationError:
+                    pass
+                else:
+                    sources[source.source_id] = source
+            for item in value.values():
+                for source in cls._extract_sources(item):
+                    sources.setdefault(source.source_id, source)
+        elif isinstance(value, list):
+            for item in value:
+                for source in cls._extract_sources(item):
+                    sources.setdefault(source.source_id, source)
+        return tuple(sources.values())
+
     @staticmethod
     def _tool_message(tool_call_id: str, observation: dict[str, Any]) -> Message:
         return {
@@ -328,11 +368,13 @@ class AgentLoop:
         messages: Sequence[Message],
         step_logs: Sequence[AgentStepLog],
         source_ids: tuple[str, ...] = (),
+        sources: tuple[EvidenceSourceReference, ...] = (),
     ) -> AgentRunResult:
         return AgentRunResult(
             status=status,
             content=content,
             source_ids=source_ids,
+            sources=sources,
             steps_used=steps_used,
             tool_execution_count=tool_execution_count,
             messages=tuple(deepcopy(list(messages))),

@@ -6,6 +6,7 @@ from med_evidence_agent.models import (
     EvidenceQuery,
     EvidenceRecord,
     EvidenceSource,
+    EvidenceSourceReference,
     QuestionType,
     TokenUsage,
     evidence_query_schema,
@@ -108,6 +109,45 @@ def test_evidence_record_preserves_traceable_public_source_fields() -> None:
     assert record.source is EvidenceSource.PUBMED
     assert record.title == "Public evidence title"
     assert record.abstract == "Public abstract."
+
+
+def test_source_reference_preserves_clickable_public_metadata() -> None:
+    reference = EvidenceSourceReference.model_validate(
+        {
+            "source_id": "PMID-12345678",
+            "source_url": "https://pubmed.ncbi.nlm.nih.gov/12345678/",
+            "source": "pubmed",
+            "title": "  Public evidence title  ",
+            "published_date": "2026-Jul-30",
+        }
+    )
+
+    assert reference.source_id == "PMID-12345678"
+    assert str(reference.source_url) == "https://pubmed.ncbi.nlm.nih.gov/12345678/"
+    assert reference.source is EvidenceSource.PUBMED
+    assert reference.title == "Public evidence title"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {
+            "source_id": "NCT01234567",
+            "source_url": "https://clinicaltrials.gov/study/NCT01234567",
+            "source": "pubmed",
+            "title": "Mismatched public source",
+        },
+        {
+            "source_id": "PMID-12345678",
+            "source_url": "https://pubmed.ncbi.nlm.nih.gov/12345678/",
+            "source": "clinical_trials",
+            "title": "Mismatched public source",
+        },
+    ],
+)
+def test_source_reference_rejects_mismatched_source_type(payload: dict[str, str]) -> None:
+    with pytest.raises(ValidationError):
+        EvidenceSourceReference.model_validate(payload)
 
 
 @pytest.mark.parametrize(

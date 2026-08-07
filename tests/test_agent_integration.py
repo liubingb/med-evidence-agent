@@ -572,6 +572,11 @@ async def test_local_evidence_tool_uses_fixed_corpus_and_allows_trusted_citation
 
     assert result.status is AgentRunStatus.ANSWER
     assert result.source_ids == ("PMID-30553010",)
+    assert len(result.sources) == 1
+    assert result.sources[0].source_id == "PMID-30553010"
+    assert result.sources[0].title.startswith("Exercise and insulin resistance")
+    assert str(result.sources[0].source_url) == ("https://pubmed.ncbi.nlm.nih.gov/30553010/")
+    assert result.sources[0].source.value == "pubmed"
     assert result.step_logs[0].status == "success"
     observation = json.loads(client.received_messages[1][2]["content"])
     assert observation["corpus_schema_version"] == "evidence-corpus-v1"
@@ -605,6 +610,7 @@ async def test_local_evidence_tool_rejects_unobserved_source(tmp_path: Path) -> 
 
     assert result.status is AgentRunStatus.REFUSE
     assert result.source_ids == ()
+    assert result.sources == ()
     assert result.step_logs[-1].status == "unverified_sources"
 
 

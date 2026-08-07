@@ -1,9 +1,16 @@
 """公开医学证据查询与来源记录使用的 Pydantic 数据模型。"""
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, Self
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    AnyHttpUrl,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 EVIDENCE_SOURCE_ID_PATTERN = r"^(PMID-\d+|NCT\d{8})$"
 
@@ -42,6 +49,26 @@ class EvidenceRecord(BaseModel):
         max_length=64,
         description="数据源提供的完整或部分发布日期。",
     )
+
+
+class EvidenceSourceReference(BaseModel):
+    """API 可发布且能直接人工核验的最小公开来源详情。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
+
+    source_id: str = Field(pattern=EVIDENCE_SOURCE_ID_PATTERN)
+    source_url: AnyHttpUrl
+    source: EvidenceSource
+    title: str = Field(min_length=1, max_length=2000)
+    published_date: str | None = Field(default=None, min_length=4, max_length=64)
+
+    @model_validator(mode="after")
+    def require_matching_source_id(self) -> Self:
+        if self.source is EvidenceSource.PUBMED and not self.source_id.startswith("PMID-"):
+            raise ValueError("PubMed 来源必须使用 PMID source_id")
+        if self.source is EvidenceSource.CLINICAL_TRIALS and not self.source_id.startswith("NCT"):
+            raise ValueError("ClinicalTrials.gov 来源必须使用 NCT source_id")
+        return self
 
 
 class EvidenceSearchResult(BaseModel):

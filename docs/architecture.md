@@ -31,7 +31,7 @@ ToolRegistry → 参数校验 → timeout → 公开资料 handler
    ↓
 role=tool observation → 下一次模型决策
    ↓
-来源交叉验证 → AgentAnalysisResult + RunRecorder（摘要失败稳定 503，不关闭预算门禁）
+来源 ID/详情交叉验证 → AgentAnalysisResult + RunRecorder（摘要失败稳定 503，不关闭预算门禁）
 
 FastAPI POST /analyze/online
    ↓ 同一输入安全边界、共享预算门禁与 PubMed client/限速器
@@ -42,7 +42,7 @@ OnlinePubMedRagService → NCBI ESearch/EFetch（最多 10 条候选）
 PubMed-only ToolRegistry → role=tool observation（不返回全部候选，不持久化索引）
 第 2 轮只声明并强制 finalize_analysis
    ↓
-来源交叉验证 → AgentAnalysisResult + RunRecorder
+来源 ID/详情交叉验证 → AgentAnalysisResult + RunRecorder
 ```
 
 `POST /analyze` 已接入非流式异步 Agent Loop。每个 lifespan 构造一个共享、异步且可取消的每日 Token 预算
@@ -58,6 +58,12 @@ fail-closed 状态，当前与后续请求只得到稳定脱敏 503，且不会�
 `auto` 并以系统指令要求每轮恰好一个调用，非 Thinking 使用 `required`；两种模式都继续拒绝零个或多个
 Tool Call。工具错误只以安全 observation 回传，最终 `answer` 的来源 ID 必须来自此前可信工具结果，否则
 应用拒绝发布。
+
+对每次成功工具 observation，`AgentLoop` 除收集显式 `source_id/source_ids` 外，还递归识别同时具有
+`source_id`、`source_url`、`source` 和 `title` 的完整公开来源，校验为 `EvidenceSourceReference` 后只保存在
+当前请求状态。终态通过来源 ID 校验后，按照模型最终 `source_ids` 的顺序发布对应 `sources`；未被引用的检索
+候选不会进入响应，损坏或不完整的详情不会被模型正文补全。公开详情包含 ID、URL、来源类型、标题和可选发布日期，
+不包含摘要、chunk 正文或工具 observation；运行账本仍只记录来源数量，不保存这些详情。
 
 门禁继续保留既有“调用开始时已用量低于预算即可放行”的合同，不按 `max_tokens` 预留，因此预算下方最后一次
 成功调用可以按实际 usage 超过上限；该 usage 在释放锁前记账，后续并发调用会被阻止，单进程内不会同时出现

@@ -189,7 +189,17 @@ def make_online_rag_registry() -> ToolRegistry:
     async def search_pubmed_rag(arguments: SearchPubMedRagArgs) -> dict[str, Any]:
         return {
             "query": arguments.query,
-            "hits": [{"chunk": {"source_id": "PMID-12345678"}}],
+            "hits": [
+                {
+                    "chunk": {
+                        "source_id": "PMID-12345678",
+                        "source_url": "https://pubmed.ncbi.nlm.nih.gov/12345678/",
+                        "source": "pubmed",
+                        "title": "Public diabetes exercise evidence",
+                        "published_date": "2026",
+                    }
+                }
+            ],
         }
 
     registry = ToolRegistry()
@@ -292,6 +302,10 @@ async def test_online_pubmed_workflow_forces_search_then_terminal_without_thinki
     assert result.status is AgentRunStatus.ANSWER
     assert result.model_call_count == 2
     assert result.tool_execution_count == 1
+    assert len(result.sources) == 1
+    assert result.sources[0].source_id == "PMID-12345678"
+    assert result.sources[0].title == "Public diabetes exercise evidence"
+    assert str(result.sources[0].source_url) == ("https://pubmed.ncbi.nlm.nih.gov/12345678/")
     assert [payload["thinking"] for payload in payloads] == [
         {"type": "disabled"},
         {"type": "disabled"},
