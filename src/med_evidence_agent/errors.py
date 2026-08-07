@@ -162,3 +162,15 @@ class AgentRunPersistenceError(RuntimeError):
 
     def to_record(self) -> dict[str, Any]:
         return {"status": self.status, "error_type": type(self).__name__}
+
+
+class AgentDecisionErrorPersistenceError(RuntimeError):
+    """无已确认 usage 的模型错误元数据无法持久化。"""
+
+    status: ClassVar[str] = "agent_decision_error_persistence_failed"
+
+    def __init__(self) -> None:
+        super().__init__("Agent 决策错误元数据无法安全持久化")
+
+    def to_record(self) -> dict[str, Any]:
+        return {"status": self.status, "error_type": type(self).__name__}

@@ -107,6 +107,9 @@
 - 携带合法 usage 的模型成功或合同错误记录若因本地 I/O 无法追加，门禁会在释放锁前进入当前 lifespan 的
   内存 fail-closed 状态。当前调用和后续等待者只得到稳定错误；等待者不会调用模型、重试写入或记录底层
   I/O 消息与路径。新 lifespan 创建独立门禁，并重新以实际账本为准。
+- HTTP、网络、timeout 或响应包错误没有可确认 usage 时，对应脱敏 AgentDecision 错误记录若追加失败，只返回
+  `agent_decision_error_persistence_failed` 与错误类型并释放门禁；不估算或补写 usage，不重试模型或记录，
+  不发布输入、响应、Prompt、reasoning、底层 I/O 消息或路径，也不把未知用量误作已确认用量而关闭门禁。
 - 账本文件不可读、JSONL 存在空行、record/usage 不是对象、时间戳损坏，或已确认 `total_tokens` 不是非布尔
   的非负整数时，
   门禁会在模型调用前进入独立的读取 fail-closed 状态并返回稳定 503。损坏记录即使不属于当天也不会被跳过；

@@ -17,6 +17,7 @@ from med_evidence_agent.agent_loop import (
 from med_evidence_agent.agent_model import AgentModelCall, DeepSeekAgentModel
 from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
 from med_evidence_agent.errors import (
+    AgentDecisionErrorPersistenceError,
     AgentRunPersistenceError,
     DailyTokenBudgetExceeded,
     DeepSeekClientError,
@@ -99,7 +100,7 @@ class RecordedDecisionModel:
                     except OSError:
                         if isinstance(error, DeepSeekResponseError) and error.usage is not None:
                             raise self.budget_gate.fail_closed() from None
-                        raise
+                        raise AgentDecisionErrorPersistenceError() from None
                     raise
                 try:
                     self.recorder.record_agent_model_success(

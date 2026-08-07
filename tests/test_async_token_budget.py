@@ -1,5 +1,6 @@
 import asyncio
 import json
+import traceback
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,19 +14,24 @@ from med_evidence_agent.agent_loop import (
     TerminalStatus,
 )
 from med_evidence_agent.agent_model import AgentModelCall, DeepSeekAgentModel
-from med_evidence_agent.agent_service import RecordedDecisionModel
+from med_evidence_agent.agent_service import AgentAnalyzer, RecordedDecisionModel
 from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
+from med_evidence_agent.api import app, get_analyzer
 from med_evidence_agent.errors import (
+    AgentDecisionErrorPersistenceError,
     DailyTokenBudgetExceeded,
     DeepSeekClientError,
+    DeepSeekHTTPError,
     DeepSeekNetworkError,
     DeepSeekResponseError,
+    DeepSeekTimeoutError,
     TokenBudgetLedgerError,
     TokenUsagePersistenceError,
 )
 from med_evidence_agent.models import TokenUsage
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.settings import Settings
+from med_evidence_agent.tool_registry import ToolRegistry
 
 
 def _terminal_call(request_id: str, total_tokens: int) -> AgentModelCall:
@@ -81,10 +87,12 @@ class ControlledRecorder:
         read_error: OSError | ValueError | None = None,
         fail_success_write: bool = False,
         fail_confirmed_error_write: bool = False,
+        fail_unconfirmed_error_write: bool = False,
     ) -> None:
         self.read_error = read_error
         self.fail_success_write = fail_success_write
         self.fail_confirmed_error_write = fail_confirmed_error_write
+        self.fail_unconfirmed_error_write = fail_unconfirmed_error_write
         self.read_attempts = 0
         self.success_write_attempts = 0
         self.error_write_attempts = 0
@@ -105,12 +113,11 @@ class ControlledRecorder:
 
     def record_agent_model_error(self, error: DeepSeekClientError) -> dict[str, object]:
         self.error_write_attempts += 1
-        if (
-            self.fail_confirmed_error_write
-            and isinstance(error, DeepSeekResponseError)
-            and error.usage is not None
-        ):
+        has_confirmed_usage = isinstance(error, DeepSeekResponseError) and error.usage is not None
+        if self.fail_confirmed_error_write and has_confirmed_usage:
             raise OSError("private-error-ledger-path")
+        if self.fail_unconfirmed_error_write and not has_confirmed_usage:
+            raise OSError("private-unconfirmed-error-ledger-path")
         record = error.to_record()
         record.pop("error_message", None)
         self.records.append(record)
@@ -419,6 +426,106 @@ async def test_confirmed_contract_error_record_failure_closes_gate() -> None:
     assert recorder.error_write_attempts == 1
     assert recorder.success_write_attempts == 0
     assert recorder.records == []
+
+
+@pytest.mark.parametrize(
+    "model_error",
+    [
+        DeepSeekHTTPError(
+            "private-http-message",
+            status_code=500,
+            request_id="private-http-request-id",
+        ),
+        DeepSeekNetworkError("private-network-message"),
+        DeepSeekTimeoutError(
+            "private-timeout-message",
+            timeout_seconds=3.0,
+        ),
+        DeepSeekResponseError(
+            "private-response-message",
+            response_error_code="invalid_response_envelope",
+        ),
+    ],
+    ids=("http", "network", "timeout", "response-without-usage"),
+)
+async def test_unconfirmed_error_record_failure_keeps_gate_available(
+    model_error: DeepSeekClientError,
+) -> None:
+    recorder = ControlledRecorder(fail_unconfirmed_error_write=True)
+    gate = AsyncDailyTokenBudgetGate(  # type: ignore[arg-type]
+        recorder=recorder,
+        token_budget=100,
+    )
+    failing_client = ControlledAgentClient(error=model_error)
+    healthy_client = ControlledAgentClient(
+        result=_terminal_call("req-after-unconfirmed-error", total_tokens=4)
+    )
+
+    with pytest.raises(AgentDecisionErrorPersistenceError) as caught:
+        await _recorded_model(recorder, gate, failing_client).decide(
+            [{"role": "user", "content": "private-error-prompt"}]
+        )
+    decision = await _recorded_model(recorder, gate, healthy_client).decide(
+        [{"role": "user", "content": "healthy-public-prompt"}]
+    )
+
+    assert caught.value.to_record() == {
+        "status": "agent_decision_error_persistence_failed",
+        "error_type": "AgentDecisionErrorPersistenceError",
+    }
+    assert "private" not in str(caught.value)
+    assert isinstance(decision, TerminalDecision)
+    assert failing_client.call_count == 1
+    assert healthy_client.call_count == 1
+    assert recorder.read_attempts == 2
+    assert recorder.error_write_attempts == 1
+    assert recorder.success_write_attempts == 1
+    assert len(recorder.records) == 1
+    assert recorder.records[0]["usage"] == {
+        "prompt_tokens": 3,
+        "completion_tokens": 1,
+        "total_tokens": 4,
+    }
+    assert "private" not in json.dumps(caught.value.to_record())
+    assert "private" not in "".join(traceback.format_exception(caught.value))
+
+
+async def test_api_maps_fake_unconfirmed_error_record_failure_to_sanitized_503() -> None:
+    recorder = ControlledRecorder(fail_unconfirmed_error_write=True)
+    gate = AsyncDailyTokenBudgetGate(  # type: ignore[arg-type]
+        recorder=recorder,
+        token_budget=100,
+    )
+    client = ControlledAgentClient(error=DeepSeekNetworkError("private-provider-message"))
+    analyzer = AgentAnalyzer(
+        model=_recorded_model(recorder, gate, client),
+        registry=ToolRegistry(),
+        recorder=recorder,  # type: ignore[arg-type]
+    )
+    app.dependency_overrides[get_analyzer] = lambda: analyzer
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as api_client:
+            response = await api_client.post(
+                "/analyze",
+                json={"topic": "private-topic-marker"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": {
+            "status": "agent_decision_error_persistence_failed",
+            "error_type": "AgentDecisionErrorPersistenceError",
+        }
+    }
+    assert client.call_count == 1
+    assert recorder.read_attempts == 1
+    assert recorder.error_write_attempts == 1
+    assert recorder.success_write_attempts == 0
+    assert recorder.records == []
+    assert "private" not in response.text
 
 
 async def test_usage_persistence_failure_state_is_isolated_between_gates() -> None:

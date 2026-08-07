@@ -50,9 +50,11 @@ PubMed-only ToolRegistry → role=tool observation（不返回全部候选，不
 合法 usage 追加到账本，始终处于同一临界区。并发请求在锁外等待，等待期间取消不会调用模型或占用预算；
 账本文件不可读、JSONL/时间戳损坏或已确认 Token 非法时，门禁会在模型调用前进入当前 lifespan 的独立
 fail-closed 状态，当前与后续请求只得到稳定脱敏 503，且不会重复读取或改写账本。
-模型错误会在释放门禁前写脱敏错误记录，后续调用重新读取账本。携带合法 usage 的成功或合同错误记录若因
-本地 I/O 无法追加，门禁会在仍持锁时进入当前 lifespan 的 fail-closed 状态；当前调用和后续等待者都得到稳定
-脱敏错误，等待者不会调用模型或重试写入。模型最多决策 3 次；第三次仍请求公开资料工具时不执行。正式模型
+模型错误会在释放门禁前写脱敏错误记录。HTTP、网络、timeout 或响应包错误若没有可确认 usage，且该错误记录
+追加抛出 `OSError`，应用返回独立的 `agent_decision_error_persistence_failed` HTTP 503；不估算 usage、不重试
+模型或记录，也不关闭预算门禁，后续调用重新读取实际账本。携带合法 usage 的成功或合同错误记录若因本地 I/O
+无法追加，门禁会在仍持锁时进入当前 lifespan 的 fail-closed 状态；当前调用和后续等待者都得到稳定脱敏错误，
+等待者不会调用模型或重试写入。模型最多决策 3 次；第三次仍请求公开资料工具时不执行。正式模型
 声明四个公开资料工具和一个不会进入 `ToolRegistry` 的 strict `finalize_analysis` 终态工具；模型适配层把后者
 直接转换为 `answer/clarify/refuse`。DeepSeek Thinking 不支持 `tool_choice=required`，因此 Thinking 使用
 `auto` 并以系统指令要求每轮恰好一个调用，非 Thinking 使用 `required`；两种模式都继续拒绝零个或多个
