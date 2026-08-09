@@ -14,6 +14,7 @@ from med_evidence_agent.deepseek_client import DeepSeekClient
 from med_evidence_agent.errors import (
     AgentDecisionErrorPersistenceError,
     AgentRunPersistenceError,
+    BudgetRejectionPersistenceError,
     DailyTokenBudgetExceeded,
     DeepSeekClientError,
     DeepSeekTimeoutError,
@@ -90,7 +91,12 @@ def get_structured_analyzer() -> EvidenceAnalyzer:
 
 
 def _safe_error_detail(
-    error: (DeepSeekClientError | AgentDecisionErrorPersistenceError | AgentRunPersistenceError),
+    error: (
+        DeepSeekClientError
+        | AgentDecisionErrorPersistenceError
+        | AgentRunPersistenceError
+        | BudgetRejectionPersistenceError
+    ),
 ) -> dict[str, object]:
     """只返回稳定错误元数据，不回显上游消息、Prompt 或凭证。"""
     record = error.to_record()
@@ -118,6 +124,8 @@ async def analyze(
     except AgentDecisionErrorPersistenceError as error:
         raise HTTPException(status_code=503, detail=_safe_error_detail(error)) from error
     except AgentRunPersistenceError as error:
+        raise HTTPException(status_code=503, detail=_safe_error_detail(error)) from error
+    except BudgetRejectionPersistenceError as error:
         raise HTTPException(status_code=503, detail=_safe_error_detail(error)) from error
     except TokenBudgetLedgerError as error:
         raise HTTPException(status_code=503, detail=_safe_error_detail(error)) from error

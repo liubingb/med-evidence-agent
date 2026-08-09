@@ -1,6 +1,6 @@
 # 项目状态
 
-最后更新：2026-08-07
+最后更新：2026-08-09
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
@@ -14,12 +14,13 @@
   确定性本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合，以及
   FastAPI lifespan 共享运行资源、DeepSeek strict `finalize_analysis` 终态、最终引用来源的标题/公开 URL
   详情、受控 `/analyze/online` 请求级 PubMed Online RAG 路径、预算账本读取或已确认 usage
-  追加失败时的 lifespan fail-closed、无 usage 模型错误记录与最终 AgentRun 摘要失败隔离、
+  追加失败时的 lifespan fail-closed、无 usage 模型错误记录、预算拒绝记录与最终 AgentRun 摘要失败隔离、
   Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-OPS-011`，无可确认 usage 的模型错误元数据追加失败现在返回独立的脱敏 503，
-  不估算 usage、不重试，也不关闭共享预算门禁。
-- 当前目标：收口预算门禁拒绝调用后，`budget_exceeded` 脱敏记录自身追加失败仍可能形成原始 500 的边界。
+- 最近完成任务：`POST-MVP-OPS-012`，模型调用前的预算拒绝记录追加失败现在返回独立的脱敏 503，不调用或
+  重试模型、不重试记录、不改写原账本，也不关闭仍可信的共享预算门禁。
+- 当前目标：收口兼容 `/structure` 在预算检查已拒绝调用后，同类 `budget_exceeded` 记录追加失败仍可能形成
+  原始 500 的边界。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
@@ -49,7 +50,8 @@
   最终 AgentRun 摘要写入失败、直接/工具后终态、已确认
   usage 保留、API 脱敏 503 和后续请求继续通过共享门禁已用可控 Fake recorder 验收；无 usage 的 HTTP、
   网络、timeout、响应包错误记录失败、单次写入尝试、API 脱敏 503 和后续健康请求已用可控 Fake recorder
-  验收；Ruff、格式检查和全量 422 项
+  验收；预算拒绝记录失败的零模型调用、单次写入尝试、API 脱敏 503 和记录器恢复后原预算 429 已用可控
+  Fake recorder 验收；Ruff、格式检查和全量 423 项
   测试通过；Docker
   locked build
   成功，最终容器 OpenAPI
@@ -368,6 +370,13 @@
   实际账本执行。携带合法 usage 的合同错误记录失败继续使用既有 fail-closed。已记录
   [无 usage 模型错误记录失败隔离决策](decisions/0033-isolate-unconfirmed-agent-error-persistence-failure.md)；
   Ruff、格式、全量 422 项测试、四个 eval CLI 和默认离线演示通过。
+- 已完成 `POST-MVP-OPS-012`：新增独立 `BudgetRejectionPersistenceError`；共享预算门禁在模型调用前依据
+  实际账本抛出 `DailyTokenBudgetExceeded` 后，若对应 `budget_exceeded` 脱敏记录追加再抛出 `OSError`，
+  `/analyze` 现在返回不含输入、Prompt、底层消息或路径的 `budget_rejection_persistence_failed` HTTP 503。
+  该路径保持模型调用为 0，不重试模型或记录、不修改或重写预算账本，也不调用门禁 fail-closed；记录器恢复后
+  同一门禁会重新读取原账本并返回正常 `budget_exceeded` 429。已记录
+  [预算拒绝记录失败隔离决策](decisions/0034-isolate-budget-rejection-persistence-failure.md)；Ruff、格式、全量
+  423 项测试、四个 eval CLI 和默认离线演示通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -378,20 +387,20 @@
 
 ## 尚未完成
 
-- 共享预算门禁在模型调用前抛出 `DailyTokenBudgetExceeded` 后，`RecordedDecisionModel` 还会追加一条
-  `budget_exceeded` 脱敏记录；该次追加若抛出 `OSError`，当前仍会越过稳定 API 边界形成通用 500。模型没有
-  被调用，实际预算账本仍可信，不应把该记录故障误作 usage 丢失或改变原预算状态。
+- 兼容 `/structure` 在模型调用前因预算耗尽抛出 `DailyTokenBudgetExceeded` 后，`EvidenceAnalyzer` 还会追加
+  一条 `budget_exceeded` 脱敏记录；该次追加若抛出 `OSError`，当前仍会越过稳定 API 边界形成通用 500。
+  模型没有被调用，实际预算账本仍可信，不应把该记录故障误作模型错误、usage 丢失或改变原预算状态。
 
 ## 下一次会话建议
 
-任务编号：`POST-MVP-OPS-012`
+任务编号：`POST-MVP-OPS-013`
 
-唯一下一步：让 `/analyze` 在共享预算门禁已于模型调用前拒绝请求，但 `budget_exceeded` 脱敏记录追加失败时
-返回稳定、脱敏的非 500 持久化错误；用可控 Fake recorder 覆盖零模型调用、单次记录尝试、API 映射，以及
-记录器恢复后同一门禁仍按原账本返回正常 `budget_exceeded`。不得调用或重试模型，不得重试日志写入，不得修改、
-删除、修复或重写预算账本，不得改变预算已耗尽事实或关闭为 usage 丢失状态，不得记录输入、Prompt、底层 I/O
-消息或路径；本任务不扩展到 `/structure`、模型已发起的错误、最终 AgentRun 摘要、外部数据库、分布式锁、
-云部署、MCP、编排系统或新的 Agent 框架。
+唯一下一步：让兼容 `/structure` 在同步预算检查已于模型调用前拒绝请求，但 `budget_exceeded` 脱敏记录追加失败
+时返回稳定、脱敏的非 500 持久化错误；用可控 Fake recorder 覆盖零模型调用、单次记录尝试、API 映射，以及
+记录器恢复后下一请求仍按原账本返回正常 `budget_exceeded`。不得调用或重试模型，不得重试日志写入，不得修改、
+删除、修复或重写预算账本，不得改变预算已耗尽事实或把它误作模型错误、usage 丢失，不得记录输入、Prompt、
+底层 I/O 消息或路径；本任务不扩展到 `/analyze` 共享门禁、模型已发起或成功后的记录故障、历史 CLI、外部
+数据库、分布式锁、云部署、MCP、编排系统或新的 Agent 框架。
 
 ## 已知风险与阻塞
 
@@ -402,7 +411,8 @@
 - HTTP 200 但本地决策合同失败时，合法 usage 已进入脱敏错误账本；预算账本读取或已确认 usage 追加失败会
   关闭当前 lifespan 的门禁，但该内存状态不跨重启、worker 或副本传播。请求已发送后的取消、usage
   缺失/损坏、非法响应 JSON 或进程中断仍可能造成实际消耗无法对账；最终 AgentRun 摘要失败已稳定隔离且不
-  关闭门禁，无已确认 usage 的模型错误记录失败也已稳定隔离；预算拒绝记录自身追加失败尚待下一任务收口。
+  关闭门禁，无已确认 usage 的模型错误记录失败和 `/analyze` 预算拒绝记录失败也已稳定隔离；兼容
+  `/structure` 的同类预算拒绝记录失败尚待下一任务收口。
 - `DEEPSEEK_MAX_TOKENS` 当前为 10240；较长输出会增加单次延迟与潜在费用，且不能替代 Tool Call 数量和
   终态 JSON 合同校验。
 - Thinking 默认开启且与最终内容共享 `DEEPSEEK_MAX_TOKENS`；Tool Call reasoning 在后续轮次又成为输入，

@@ -45,3 +45,4 @@ NNNN-short-title.md
 - [0031：在线 PubMed 入口采用请求级临时 RAG](0031-request-scoped-online-pubmed-rag.md)
 - [0032：API 发布最终引用来源的可核验详情](0032-publish-cited-source-details.md)
 - [0033：隔离无 usage 模型错误记录持久化失败](0033-isolate-unconfirmed-agent-error-persistence-failure.md)
+- [0034：隔离预算拒绝记录持久化失败](0034-isolate-budget-rejection-persistence-failure.md)

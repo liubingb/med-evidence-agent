@@ -174,3 +174,15 @@ class AgentDecisionErrorPersistenceError(RuntimeError):
 
     def to_record(self) -> dict[str, Any]:
         return {"status": self.status, "error_type": type(self).__name__}
+
+
+class BudgetRejectionPersistenceError(RuntimeError):
+    """预算拒绝已生效，但对应脱敏记录无法持久化。"""
+
+    status: ClassVar[str] = "budget_rejection_persistence_failed"
+
+    def __init__(self) -> None:
+        super().__init__("预算拒绝元数据无法安全持久化")
+
+    def to_record(self) -> dict[str, Any]:
+        return {"status": self.status, "error_type": type(self).__name__}

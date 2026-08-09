@@ -18,6 +18,7 @@ AgentAnalyzer → AgentLoop（最多 3 次模型决策）
    ↓
 RecordedDecisionModel → 共享 AsyncDailyTokenBudgetGate
    ↓ 原子账本读取/预算检查 → DeepSeekAgentModel → 已确认 usage 记账或关闭门禁后释放
+   └─ 调用前预算拒绝记录失败 → 独立脱敏 503；不关闭门禁
    ↓
 单个 strict Tool Call
    ├─ 公开资料工具 → ToolRegistry
@@ -60,6 +61,12 @@ fail-closed 状态，当前与后续请求只得到稳定脱敏 503，且不会�
 `auto` 并以系统指令要求每轮恰好一个调用，非 Thinking 使用 `required`；两种模式都继续拒绝零个或多个
 Tool Call。工具错误只以安全 observation 回传，最终 `answer` 的来源 ID 必须来自此前可信工具结果，否则
 应用拒绝发布。
+
+若门禁在模型调用前因实际账本已达到预算而抛出 `DailyTokenBudgetExceeded`，`RecordedDecisionModel` 会在锁
+释放后追加一条脱敏 `budget_exceeded` 记录。该记录追加抛出 `OSError` 时，应用返回独立的
+`budget_rejection_persistence_failed` HTTP 503；不会调用或重试模型，不重试记录，不修改或重写账本，也不把
+该故障当作已确认 usage 丢失而关闭门禁。记录器恢复后的下一请求会通过同一门禁重新读取原账本，并继续得到
+正常 `budget_exceeded`。底层 I/O 消息、路径、输入和 Prompt 均不会进入响应或替代记录。
 
 对每次成功工具 observation，`AgentLoop` 除收集显式 `source_id/source_ids` 外，还递归识别同时具有
 `source_id`、`source_url`、`source` 和 `title` 的完整公开来源，校验为 `EvidenceSourceReference` 后只保存在
@@ -472,7 +479,7 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
   usage、单 Tool Call 或 strict `finalize_analysis` 终态，为合同失败保留已确认 usage，并保留 Thinking
   Tool Call 的内部回传上下文。
 - `src/med_evidence_agent/agent_service.py`：逐轮预算、模型元数据记录、Loop 调用、最终脱敏摘要失败隔离与公开
-  API 响应装配。
+  API 响应装配；隔离模型调用前预算拒绝记录的追加失败。
 - `src/med_evidence_agent/public_tools.py`：四个可执行主项目工具合同的注册入口；连接真实 PubMed、ClinicalTrials.gov、
   按 PMID/NCT 分派的来源详情、本地检索 handler，以及隔离的请求级 Online RAG 注册表。
 - `src/med_evidence_agent/online_rag.py`：在线获取最多 10 条 PubMed 候选，在单次工具调用内临时切块并构建

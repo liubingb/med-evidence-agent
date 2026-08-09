@@ -110,6 +110,9 @@
 - HTTP、网络、timeout 或响应包错误没有可确认 usage 时，对应脱敏 AgentDecision 错误记录若追加失败，只返回
   `agent_decision_error_persistence_failed` 与错误类型并释放门禁；不估算或补写 usage，不重试模型或记录，
   不发布输入、响应、Prompt、reasoning、底层 I/O 消息或路径，也不把未知用量误作已确认用量而关闭门禁。
+- 预算门禁在模型调用前依据实际账本拒绝请求后，`budget_exceeded` 脱敏记录若追加失败，只返回
+  `budget_rejection_persistence_failed` 与错误类型；模型调用数保持为 0，不重试记录、不修改或重写账本，也不
+  关闭为 usage 丢失状态。记录器恢复后的下一请求仍重新读取同一账本，并按原有预算事实返回正常拒绝。
 - 账本文件不可读、JSONL 存在空行、record/usage 不是对象、时间戳损坏，或已确认 `total_tokens` 不是非布尔
   的非负整数时，
   门禁会在模型调用前进入独立的读取 fail-closed 状态并返回稳定 503。损坏记录即使不属于当天也不会被跳过；

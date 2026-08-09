@@ -19,6 +19,7 @@ from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
 from med_evidence_agent.api import app, get_analyzer
 from med_evidence_agent.errors import (
     AgentDecisionErrorPersistenceError,
+    BudgetRejectionPersistenceError,
     DailyTokenBudgetExceeded,
     DeepSeekClientError,
     DeepSeekHTTPError,
@@ -85,11 +86,13 @@ class ControlledRecorder:
         self,
         *,
         read_error: OSError | ValueError | None = None,
+        tokens_used: int = 0,
         fail_success_write: bool = False,
         fail_confirmed_error_write: bool = False,
         fail_unconfirmed_error_write: bool = False,
     ) -> None:
         self.read_error = read_error
+        self.tokens_used = tokens_used
         self.fail_success_write = fail_success_write
         self.fail_confirmed_error_write = fail_confirmed_error_write
         self.fail_unconfirmed_error_write = fail_unconfirmed_error_write
@@ -102,7 +105,7 @@ class ControlledRecorder:
         self.read_attempts += 1
         if self.read_error is not None:
             raise self.read_error
-        return 0
+        return self.tokens_used
 
     def record_agent_model_success(self, **record: object) -> dict[str, object]:
         self.success_write_attempts += 1
@@ -526,6 +529,74 @@ async def test_api_maps_fake_unconfirmed_error_record_failure_to_sanitized_503()
     assert recorder.success_write_attempts == 0
     assert recorder.records == []
     assert "private" not in response.text
+
+
+async def test_budget_rejection_record_failure_is_sanitized_without_closing_gate() -> None:
+    recorder = ControlledRecorder(
+        tokens_used=100,
+        fail_unconfirmed_error_write=True,
+    )
+    gate = AsyncDailyTokenBudgetGate(  # type: ignore[arg-type]
+        recorder=recorder,
+        token_budget=100,
+    )
+    client = ControlledAgentClient(
+        result=_terminal_call("req-budget-rejected-must-not-run", total_tokens=1)
+    )
+    analyzer = AgentAnalyzer(
+        model=_recorded_model(recorder, gate, client),
+        registry=ToolRegistry(),
+        recorder=recorder,  # type: ignore[arg-type]
+    )
+    app.dependency_overrides[get_analyzer] = lambda: analyzer
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as api_client:
+            failed_response = await api_client.post(
+                "/analyze",
+                json={"topic": "private-budget-rejection-topic"},
+            )
+            recorder.fail_unconfirmed_error_write = False
+            recovered_response = await api_client.post(
+                "/analyze",
+                json={"topic": "public-budget-rejection-topic"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert failed_response.status_code == 503
+    assert failed_response.json() == {
+        "detail": {
+            "status": "budget_rejection_persistence_failed",
+            "error_type": "BudgetRejectionPersistenceError",
+        }
+    }
+    assert "private" not in failed_response.text
+    assert recovered_response.status_code == 429
+    assert recovered_response.json() == {
+        "detail": {
+            "status": "budget_exceeded",
+            "error_type": "DailyTokenBudgetExceeded",
+            "request_id": None,
+            "token_budget": 100,
+            "tokens_used": 100,
+        }
+    }
+    assert client.call_count == 0
+    assert recorder.read_attempts == 2
+    assert recorder.error_write_attempts == 2
+    assert recorder.success_write_attempts == 0
+    assert recorder.records == [
+        {
+            "status": "budget_exceeded",
+            "error_type": "DailyTokenBudgetExceeded",
+            "request_id": None,
+            "latency_ms": None,
+            "token_budget": 100,
+            "tokens_used": 100,
+        }
+    ]
+    assert "private" not in "".join(traceback.format_exception(BudgetRejectionPersistenceError()))
 
 
 async def test_usage_persistence_failure_state_is_isolated_between_gates() -> None:

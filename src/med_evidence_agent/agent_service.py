@@ -19,6 +19,7 @@ from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
 from med_evidence_agent.errors import (
     AgentDecisionErrorPersistenceError,
     AgentRunPersistenceError,
+    BudgetRejectionPersistenceError,
     DailyTokenBudgetExceeded,
     DeepSeekClientError,
     DeepSeekResponseError,
@@ -118,7 +119,10 @@ class RecordedDecisionModel:
                     raise self.budget_gate.fail_closed() from None
                 self.calls.append(call)
         except DailyTokenBudgetExceeded as error:
-            self.recorder.record_agent_model_error(error)
+            try:
+                self.recorder.record_agent_model_error(error)
+            except OSError:
+                raise BudgetRejectionPersistenceError() from None
             raise
         return call.decision
 
