@@ -129,7 +129,7 @@ class DailyTokenBudgetExceeded(DeepSeekClientError):
 
 
 class TokenBudgetLedgerError(DeepSeekClientError):
-    """预算账本无法安全读取，当前 lifespan 必须停止后续调用。"""
+    """预算账本无法安全读取，当前调用不得继续。"""
 
     status = "token_budget_ledger_unavailable"
 

@@ -115,15 +115,24 @@ class ControlledFailingStructureClient:
 
 
 class ControlledStructureRecorder:
-    def __init__(self, *, tokens_used: int, fail_error_write: bool) -> None:
+    def __init__(
+        self,
+        *,
+        tokens_used: int,
+        fail_error_write: bool,
+        read_error: OSError | ValueError | None = None,
+    ) -> None:
         self.tokens_used = tokens_used
         self.fail_error_write = fail_error_write
+        self.read_error = read_error
         self.read_attempts = 0
         self.error_write_attempts = 0
         self.records: list[dict[str, object]] = []
 
     def total_tokens_for_date(self) -> int:
         self.read_attempts += 1
+        if self.read_error is not None:
+            raise self.read_error
         return self.tokens_used
 
     def record_error(self, error: DeepSeekClientError) -> dict[str, object]:
@@ -384,6 +393,68 @@ async def test_structure_budget_rejection_record_failure_is_sanitized_and_recove
             "tokens_used": 100,
         }
     ]
+
+
+@pytest.mark.parametrize(
+    "read_error",
+    [
+        OSError("private-structure-ledger-path"),
+        ValueError("private-structure-ledger-line"),
+    ],
+    ids=["os-error", "invalid-ledger"],
+)
+@pytest.mark.asyncio
+async def test_structure_budget_ledger_failure_is_sanitized_and_reread_after_recovery(
+    read_error: OSError | ValueError,
+) -> None:
+    recorder = ControlledStructureRecorder(
+        tokens_used=100,
+        fail_error_write=False,
+        read_error=read_error,
+    )
+    client = ControlledStructureClient()
+    analyzer = EvidenceAnalyzer(
+        client=client,  # type: ignore[arg-type]
+        recorder=recorder,  # type: ignore[arg-type]
+        budget=DailyTokenBudget(  # type: ignore[arg-type]
+            recorder=recorder,
+            token_budget=100,
+        ),
+    )
+    app.dependency_overrides[get_structured_analyzer] = lambda: analyzer
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as api_client:
+            failed_response = await api_client.post(
+                "/structure",
+                json={"topic": "private-structure-ledger-topic"},
+            )
+            assert client.call_count == 0
+            assert recorder.read_attempts == 1
+            assert recorder.error_write_attempts == 0
+            assert recorder.records == []
+            recorder.read_error = None
+            recovered_response = await api_client.post(
+                "/structure",
+                json={"topic": "public-structure-budget-topic"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert failed_response.status_code == 503
+    assert failed_response.json() == {
+        "detail": {
+            "status": "token_budget_ledger_unavailable",
+            "error_type": "TokenBudgetLedgerError",
+        }
+    }
+    assert "private" not in failed_response.text
+    assert recovered_response.status_code == 429
+    assert recovered_response.json()["detail"]["status"] == "budget_exceeded"
+    assert client.call_count == 0
+    assert recorder.read_attempts == 2
+    assert recorder.error_write_attempts == 1
+    assert len(recorder.records) == 1
 
 
 @pytest.mark.parametrize(

@@ -97,13 +97,21 @@ class EvidenceAnalyzer:
     def analyze(self, topic: str) -> EvidenceQueryResult:
         try:
             self.budget.ensure_available()
+        except DailyTokenBudgetExceeded as error:
+            try:
+                self.recorder.record_error(error)
+            except OSError:
+                raise BudgetRejectionPersistenceError() from None
+            raise
+        except (OSError, ValueError):
+            raise TokenBudgetLedgerError() from None
+
+        try:
             result = self.client.analyze(topic)
         except DeepSeekClientError as error:
             try:
                 self.recorder.record_error(error)
             except OSError:
-                if isinstance(error, DailyTokenBudgetExceeded):
-                    raise BudgetRejectionPersistenceError() from None
                 if isinstance(error, DeepSeekResponseError) and error.usage is not None:
                     raise
                 raise StructureModelErrorPersistenceError() from None

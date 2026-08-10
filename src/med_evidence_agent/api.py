@@ -170,6 +170,8 @@ def structure(
         raise HTTPException(status_code=503, detail=_safe_error_detail(error)) from error
     except BudgetRejectionPersistenceError as error:
         raise HTTPException(status_code=503, detail=_safe_error_detail(error)) from error
+    except TokenBudgetLedgerError as error:
+        raise HTTPException(status_code=503, detail=_safe_error_detail(error)) from error
     except DailyTokenBudgetExceeded as error:
         raise HTTPException(status_code=429, detail=_safe_error_detail(error)) from error
     except DeepSeekTimeoutError as error:

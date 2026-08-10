@@ -119,6 +119,9 @@ DeepSeek 支持指定函数 `tool_choice` 并固定演示控制流，该入口�
 也不在证据不足时自动回退其他来源。
 
 兼容的单轮 `POST /structure` 使用独立同步 `DailyTokenBudget` 和同一本地账本，不共享 lifespan 异步门禁。
+预算读取或严格 JSONL 校验抛出 `OSError` / `ValueError` 时，`EvidenceAnalyzer` 会在模型调用与错误记录之前
+转换为 `token_budget_ledger_unavailable`，入口返回脱敏 HTTP 503；不调用模型、不追加任何记录，也不跳过、
+修复、删除或重写账本。该同步入口不保存读取故障状态，记录器恢复后的下一请求会重新读取实际账本。
 预算检查在模型调用前拒绝请求后，若 `budget_exceeded` 记录追加抛出 `OSError`，它复用
 `budget_rejection_persistence_failed` HTTP 503；模型调用保持为 0，不重试记录，也不修改、修复或重写账本。
 记录器恢复后的下一请求会重新读取原账本并返回正常 429。模型已发起后若遇到没有可确认 usage 的 HTTP、网络、

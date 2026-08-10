@@ -119,6 +119,9 @@
 - 兼容 `/structure` 以独立同步预算检查读取同一本地账本；调用前的预算拒绝记录追加失败复用
   `budget_rejection_persistence_failed`，同样保持零模型调用、单次记录尝试和账本原样。它没有共享门禁状态；
   记录器恢复后的下一请求重新读取原账本，并按原预算事实返回正常 429。
+- 兼容 `/structure` 在模型调用前读取账本抛出 `OSError` 或因严格 JSONL 校验抛出 `ValueError` 时，返回
+  `token_budget_ledger_unavailable` HTTP 503；该失败不调用模型、不写错误记录，不发布输入、账本行、底层
+  消息或路径，也不跳过、修复、删除或重写账本。同步入口不保存读取故障状态，后续请求重新读取实际账本。
 - 兼容 `/structure` 的模型请求已发起但 HTTP、网络、timeout 或响应错误没有可确认 usage 时，脱敏错误记录
   追加失败只返回 `structure_model_error_persistence_failed` 与错误类型。它不重试模型或记录，不估算、声明或
   补写 usage，不修改账本，也不发布输入、响应、Prompt、模型消息、底层 I/O 消息或路径；记录器恢复后的

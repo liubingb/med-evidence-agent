@@ -7,7 +7,7 @@ import pytest
 
 from med_evidence_agent.analyzer import DailyTokenBudget, EvidenceAnalyzer, ToolCallSelector
 from med_evidence_agent.deepseek_client import DeepSeekClient
-from med_evidence_agent.errors import DailyTokenBudgetExceeded
+from med_evidence_agent.errors import DailyTokenBudgetExceeded, TokenBudgetLedgerError
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.settings import Settings
 from med_evidence_agent.tool_calling import SEARCH_PUBMED_TOOL_NAME
@@ -81,6 +81,42 @@ def test_daily_budget_ignores_previous_utc_day(tmp_path: Path) -> None:
     )
 
     assert RunRecorder(path).total_tokens_for_date() == 0
+
+
+def test_structure_budget_ledger_damage_blocks_model_without_modifying_file(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "runs.jsonl"
+    original_ledger = b'{"started_at":"private-ledger-line"}\nnot-json\n'
+    path.write_bytes(original_ledger)
+    request_count = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal request_count
+        request_count += 1
+        return httpx.Response(500, request=request)
+
+    settings = Settings(
+        _env_file=None,
+        deepseek_api_key="test-key",
+        deepseek_base_url="https://example.test",
+    )
+    recorder = RunRecorder(path)
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
+        analyzer = EvidenceAnalyzer(
+            client=DeepSeekClient(settings, http_client=http_client),
+            recorder=recorder,
+            budget=DailyTokenBudget(recorder, token_budget=100),
+        )
+        with pytest.raises(TokenBudgetLedgerError) as caught:
+            analyzer.analyze("private-structure-topic")
+
+    assert caught.value.to_record() == {
+        "status": "token_budget_ledger_unavailable",
+        "error_type": "TokenBudgetLedgerError",
+    }
+    assert request_count == 0
+    assert path.read_bytes() == original_ledger
 
 
 def test_tool_call_selector_uses_budget_and_records_safe_success(tmp_path: Path) -> None:
