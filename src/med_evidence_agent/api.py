@@ -152,6 +152,8 @@ def structure(
     """保留不调用工具的单轮结构化入口。"""
     try:
         return analyzer.analyze(request.topic)
+    except BudgetRejectionPersistenceError as error:
+        raise HTTPException(status_code=503, detail=_safe_error_detail(error)) from error
     except DailyTokenBudgetExceeded as error:
         raise HTTPException(status_code=429, detail=_safe_error_detail(error)) from error
     except DeepSeekTimeoutError as error:

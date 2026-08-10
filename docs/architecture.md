@@ -110,7 +110,11 @@ DeepSeek 支持指定函数 `tool_choice` 并固定演示控制流，该入口�
 错误映射。该策略不读取或写入本地语料、不跨请求缓存、不调用 ClinicalTrials.gov 或 `get_source_metadata`，
 也不在证据不足时自动回退其他来源。
 
-兼容的单轮 `POST /structure` 使用同一 Thinking 配置，但不需要回传 reasoning；历史
+兼容的单轮 `POST /structure` 使用独立同步 `DailyTokenBudget` 和同一本地账本，不共享 lifespan 异步门禁。
+预算检查在模型调用前拒绝请求后，若 `budget_exceeded` 记录追加抛出 `OSError`，它复用
+`budget_rejection_persistence_failed` HTTP 503；模型调用保持为 0，不重试记录，也不修改、修复或重写账本。
+记录器恢复后的下一请求会重新读取原账本并返回正常 429。该入口使用同一 Thinking 配置，但不需要回传
+reasoning；历史
 `real_single_tool_call` 学习 CLI 继续显式关闭 Thinking，保持原单轮指定工具验收合同不变。
 
 ## Docker 运行边界
@@ -468,8 +472,9 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
 
 - `src/med_evidence_agent/settings.py`：项目级配置入口，读取密钥、模型、Thinking 开关/强度、超时、单次输出
   上限、每日 Token 预算和账本路径。
-- `src/med_evidence_agent/analyzer.py`：保留同步调用预算检查，并提供共享异步门禁，串行化 Agent 模型预算
-  账本读取、检查、调用和已确认 usage 记账；读取或追加失败时保存 lifespan 内存 fail-closed 状态。
+- `src/med_evidence_agent/analyzer.py`：保留同步调用预算检查及其预算拒绝记录失败隔离，并提供共享异步门禁，
+  串行化 Agent 模型预算账本读取、检查、调用和已确认 usage 记账；读取或追加失败时保存 lifespan 内存
+  fail-closed 状态。
 - `src/med_evidence_agent/api.py`：FastAPI `POST /analyze` 通用 Agent、`POST /analyze/online` 受控 PubMed
   在线入口与兼容的 `POST /structure` 单轮结构化入口。
 - `src/med_evidence_agent/runtime.py`：FastAPI lifespan 资源所有权、一次性本地索引、共享 DeepSeek 预算门禁、

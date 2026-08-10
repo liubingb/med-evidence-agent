@@ -4,7 +4,13 @@ from pydantic import ValidationError
 
 from med_evidence_agent.agent_loop import AgentRunStatus
 from med_evidence_agent.agent_service import AgentAnalysisResult
-from med_evidence_agent.api import app, get_analyzer, get_online_pubmed_analyzer
+from med_evidence_agent.analyzer import DailyTokenBudget, EvidenceAnalyzer
+from med_evidence_agent.api import (
+    app,
+    get_analyzer,
+    get_online_pubmed_analyzer,
+    get_structured_analyzer,
+)
 from med_evidence_agent.errors import (
     DailyTokenBudgetExceeded,
     TokenBudgetLedgerError,
@@ -79,6 +85,37 @@ class BudgetLedgerFailedAnalyzer:
     def analyze(self, topic: str) -> EvidenceQueryResult:
         del topic
         raise TokenBudgetLedgerError()
+
+
+class ControlledStructureClient:
+    def __init__(self) -> None:
+        self.call_count = 0
+
+    def analyze(self, topic: str) -> EvidenceQueryResult:
+        self.call_count += 1
+        raise AssertionError(f"预算拒绝后不应调用模型：{topic}")
+
+
+class ControlledStructureRecorder:
+    def __init__(self, *, tokens_used: int, fail_error_write: bool) -> None:
+        self.tokens_used = tokens_used
+        self.fail_error_write = fail_error_write
+        self.read_attempts = 0
+        self.error_write_attempts = 0
+        self.records: list[dict[str, object]] = []
+
+    def total_tokens_for_date(self) -> int:
+        self.read_attempts += 1
+        return self.tokens_used
+
+    def record_error(self, error: DailyTokenBudgetExceeded) -> dict[str, object]:
+        self.error_write_attempts += 1
+        if self.fail_error_write:
+            raise OSError("private-structure-ledger-path")
+        record = error.to_record()
+        record.pop("error_message", None)
+        self.records.append(record)
+        return record
 
 
 def _source_reference(source_id: str) -> EvidenceSourceReference:
@@ -236,6 +273,67 @@ async def test_analyze_maps_budget_exhaustion_to_429() -> None:
 
     assert response.status_code == 429
     assert response.json()["detail"]["tokens_used"] == 100
+
+
+@pytest.mark.asyncio
+async def test_structure_budget_rejection_record_failure_is_sanitized_and_recovers() -> None:
+    recorder = ControlledStructureRecorder(tokens_used=100, fail_error_write=True)
+    client = ControlledStructureClient()
+    analyzer = EvidenceAnalyzer(
+        client=client,  # type: ignore[arg-type]
+        recorder=recorder,  # type: ignore[arg-type]
+        budget=DailyTokenBudget(  # type: ignore[arg-type]
+            recorder=recorder,
+            token_budget=100,
+        ),
+    )
+    app.dependency_overrides[get_structured_analyzer] = lambda: analyzer
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as api_client:
+            failed_response = await api_client.post(
+                "/structure",
+                json={"topic": "private-structure-budget-topic"},
+            )
+            recorder.fail_error_write = False
+            recovered_response = await api_client.post(
+                "/structure",
+                json={"topic": "public-structure-budget-topic"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert failed_response.status_code == 503
+    assert failed_response.json() == {
+        "detail": {
+            "status": "budget_rejection_persistence_failed",
+            "error_type": "BudgetRejectionPersistenceError",
+        }
+    }
+    assert "private" not in failed_response.text
+    assert recovered_response.status_code == 429
+    assert recovered_response.json() == {
+        "detail": {
+            "status": "budget_exceeded",
+            "error_type": "DailyTokenBudgetExceeded",
+            "request_id": None,
+            "token_budget": 100,
+            "tokens_used": 100,
+        }
+    }
+    assert client.call_count == 0
+    assert recorder.read_attempts == 2
+    assert recorder.error_write_attempts == 2
+    assert recorder.records == [
+        {
+            "status": "budget_exceeded",
+            "error_type": "DailyTokenBudgetExceeded",
+            "request_id": None,
+            "latency_ms": None,
+            "token_budget": 100,
+            "tokens_used": 100,
+        }
+    ]
 
 
 @pytest.mark.asyncio

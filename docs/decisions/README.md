@@ -46,3 +46,4 @@ NNNN-short-title.md
 - [0032：API 发布最终引用来源的可核验详情](0032-publish-cited-source-details.md)
 - [0033：隔离无 usage 模型错误记录持久化失败](0033-isolate-unconfirmed-agent-error-persistence-failure.md)
 - [0034：隔离预算拒绝记录持久化失败](0034-isolate-budget-rejection-persistence-failure.md)
+- [0035：兼容结构化入口复用预算拒绝记录失败边界](0035-structure-budget-rejection-persistence-boundary.md)

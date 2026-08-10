@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from med_evidence_agent.deepseek_client import DeepSeekClient
 from med_evidence_agent.errors import (
+    BudgetRejectionPersistenceError,
     DailyTokenBudgetExceeded,
     DeepSeekClientError,
     TokenBudgetLedgerError,
@@ -96,7 +97,12 @@ class EvidenceAnalyzer:
             self.budget.ensure_available()
             result = self.client.analyze(topic)
         except DeepSeekClientError as error:
-            self.recorder.record_error(error)
+            try:
+                self.recorder.record_error(error)
+            except OSError:
+                if isinstance(error, DailyTokenBudgetExceeded):
+                    raise BudgetRejectionPersistenceError() from None
+                raise
             raise
 
         self.recorder.record_success(result)
