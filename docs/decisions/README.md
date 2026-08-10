@@ -48,3 +48,4 @@ NNNN-short-title.md
 - [0034：隔离预算拒绝记录持久化失败](0034-isolate-budget-rejection-persistence-failure.md)
 - [0035：兼容结构化入口复用预算拒绝记录失败边界](0035-structure-budget-rejection-persistence-boundary.md)
 - [0036：在模型前增加保守范围门并固定 Agent 默认策略](0036-pre-model-scope-gate-and-default-agent-policy.md)
+- [0037：隔离兼容结构化入口的无 usage 模型错误记录失败](0037-isolate-structure-model-error-persistence-failure.md)

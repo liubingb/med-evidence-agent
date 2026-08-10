@@ -13,6 +13,12 @@ from med_evidence_agent.api import (
 )
 from med_evidence_agent.errors import (
     DailyTokenBudgetExceeded,
+    DeepSeekClientError,
+    DeepSeekHTTPError,
+    DeepSeekNetworkError,
+    DeepSeekResponseError,
+    DeepSeekTimeoutError,
+    StructureModelErrorPersistenceError,
     TokenBudgetLedgerError,
     TokenUsagePersistenceError,
 )
@@ -97,6 +103,17 @@ class ControlledStructureClient:
         raise AssertionError(f"预算拒绝后不应调用模型：{topic}")
 
 
+class ControlledFailingStructureClient:
+    def __init__(self, error: DeepSeekClientError) -> None:
+        self.error = error
+        self.call_count = 0
+
+    def analyze(self, topic: str) -> EvidenceQueryResult:
+        del topic
+        self.call_count += 1
+        raise self.error
+
+
 class ControlledStructureRecorder:
     def __init__(self, *, tokens_used: int, fail_error_write: bool) -> None:
         self.tokens_used = tokens_used
@@ -109,7 +126,7 @@ class ControlledStructureRecorder:
         self.read_attempts += 1
         return self.tokens_used
 
-    def record_error(self, error: DailyTokenBudgetExceeded) -> dict[str, object]:
+    def record_error(self, error: DeepSeekClientError) -> dict[str, object]:
         self.error_write_attempts += 1
         if self.fail_error_write:
             raise OSError("private-structure-ledger-path")
@@ -367,6 +384,88 @@ async def test_structure_budget_rejection_record_failure_is_sanitized_and_recove
             "tokens_used": 100,
         }
     ]
+
+
+@pytest.mark.parametrize(
+    ("model_error", "recovered_status_code"),
+    [
+        (
+            DeepSeekHTTPError(
+                "private-provider-http-message",
+                status_code=429,
+                provider_error_code="rate_limit",
+                request_id="req-structure-http",
+            ),
+            502,
+        ),
+        (DeepSeekNetworkError("private-network-message"), 502),
+        (
+            DeepSeekTimeoutError(
+                "private-timeout-message",
+                timeout_seconds=5.0,
+            ),
+            504,
+        ),
+        (
+            DeepSeekResponseError(
+                "private-response-body",
+                response_error_code="invalid_schema",
+                request_id="req-structure-response",
+            ),
+            502,
+        ),
+    ],
+    ids=["http", "network", "timeout", "response"],
+)
+@pytest.mark.asyncio
+async def test_structure_model_error_record_failure_is_sanitized_and_recovers(
+    model_error: DeepSeekClientError,
+    recovered_status_code: int,
+) -> None:
+    recorder = ControlledStructureRecorder(tokens_used=0, fail_error_write=True)
+    client = ControlledFailingStructureClient(model_error)
+    analyzer = EvidenceAnalyzer(
+        client=client,  # type: ignore[arg-type]
+        recorder=recorder,  # type: ignore[arg-type]
+        budget=DailyTokenBudget(  # type: ignore[arg-type]
+            recorder=recorder,
+            token_budget=100,
+        ),
+    )
+    app.dependency_overrides[get_structured_analyzer] = lambda: analyzer
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as api_client:
+            failed_response = await api_client.post(
+                "/structure",
+                json={"topic": "private-structure-error-topic"},
+            )
+            assert client.call_count == 1
+            assert recorder.read_attempts == 1
+            assert recorder.error_write_attempts == 1
+            assert recorder.records == []
+            recorder.fail_error_write = False
+            recovered_response = await api_client.post(
+                "/structure",
+                json={"topic": "public-structure-error-topic"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert failed_response.status_code == 503
+    assert failed_response.json() == {"detail": StructureModelErrorPersistenceError().to_record()}
+    assert "private" not in failed_response.text
+    assert recovered_response.status_code == recovered_status_code
+    recovered_detail = recovered_response.json()["detail"]
+    assert recovered_detail["status"] == model_error.status
+    assert recovered_detail["error_type"] == type(model_error).__name__
+    assert "private" not in recovered_response.text
+    assert client.call_count == 2
+    assert recorder.read_attempts == 2
+    assert recorder.error_write_attempts == 2
+    expected_record = model_error.to_record()
+    expected_record.pop("error_message", None)
+    assert recorder.records == [expected_record]
 
 
 @pytest.mark.asyncio

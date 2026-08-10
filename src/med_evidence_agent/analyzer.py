@@ -10,6 +10,8 @@ from med_evidence_agent.errors import (
     BudgetRejectionPersistenceError,
     DailyTokenBudgetExceeded,
     DeepSeekClientError,
+    DeepSeekResponseError,
+    StructureModelErrorPersistenceError,
     TokenBudgetLedgerError,
     TokenUsagePersistenceError,
 )
@@ -102,7 +104,9 @@ class EvidenceAnalyzer:
             except OSError:
                 if isinstance(error, DailyTokenBudgetExceeded):
                     raise BudgetRejectionPersistenceError() from None
-                raise
+                if isinstance(error, DeepSeekResponseError) and error.usage is not None:
+                    raise
+                raise StructureModelErrorPersistenceError() from None
             raise
 
         self.recorder.record_success(result)

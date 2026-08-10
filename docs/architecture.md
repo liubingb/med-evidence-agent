@@ -121,8 +121,11 @@ DeepSeek 支持指定函数 `tool_choice` 并固定演示控制流，该入口�
 兼容的单轮 `POST /structure` 使用独立同步 `DailyTokenBudget` 和同一本地账本，不共享 lifespan 异步门禁。
 预算检查在模型调用前拒绝请求后，若 `budget_exceeded` 记录追加抛出 `OSError`，它复用
 `budget_rejection_persistence_failed` HTTP 503；模型调用保持为 0，不重试记录，也不修改、修复或重写账本。
-记录器恢复后的下一请求会重新读取原账本并返回正常 429。该入口使用同一 Thinking 配置，但不需要回传
-reasoning；历史
+记录器恢复后的下一请求会重新读取原账本并返回正常 429。模型已发起后若遇到没有可确认 usage 的 HTTP、网络、
+timeout 或响应错误，且对应脱敏错误记录追加抛出 `OSError`，则返回独立的
+`structure_model_error_persistence_failed` HTTP 503；不重试模型或记录，不估算、声明或补写 usage，也不修改
+账本。该故障没有共享 fail-closed 状态；记录器恢复后下一次固定模型错误恢复为原有 502/504。该入口使用同一
+Thinking 配置，但不需要回传 reasoning；历史
 `real_single_tool_call` 学习 CLI 继续显式关闭 Thinking，保持原单轮指定工具验收合同不变。
 
 ## Docker 运行边界

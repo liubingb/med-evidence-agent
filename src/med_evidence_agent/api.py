@@ -18,6 +18,7 @@ from med_evidence_agent.errors import (
     DailyTokenBudgetExceeded,
     DeepSeekClientError,
     DeepSeekTimeoutError,
+    StructureModelErrorPersistenceError,
     TokenBudgetLedgerError,
 )
 from med_evidence_agent.models import EvidenceQueryResult
@@ -100,6 +101,7 @@ def _safe_error_detail(
         | AgentDecisionErrorPersistenceError
         | AgentRunPersistenceError
         | BudgetRejectionPersistenceError
+        | StructureModelErrorPersistenceError
     ),
 ) -> dict[str, object]:
     """只返回稳定错误元数据，不回显上游消息、Prompt 或凭证。"""
@@ -164,6 +166,8 @@ def structure(
     """保留不调用工具的单轮结构化入口。"""
     try:
         return analyzer.analyze(request.topic)
+    except StructureModelErrorPersistenceError as error:
+        raise HTTPException(status_code=503, detail=_safe_error_detail(error)) from error
     except BudgetRejectionPersistenceError as error:
         raise HTTPException(status_code=503, detail=_safe_error_detail(error)) from error
     except DailyTokenBudgetExceeded as error:

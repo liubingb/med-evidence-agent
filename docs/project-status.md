@@ -15,13 +15,13 @@
   FastAPI lifespan 共享运行资源、DeepSeek strict `finalize_analysis` 终态、最终引用来源的标题/公开 URL
   详情、受控 `/analyze/online` 请求级 PubMed Online RAG 路径、两个 Agent 入口的模型前保守医学范围门和
   固定任务角色/默认回复策略、预算账本读取或已确认 usage 追加失败时的 lifespan fail-closed、无 usage
-  模型错误记录、异步与兼容同步入口的预算拒绝记录及最终
+  模型错误记录、异步与兼容同步入口的预算拒绝记录、兼容同步入口的无 usage 模型错误记录及最终
   AgentRun 摘要失败隔离、
   Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-AGENT-003`，`/analyze` 与 `/analyze/online` 在模型前拒绝明确非医学输入，
-  固定返回 `refuse` 且模型/工具调用为 0；两套系统 Prompt 已固定公开医学证据角色与默认决策顺序。
-- 当前目标：收口兼容 `/structure` 在模型调用已发起但没有可确认 usage 后，脱敏错误记录追加失败仍可能形成
+- 最近完成任务：`POST-MVP-OPS-014`，兼容 `/structure` 在模型已发起但没有可确认 usage 时，脱敏模型错误
+  记录追加失败会返回独立稳定 503；记录器恢复后固定模型错误恢复为原有 502/504。
+- 当前目标：收口兼容 `/structure` 在模型调用前读取同步预算账本抛出 `OSError` 或 `ValueError` 时仍可能形成
   原始 500 的边界。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
@@ -53,9 +53,9 @@
   usage 保留、API 脱敏 503 和后续请求继续通过共享门禁已用可控 Fake recorder 验收；无 usage 的 HTTP、
   网络、timeout、响应包错误记录失败、单次写入尝试、API 脱敏 503 和后续健康请求已用可控 Fake recorder
   验收；预算拒绝记录失败的零模型调用、单次写入尝试、API 脱敏 503 和记录器恢复后原预算 429 已用可控
-  Fake recorder 验收；兼容 `/structure` 的同类故障、API 映射和恢复路径已用可控 Fake client/recorder
-  验收；明显非医学输入的固定拒答、零模型/工具调用、医学与模糊主题放行，以及两套系统 Prompt 的角色和
-  默认策略已离线验收；Ruff、格式检查和全量 440 项
+  Fake recorder 验收；兼容 `/structure` 的预算拒绝与无 usage 模型错误记录故障、API 映射和恢复路径已用
+  可控 Fake client/recorder 验收；明显非医学输入的固定拒答、零模型/工具调用、医学与模糊主题放行，以及
+  两套系统 Prompt 的角色和默认策略已离线验收；Ruff、格式检查和全量 444 项
   测试通过；Docker
   locked build
   成功，最终容器 OpenAPI
@@ -392,6 +392,13 @@
   进入 Agent。通用与 Online PubMed 系统 Prompt 同时固定任务角色、越界拒答、信息不足澄清、最少工具和
   observation 证据约束。已记录[模型前范围门与默认 Agent 策略决策](decisions/0036-pre-model-scope-gate-and-default-agent-policy.md)；
   Ruff、格式、全量 440 项测试、四个 eval CLI 和默认离线演示通过。
+- 已完成 `POST-MVP-OPS-014`：兼容 `/structure` 在模型已发起并发生无可确认 usage 的 HTTP、网络、timeout
+  或响应错误后，若对应脱敏错误记录追加抛出 `OSError`，现在转换为独立
+  `structure_model_error_persistence_failed` HTTP 503。该路径只发布稳定状态和错误类型，不重试模型或记录，
+  不估算、声明或补写 usage，也不修改账本；记录器恢复后的下一次固定模型错误恢复为原有 502/504。四类错误、
+  单次模型调用与记录尝试、API 脱敏和恢复行为已用可控 Fake client/recorder 验收。已记录
+  [兼容结构化入口无 usage 模型错误记录失败隔离决策](decisions/0037-isolate-structure-model-error-persistence-failure.md)；
+  Ruff、格式、全量 444 项测试、四个 eval CLI 和默认离线演示通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -402,20 +409,18 @@
 
 ## 尚未完成
 
-- 兼容 `/structure` 在模型请求已发起后发生 HTTP、网络、timeout 或响应错误且没有可确认 usage 时，
-  `EvidenceAnalyzer` 会追加脱敏错误记录；该次追加若抛出 `OSError`，当前仍会越过稳定 API 边界形成通用
-  500。未知用量不应被估算或补写，也不应把记录故障误作原模型错误或预算拒绝。
+- 兼容 `/structure` 在模型调用前通过同步 `DailyTokenBudget` 读取账本时，`OSError` 或 `ValueError` 目前仍会
+  越过稳定 API 边界形成通用 500。该故障必须在零模型调用、零记录写入和账本原样的前提下返回稳定脱敏错误。
 
 ## 下一次会话建议
 
-任务编号：`POST-MVP-OPS-014`
+任务编号：`POST-MVP-OPS-015`
 
-唯一下一步：让兼容 `/structure` 在模型请求已发起并发生无可确认 usage 的 HTTP、网络、timeout 或响应错误，
-且对应脱敏错误记录追加失败时返回稳定、脱敏的非 500 持久化错误；用可控 Fake client/recorder 覆盖单次模型
-调用、单次记录尝试、API 映射，以及记录器恢复后下一次固定模型错误仍返回原稳定错误。不得重试模型或日志，
-不得估算、声明或补写 usage，不得修改、删除、修复或重写预算账本，不得记录输入、响应、Prompt、底层模型或
-I/O 消息和路径；本任务不扩展到模型成功后的记录故障、`/analyze` 共享门禁、历史 Tool Call CLI、外部数据库、
-分布式锁、云部署、MCP、编排系统或新的 Agent 框架。
+唯一下一步：让兼容 `/structure` 在模型调用前读取同步预算账本发生 `OSError` 或 `ValueError` 时返回稳定、脱敏
+的非 500 账本不可用错误；用临时损坏 JSONL 与可控 Fake recorder 覆盖零模型调用、零记录写入、API 映射、
+原账本不修改，以及记录器恢复后下一请求重新读取实际账本。不得跳过、修复、删除或重写损坏记录，不得记录
+输入、账本行、底层 I/O 消息或路径；本任务不扩展到模型成功后的记录故障、`/analyze` 共享门禁、历史 Tool
+Call CLI、跨请求同步门禁、外部数据库、分布式锁、云部署、MCP、编排系统或新的 Agent 框架。
 
 ## 已知风险与阻塞
 
@@ -427,7 +432,8 @@ I/O 消息和路径；本任务不扩展到模型成功后的记录故障、`/an
   关闭当前 lifespan 的门禁，但该内存状态不跨重启、worker 或副本传播。请求已发送后的取消、usage
   缺失/损坏、非法响应 JSON 或进程中断仍可能造成实际消耗无法对账；最终 AgentRun 摘要失败已稳定隔离且不
   关闭门禁，无已确认 usage 的模型错误记录失败和 `/analyze` 预算拒绝记录失败也已稳定隔离；兼容
-  `/structure` 的预算拒绝记录失败已稳定隔离，但其模型已发起后的无 usage 错误记录失败尚待下一任务收口。
+  `/structure` 的预算拒绝记录失败和模型已发起后的无 usage 错误记录失败已稳定隔离，但其同步预算账本读取
+  故障尚待下一任务收口。
 - `DEEPSEEK_MAX_TOKENS` 当前为 10240；较长输出会增加单次延迟与潜在费用，且不能替代 Tool Call 数量和
   终态 JSON 合同校验。
 - Thinking 默认开启且与最终内容共享 `DEEPSEEK_MAX_TOKENS`；Tool Call reasoning 在后续轮次又成为输入，
