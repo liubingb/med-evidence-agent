@@ -22,6 +22,7 @@ from med_evidence_agent.models import (
     EvidenceSourceReference,
     TokenUsage,
 )
+from med_evidence_agent.scope_policy import OUT_OF_SCOPE_REFUSAL_CONTENT
 
 
 class StubAnalyzer:
@@ -223,6 +224,38 @@ async def test_analyze_online_rejects_private_input_before_model_or_tool() -> No
         app.dependency_overrides.clear()
 
     assert response.status_code == 422
+    assert analyzer.called is False
+
+
+@pytest.mark.parametrize(
+    ("path", "dependency"),
+    [
+        ("/analyze", get_analyzer),
+        ("/analyze/online", get_online_pubmed_analyzer),
+    ],
+)
+@pytest.mark.asyncio
+async def test_analyze_refuses_obvious_out_of_scope_topic_without_model_or_tool(
+    path: str,
+    dependency: object,
+) -> None:
+    analyzer = NeverCalledOnlineAnalyzer()
+    app.dependency_overrides[dependency] = lambda: analyzer
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            response = await client.post(path, json={"topic": "今天星期几"})
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "refuse"
+    assert response.json()["content"] == OUT_OF_SCOPE_REFUSAL_CONTENT
+    assert response.json()["steps_used"] == 0
+    assert response.json()["model_call_count"] == 0
+    assert response.json()["tool_execution_count"] == 0
+    assert response.json()["source_ids"] == []
+    assert response.json()["sources"] == []
     assert analyzer.called is False
 
 

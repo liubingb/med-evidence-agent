@@ -20,6 +20,9 @@
 - FastAPI `POST /analyze` 异步 Agent 入口；
 - FastAPI `POST /analyze/online` 请求级 Online RAG：在线获取 10 条 PubMed 候选，临时 hybrid 重排 Top 5
   后以 strict 终态结束，不写入本地语料；
+- `/analyze` 与 `/analyze/online` 在模型前执行保守的医学范围预检：日期时间、闲聊、纯算术及明确的天气、
+  股票、旅行、编程等非医学问题直接返回固定 `refuse`，模型和工具调用计数均为 0；
+- 通用与在线系统 Prompt 固定公开医学证据研究助理角色、最少工具、证据约束、澄清和拒答的默认决策顺序；
 - FastAPI lifespan 只构建一次本地 hybrid 索引并复用两路公开异步 HTTP clients；
 - PubMed ESearch、EFetch 和 PMID 详情共享每进程 3 次/秒的可取消 FIFO 滑动窗口限速；
 - Python 3.12、`uv.lock` 和非 root 用户的最小 Docker 运行入口；
@@ -65,6 +68,8 @@
 
 当前限制：
 
+- 模型前范围预检是有意保守的确定性规则，不是医学意图分类器；只拦截明确类别，含义模糊的输入仍会进入
+  Agent，以降低误拒真正医学证据问题的风险；
 - 来源详情只支持规范化的 `PMID-<数字>` 与 `NCT<8 位数字>`，不解析 DOI、PMCID、别名或第三方来源；
 - lifespan 启动依赖版本化本地语料；语料缺失或损坏时应用会在进入 serving 前失败；
 - PubMed 限速只在单进程内协调；多 worker 或多副本会各自持有配额，当前不提供跨进程总限速或 API key 模式；
@@ -89,6 +94,7 @@
 POST /analyze
   -> FastAPI lifespan 共享 RuntimeResources
   -> 输入与医疗安全校验
+  -> 确定性医学范围预检（明确越界直接 refuse，零模型/工具调用）
   -> AgentAnalyzer
   -> AgentLoop（最多 3 次模型决策）
   -> 共享异步 Token 预算门禁

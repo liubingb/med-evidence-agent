@@ -57,6 +57,8 @@
 - [x] DeepSeek 非流式异步模型适配、可配置 Thinking、多轮 reasoning 回传、strict 结构化终态、逐轮预算和
   安全运行记录；
 - [x] FastAPI `/analyze` 接入 Agent 主链；
+- [x] 两个 Agent 分析入口在模型前使用保守的确定性医学范围门禁，明显非医学输入以固定 `refuse` 和零
+  模型/工具调用结束；系统 Prompt 固定任务角色与默认决策顺序；
 - [x] Agent API 除可信 `source_ids` 外，返回最终引用来源的标题、公开 URL、来源类型和发布日期；未引用候选不
   进入响应；
 - [x] FastAPI `/analyze/online` 固定执行一次真实 PubMed 请求级 Online RAG 和 strict 终态：获取最多 10 条

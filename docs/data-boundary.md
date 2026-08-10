@@ -76,6 +76,8 @@
 
 - `POST /analyze/online` 只接受与 `/analyze` 相同的公开医学主题，不接入真实患者、内部或私密资料；输入安全
   校验发生在模型和工具调用前；
+- 两个 Agent 入口在模型前共用不联网的保守范围规则；明确的非医学问题返回固定 `refuse`，不保存输入，
+  `steps_used`、模型调用和工具执行计数均为 0。含医学/文献标记或无法确定的主题继续进入原有 Agent 边界；
 - 该入口不读取本地证据语料作为回答上下文，只执行一次公开 PubMed ESearch/EFetch，最多获取 10 条候选；
   候选仅在当前工具调用内完成清洗、切块和 BM25/hashing vector/RRF 融合，向模型返回 Top 5 证据块后释放，
   不写入版本化语料、不落盘索引、不跨请求缓存；随后以 strict `finalize_analysis` 结束；
@@ -84,7 +86,8 @@
 - 它复用同一 lifespan 的 PubMed HTTP client、FIFO 限速器和 DeepSeek 预算门禁；输出来源必须来自本次
   PubMed observation，日志仍不保存查询、工具结果、答案或 reasoning 正文；
 - 为支持强制指定工具并固定为两次模型决策，该入口显式关闭 Thinking；真实请求仍会产生模型费用和公开网络
-  访问，自动测试只使用 `MockTransport` 和 Fake Analyzer。
+  访问；被范围规则提前拒绝的请求例外，不产生模型费用或公开网络访问。自动测试只使用 `MockTransport` 和
+  Fake Analyzer。
 
 ## 应用生命周期数据边界
 

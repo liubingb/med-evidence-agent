@@ -13,7 +13,7 @@ FastAPI lifespan
    └─ ToolRegistry（共享只读；shutdown 统一关闭 clients）
    ↓ 每个请求只创建隔离的 RecordedDecisionModel.calls
 FastAPI POST /analyze
-   ↓
+   ↓ 确定性医学范围预检；明确越界直接 refuse（0 次模型/工具调用）
 AgentAnalyzer → AgentLoop（最多 3 次模型决策）
    ↓
 RecordedDecisionModel → 共享 AsyncDailyTokenBudgetGate
@@ -35,7 +35,8 @@ role=tool observation → 下一次模型决策
 来源 ID/详情交叉验证 → AgentAnalysisResult + RunRecorder（摘要失败稳定 503，不关闭预算门禁）
 
 FastAPI POST /analyze/online
-   ↓ 同一输入安全边界、共享预算门禁与 PubMed client/限速器
+   ↓ 同一输入安全边界与确定性医学范围预检；明确越界不进入下列链路
+   ↓ 共享预算门禁与 PubMed client/限速器
 DeepSeekAgentModel（online_pubmed；Thinking disabled；最多 2 次决策）
    ↓ 第 1 轮只声明并强制 search_pubmed_rag
 OnlinePubMedRagService → NCBI ESearch/EFetch（最多 10 条候选）
@@ -61,6 +62,13 @@ fail-closed 状态，当前与后续请求只得到稳定脱敏 503，且不会�
 `auto` 并以系统指令要求每轮恰好一个调用，非 Thinking 使用 `required`；两种模式都继续拒绝零个或多个
 Tool Call。工具错误只以安全 observation 回传，最终 `answer` 的来源 ID 必须来自此前可信工具结果，否则
 应用拒绝发布。
+
+`POST /analyze` 与 `POST /analyze/online` 在 Agent 执行前共用保守的确定性范围预检。日历/时钟、固定闲聊、
+纯算术及明确天气、股票、旅行、编程等非医学主题直接返回固定 `refuse`，并以 `steps_used=0`、
+`model_call_count=0`、`tool_execution_count=0` 表示没有产生 Agent 决策或检索副作用。规则先保留明确医学、
+文献和研究标记；无法确定的主题继续交给 Agent，避免用脆弱关键词替代医学意图理解。通用与 Online PubMed
+系统 Prompt 同时固定“公开医学证据研究助理”角色、越界拒答、信息不足澄清、最少工具和仅依据 observation
+回答的默认顺序，作为预检后的第二层约束。该范围门不调用模型、不访问网络，不应用于兼容单轮 `/structure`。
 
 若门禁在模型调用前因实际账本已达到预算而抛出 `DailyTokenBudgetExceeded`，`RecordedDecisionModel` 会在锁
 释放后追加一条脱敏 `budget_exceeded` 记录。该记录追加抛出 `OSError` 时，应用返回独立的

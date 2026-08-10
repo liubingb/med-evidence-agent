@@ -54,8 +54,8 @@ class AgentAnalysisResult(BaseModel):
     content: str
     source_ids: tuple[str, ...] = ()
     sources: tuple[EvidenceSourceReference, ...] = ()
-    steps_used: int = Field(ge=1, le=3)
-    model_call_count: int = Field(ge=1, le=3)
+    steps_used: int = Field(ge=0, le=3)
+    model_call_count: int = Field(ge=0, le=3)
     tool_execution_count: int = Field(ge=0, le=2)
     request_ids: tuple[str, ...] = ()
     usage: TokenUsage = Field(default_factory=TokenUsage)

@@ -11,6 +11,7 @@ from med_evidence_agent.agent_service import AgentAnalyzer, RecordedDecisionMode
 from med_evidence_agent.analyzer import AsyncDailyTokenBudgetGate
 from med_evidence_agent.errors import DeepSeekResponseError
 from med_evidence_agent.run_log import RunRecorder
+from med_evidence_agent.scope_policy import OUT_OF_SCOPE_REFUSAL_CONTENT
 from med_evidence_agent.settings import Settings
 from med_evidence_agent.tool_calling import (
     FINALIZE_ANALYSIS_TOOL_NAME,
@@ -246,6 +247,9 @@ async def test_thinking_tool_call_preserves_reasoning_and_records_only_token_cou
     assert payloads[0]["reasoning_effort"] == "high"
     assert payloads[0]["tool_choice"] == "auto"
     assert "每一轮必须且只能调用一个工具" in payloads[0]["messages"][0]["content"]
+    assert "不是通用聊天机器人" in payloads[0]["messages"][0]["content"]
+    assert "默认决策顺序" in payloads[0]["messages"][0]["content"]
+    assert OUT_OF_SCOPE_REFUSAL_CONTENT in payloads[0]["messages"][0]["content"]
     assert "finalize_analysis" in payloads[0]["messages"][0]["content"]
     assert {tool["function"]["name"] for tool in payloads[0]["tools"]} == {
         "search_pubmed",
@@ -320,6 +324,9 @@ async def test_online_pubmed_workflow_forces_search_then_terminal_without_thinki
         FINALIZE_ANALYSIS_TOOL_NAME,
     ]
     assert all(len(payload["tools"]) == 1 for payload in payloads)
+    assert "不是通用聊天机器人" in payloads[0]["messages"][0]["content"]
+    assert "应用层范围预检" in payloads[0]["messages"][0]["content"]
+    assert OUT_OF_SCOPE_REFUSAL_CONTENT in payloads[0]["messages"][0]["content"]
 
 
 async def test_terminal_tool_rejects_invalid_payload() -> None:

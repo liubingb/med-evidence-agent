@@ -23,6 +23,10 @@ from med_evidence_agent.errors import (
 from med_evidence_agent.models import EvidenceQueryResult
 from med_evidence_agent.run_log import RunRecorder
 from med_evidence_agent.runtime import RuntimeResources, runtime_resource_context
+from med_evidence_agent.scope_policy import (
+    OUT_OF_SCOPE_REFUSAL_CONTENT,
+    is_obviously_out_of_scope,
+)
 from med_evidence_agent.settings import Settings
 
 RuntimeContextFactory = Callable[[], AbstractAsyncContextManager[RuntimeResources]]
@@ -118,6 +122,14 @@ async def analyze(
     request: AnalyzeRequest,
     analyzer: Annotated[AgentAnalyzer, Depends(get_analyzer)],
 ) -> AgentAnalysisResult | EvidenceQueryResult:
+    if is_obviously_out_of_scope(request.topic):
+        return AgentAnalysisResult(
+            status="refuse",
+            content=OUT_OF_SCOPE_REFUSAL_CONTENT,
+            steps_used=0,
+            model_call_count=0,
+            tool_execution_count=0,
+        )
     try:
         result = analyzer.analyze(request.topic)
         return await result if isawaitable(result) else result

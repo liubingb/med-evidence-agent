@@ -13,13 +13,14 @@
   版本化项目级 golden set 和
   确定性本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合，以及
   FastAPI lifespan 共享运行资源、DeepSeek strict `finalize_analysis` 终态、最终引用来源的标题/公开 URL
-  详情、受控 `/analyze/online` 请求级 PubMed Online RAG 路径、预算账本读取或已确认 usage
-  追加失败时的 lifespan fail-closed、无 usage 模型错误记录、异步与兼容同步入口的预算拒绝记录及最终
+  详情、受控 `/analyze/online` 请求级 PubMed Online RAG 路径、两个 Agent 入口的模型前保守医学范围门和
+  固定任务角色/默认回复策略、预算账本读取或已确认 usage 追加失败时的 lifespan fail-closed、无 usage
+  模型错误记录、异步与兼容同步入口的预算拒绝记录及最终
   AgentRun 摘要失败隔离、
   Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-OPS-013`，兼容 `/structure` 的同步预算拒绝记录追加失败现在复用独立脱敏 503，
-  保持零模型调用、单次记录尝试和原账本不变，记录器恢复后仍返回正常预算 429。
+- 最近完成任务：`POST-MVP-AGENT-003`，`/analyze` 与 `/analyze/online` 在模型前拒绝明确非医学输入，
+  固定返回 `refuse` 且模型/工具调用为 0；两套系统 Prompt 已固定公开医学证据角色与默认决策顺序。
 - 当前目标：收口兼容 `/structure` 在模型调用已发起但没有可确认 usage 后，脱敏错误记录追加失败仍可能形成
   原始 500 的边界。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
@@ -53,7 +54,8 @@
   网络、timeout、响应包错误记录失败、单次写入尝试、API 脱敏 503 和后续健康请求已用可控 Fake recorder
   验收；预算拒绝记录失败的零模型调用、单次写入尝试、API 脱敏 503 和记录器恢复后原预算 429 已用可控
   Fake recorder 验收；兼容 `/structure` 的同类故障、API 映射和恢复路径已用可控 Fake client/recorder
-  验收；Ruff、格式检查和全量 424 项
+  验收；明显非医学输入的固定拒答、零模型/工具调用、医学与模糊主题放行，以及两套系统 Prompt 的角色和
+  默认策略已离线验收；Ruff、格式检查和全量 440 项
   测试通过；Docker
   locked build
   成功，最终容器 OpenAPI
@@ -385,6 +387,11 @@
   账本，也不引入共享门禁状态；记录器恢复后的下一请求重新读取原账本并返回正常 429。已记录
   [兼容结构化入口预算拒绝记录边界决策](decisions/0035-structure-budget-rejection-persistence-boundary.md)；Ruff、
   格式、全量 424 项测试、四个 eval CLI 和默认离线演示通过。
+- 已完成 `POST-MVP-AGENT-003`：新增模型前保守医学范围门，两个 Agent 分析入口对日期时间、闲聊、纯算术及
+  明确天气、股票、旅行、编程等输入直接返回固定 `refuse`，不调用模型或检索工具；医学标记和模糊主题继续
+  进入 Agent。通用与 Online PubMed 系统 Prompt 同时固定任务角色、越界拒答、信息不足澄清、最少工具和
+  observation 证据约束。已记录[模型前范围门与默认 Agent 策略决策](decisions/0036-pre-model-scope-gate-and-default-agent-policy.md)；
+  Ruff、格式、全量 440 项测试、四个 eval CLI 和默认离线演示通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -429,6 +436,8 @@ I/O 消息和路径；本任务不扩展到模型成功后的记录故障、`/an
   自动测试只使用 Fake、dependency override 和 `MockTransport`。
 - `/analyze/online` 的检索范围仍仅为 PubMed，不是全网；每次请求会重新构建最多 10 条候选的临时索引，当前
   vector 路线是确定性 hashing baseline，不是医学语义 embedding 或 cross-encoder reranker。
+- 模型前范围门是保守规则而不是完整意图分类器；它优先避免误拒医学证据问题，因此未知或模糊的非医学输入
+  仍可能进入 Agent。扩大类别时必须增加正反例，避免宽泛关键词误伤医学研究主题。
 - PubMed 限速器只在单个应用进程内共享；多 worker、多容器或多副本会各自拥有 3 次/秒配额，扩大部署前需要
   单独定义跨进程协调或 NCBI API key 合同。
 - lifespan 会在每个应用进程内建立一份内存索引和两路 HTTP clients；多 worker 会各自持有副本，扩大语料前
