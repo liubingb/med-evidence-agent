@@ -201,7 +201,7 @@ class StructureModelErrorPersistenceError(RuntimeError):
 
 
 class StructureTokenUsagePersistenceError(RuntimeError):
-    """兼容结构化模型成功，但已确认 usage 无法持久化。"""
+    """兼容结构化模型的已确认 usage 无法持久化。"""
 
     status: ClassVar[str] = "structure_token_usage_persistence_failed"
 

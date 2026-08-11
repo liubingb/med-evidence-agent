@@ -51,3 +51,4 @@ NNNN-short-title.md
 - [0037：隔离兼容结构化入口的无 usage 模型错误记录失败](0037-isolate-structure-model-error-persistence-failure.md)
 - [0038：收口兼容结构化入口的预算账本读取边界](0038-structure-budget-ledger-read-boundary.md)
 - [0039：隔离兼容结构化入口的成功 usage 记录失败](0039-isolate-structure-success-usage-persistence-failure.md)
+- [0040：统一兼容结构化入口的已确认 usage 持久化失败](0040-unify-structure-confirmed-usage-persistence-failure.md)

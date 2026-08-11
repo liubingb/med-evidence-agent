@@ -25,5 +25,6 @@
 
 - `/structure` 的成功 usage 记录失败不再泄露底层异常、形成通用 500 或发布未对账的成功结果；
 - 独立错误名避免暗示该同步路径复用了 `/analyze` 的 lifespan fail-closed 门禁；
-- 当前不覆盖带合法 usage 的模型合同错误记录失败、跨请求同步门禁、历史 Tool Call CLI、自动重试、外部
-  数据库或分布式协调。
+- 当时不覆盖的合法 usage 模型合同错误记录失败已由
+  [0040](0040-unify-structure-confirmed-usage-persistence-failure.md) 收口；跨请求同步门禁、历史 Tool Call CLI、
+  自动重试、外部数据库或分布式协调仍不在范围内。

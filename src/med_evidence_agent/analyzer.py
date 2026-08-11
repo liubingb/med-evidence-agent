@@ -114,7 +114,7 @@ class EvidenceAnalyzer:
                 self.recorder.record_error(error)
             except OSError:
                 if isinstance(error, DeepSeekResponseError) and error.usage is not None:
-                    raise
+                    raise StructureTokenUsagePersistenceError() from None
                 raise StructureModelErrorPersistenceError() from None
             raise
 

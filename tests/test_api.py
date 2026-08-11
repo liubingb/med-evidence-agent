@@ -530,6 +530,46 @@ async def test_structure_success_record_failure_is_sanitized_without_retry_or_ba
     assert recorder.records == []
 
 
+@pytest.mark.asyncio
+async def test_structure_contract_error_usage_record_failure_is_sanitized_without_retry() -> None:
+    model_error = DeepSeekResponseError(
+        "private-response-body",
+        response_error_code="invalid_schema",
+        request_id="private-request-id",
+        usage=TokenUsage(total_tokens=937),
+    )
+    recorder = ControlledStructureRecorder(tokens_used=0, fail_error_write=True)
+    client = ControlledFailingStructureClient(model_error)
+    analyzer = EvidenceAnalyzer(
+        client=client,  # type: ignore[arg-type]
+        recorder=recorder,  # type: ignore[arg-type]
+        budget=DailyTokenBudget(  # type: ignore[arg-type]
+            recorder=recorder,
+            token_budget=1_000,
+        ),
+    )
+    app.dependency_overrides[get_structured_analyzer] = lambda: analyzer
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as api_client:
+            response = await api_client.post(
+                "/structure",
+                json={"topic": "private-structure-contract-error-topic"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": StructureTokenUsagePersistenceError().to_record()}
+    assert "private" not in response.text
+    assert "937" not in response.text
+    assert client.call_count == 1
+    assert recorder.read_attempts == 1
+    assert recorder.error_write_attempts == 1
+    assert recorder.success_write_attempts == 0
+    assert recorder.records == []
+
+
 @pytest.mark.parametrize(
     ("model_error", "recovered_status_code"),
     [

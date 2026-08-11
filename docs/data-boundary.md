@@ -126,6 +126,10 @@
   追加失败只返回 `structure_model_error_persistence_failed` 与错误类型。它不重试模型或记录，不估算、声明或
   补写 usage，不修改账本，也不发布输入、响应、Prompt、模型消息、底层 I/O 消息或路径；记录器恢复后的
   下一次固定模型错误恢复为原有 502/504。
+- 兼容 `/structure` 的 `DeepSeekResponseError` 携带合法 usage、但错误记录追加抛出 `OSError` 时，只返回
+  `structure_token_usage_persistence_failed` 与错误类型，而不返回原模型合同错误。它只尝试一次模型调用和
+  一次记录，不重试或补写，也不发布 usage 数值、响应正文、底层消息、路径或输入；同步入口不保存跨请求
+  fail-closed 状态，账本保持低估。
 - 兼容 `/structure` 的模型成功并取得合法 usage 后，成功记录追加抛出 `OSError` 时只返回
   `structure_token_usage_persistence_failed` 与错误类型；不发布成功模型结果，不重试模型或记录，不伪造、
   估算或补写 usage，也不发布输入、模型正文、底层消息或路径。该请求级同步入口没有跨请求 fail-closed 状态，
