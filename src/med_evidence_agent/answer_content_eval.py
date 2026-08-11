@@ -118,7 +118,7 @@ class AnswerContentHumanEvalReport(BaseModel):
     schema_version: Literal["answer-content-human-eval-v1"] = (
         ANSWER_CONTENT_HUMAN_EVAL_SCHEMA_VERSION
     )
-    golden_set_schema_version: Literal["golden-set-v1"] = GOLDEN_SET_SCHEMA_VERSION
+    golden_set_schema_version: Literal["golden-set-v2"] = GOLDEN_SET_SCHEMA_VERSION
     rating_schema_version: Literal["answer-content-human-rating-v1"] = (
         ANSWER_CONTENT_HUMAN_RATING_SCHEMA_VERSION
     )

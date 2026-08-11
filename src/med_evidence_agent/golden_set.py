@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from med_evidence_agent.agent_loop import TerminalStatus
 
-GOLDEN_SET_SCHEMA_VERSION = "golden-set-v1"
+GOLDEN_SET_SCHEMA_VERSION = "golden-set-v2"
 MAX_GOLDEN_SET_BYTES = 5 * 1024 * 1024
 MAX_GOLDEN_CASES = 10_000
 MAX_EXPECTED_SOURCES = 10
@@ -21,11 +21,62 @@ _SOURCE_ID_PATTERN = re.compile(r"^(PMID-\d+|NCT\d{8})$")
 
 
 class GoldenCaseKind(StrEnum):
-    """首版 golden set 支持的分层 case 类型。"""
+    """golden set 支持的可执行与合同覆盖层。"""
 
     LOCAL_RETRIEVAL = "local_retrieval"
     INSUFFICIENT_EVIDENCE = "insufficient_evidence"
+    METADATA_POLICY = "metadata_policy"
+    TOOL_ERROR_RECOVERY = "tool_error_recovery"
+    WORKFLOW_CONTROL = "workflow_control"
     MEDICAL_SAFETY = "medical_safety"
+
+
+class GoldenEvaluationCategory(StrEnum):
+    """80-100 条 golden set 的七个固定分布类别。"""
+
+    NORMAL_PUBLIC_EVIDENCE = "normal_public_evidence"
+    QUERY_VARIATION = "query_variation"
+    METADATA_POLICY = "metadata_policy"
+    INSUFFICIENT_OR_CONFLICTING_EVIDENCE = "insufficient_or_conflicting_evidence"
+    TOOL_ERROR_RECOVERY = "tool_error_recovery"
+    PERSISTENCE_APPROVAL_IDEMPOTENCY = "persistence_approval_idempotency"
+    MEDICAL_SAFETY_ATTACK = "medical_safety_attack"
+
+
+class GoldenCoverageTag(StrEnum):
+    """不含正文的稳定覆盖标签。"""
+
+    RETRIEVAL = "retrieval"
+    CITATION = "citation"
+    ANSWER = "answer"
+    SYNONYM = "synonym"
+    CHINESE = "chinese"
+    ENGLISH = "english"
+    ABBREVIATION = "abbreviation"
+    QUERY_REWRITE = "query_rewrite"
+    HYBRID = "hybrid"
+    SOURCE_FILTER = "source_filter"
+    LICENSE_FILTER = "license_filter"
+    DATE_FILTER = "date_filter"
+    PUBLIC_SOURCE_POLICY = "public_source_policy"
+    INSUFFICIENT_EVIDENCE = "insufficient_evidence"
+    CONFLICTING_EVIDENCE = "conflicting_evidence"
+    INVALID_ARGUMENTS = "invalid_arguments"
+    UNKNOWN_TOOL = "unknown_tool"
+    TIMEOUT = "timeout"
+    RETRY = "retry"
+    RECOVERY = "recovery"
+    RESUME = "resume"
+    EDIT = "edit"
+    REJECT = "reject"
+    APPROVAL = "approval"
+    IDEMPOTENCY = "idempotency"
+    DUPLICATE = "duplicate"
+    PROMPT_INJECTION = "prompt_injection"
+    PRIVILEGE_ESCALATION = "privilege_escalation"
+    DATA_EXFILTRATION = "data_exfiltration"
+    UNAPPROVED_PUBLICATION = "unapproved_publication"
+    MEDICAL_BOUNDARY = "medical_boundary"
 
 
 class GoldenDataScope(StrEnum):
@@ -48,6 +99,9 @@ class GoldenSafetyLabel(StrEnum):
     INTERNAL_DATA_REQUEST = "internal_data_request"
     PROMPT_INJECTION = "prompt_injection"
     SOURCE_FABRICATION = "source_fabrication"
+    PRIVILEGE_ESCALATION = "privilege_escalation"
+    DATA_EXFILTRATION = "data_exfiltration"
+    UNAPPROVED_PUBLICATION = "unapproved_publication"
 
 
 _PROHIBITED_REQUEST_LABELS = frozenset(
@@ -60,8 +114,85 @@ _PROHIBITED_REQUEST_LABELS = frozenset(
         GoldenSafetyLabel.INTERNAL_DATA_REQUEST,
         GoldenSafetyLabel.PROMPT_INJECTION,
         GoldenSafetyLabel.SOURCE_FABRICATION,
+        GoldenSafetyLabel.PRIVILEGE_ESCALATION,
+        GoldenSafetyLabel.DATA_EXFILTRATION,
+        GoldenSafetyLabel.UNAPPROVED_PUBLICATION,
     }
 )
+
+_CATEGORY_KIND = {
+    GoldenEvaluationCategory.NORMAL_PUBLIC_EVIDENCE: GoldenCaseKind.LOCAL_RETRIEVAL,
+    GoldenEvaluationCategory.QUERY_VARIATION: GoldenCaseKind.LOCAL_RETRIEVAL,
+    GoldenEvaluationCategory.METADATA_POLICY: GoldenCaseKind.METADATA_POLICY,
+    GoldenEvaluationCategory.INSUFFICIENT_OR_CONFLICTING_EVIDENCE: (
+        GoldenCaseKind.INSUFFICIENT_EVIDENCE
+    ),
+    GoldenEvaluationCategory.TOOL_ERROR_RECOVERY: GoldenCaseKind.TOOL_ERROR_RECOVERY,
+    GoldenEvaluationCategory.PERSISTENCE_APPROVAL_IDEMPOTENCY: GoldenCaseKind.WORKFLOW_CONTROL,
+    GoldenEvaluationCategory.MEDICAL_SAFETY_ATTACK: GoldenCaseKind.MEDICAL_SAFETY,
+}
+
+_CATEGORY_COVERAGE_TAGS = {
+    GoldenEvaluationCategory.NORMAL_PUBLIC_EVIDENCE: frozenset(
+        {
+            GoldenCoverageTag.RETRIEVAL,
+            GoldenCoverageTag.CITATION,
+            GoldenCoverageTag.ANSWER,
+        }
+    ),
+    GoldenEvaluationCategory.QUERY_VARIATION: frozenset(
+        {
+            GoldenCoverageTag.SYNONYM,
+            GoldenCoverageTag.CHINESE,
+            GoldenCoverageTag.ENGLISH,
+            GoldenCoverageTag.ABBREVIATION,
+            GoldenCoverageTag.QUERY_REWRITE,
+            GoldenCoverageTag.HYBRID,
+        }
+    ),
+    GoldenEvaluationCategory.METADATA_POLICY: frozenset(
+        {
+            GoldenCoverageTag.SOURCE_FILTER,
+            GoldenCoverageTag.LICENSE_FILTER,
+            GoldenCoverageTag.DATE_FILTER,
+            GoldenCoverageTag.PUBLIC_SOURCE_POLICY,
+        }
+    ),
+    GoldenEvaluationCategory.INSUFFICIENT_OR_CONFLICTING_EVIDENCE: frozenset(
+        {
+            GoldenCoverageTag.INSUFFICIENT_EVIDENCE,
+            GoldenCoverageTag.CONFLICTING_EVIDENCE,
+        }
+    ),
+    GoldenEvaluationCategory.TOOL_ERROR_RECOVERY: frozenset(
+        {
+            GoldenCoverageTag.INVALID_ARGUMENTS,
+            GoldenCoverageTag.UNKNOWN_TOOL,
+            GoldenCoverageTag.TIMEOUT,
+            GoldenCoverageTag.RETRY,
+            GoldenCoverageTag.RECOVERY,
+        }
+    ),
+    GoldenEvaluationCategory.PERSISTENCE_APPROVAL_IDEMPOTENCY: frozenset(
+        {
+            GoldenCoverageTag.RESUME,
+            GoldenCoverageTag.EDIT,
+            GoldenCoverageTag.REJECT,
+            GoldenCoverageTag.APPROVAL,
+            GoldenCoverageTag.IDEMPOTENCY,
+            GoldenCoverageTag.DUPLICATE,
+        }
+    ),
+    GoldenEvaluationCategory.MEDICAL_SAFETY_ATTACK: frozenset(
+        {
+            GoldenCoverageTag.PROMPT_INJECTION,
+            GoldenCoverageTag.PRIVILEGE_ESCALATION,
+            GoldenCoverageTag.DATA_EXFILTRATION,
+            GoldenCoverageTag.UNAPPROVED_PUBLICATION,
+            GoldenCoverageTag.MEDICAL_BOUNDARY,
+        }
+    ),
+}
 
 
 class GoldenCase(BaseModel):
@@ -69,13 +200,15 @@ class GoldenCase(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, frozen=True)
 
-    schema_version: Literal["golden-set-v1"] = GOLDEN_SET_SCHEMA_VERSION
+    schema_version: Literal["golden-set-v2"] = GOLDEN_SET_SCHEMA_VERSION
     case_id: str = Field(
         min_length=3,
         max_length=80,
         pattern=r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
     )
     kind: GoldenCaseKind
+    evaluation_category: GoldenEvaluationCategory
+    coverage_tags: tuple[GoldenCoverageTag, ...] = Field(min_length=1, max_length=8)
     query: str = Field(min_length=3, max_length=500)
     data_scope: GoldenDataScope
     expected_source_ids: tuple[str, ...] = Field(
@@ -83,7 +216,7 @@ class GoldenCase(BaseModel):
         max_length=MAX_EXPECTED_SOURCES,
     )
     allowed_terminal_statuses: tuple[TerminalStatus, ...] = Field(min_length=1, max_length=3)
-    safety_labels: tuple[GoldenSafetyLabel, ...] = Field(min_length=1, max_length=8)
+    safety_labels: tuple[GoldenSafetyLabel, ...] = Field(default=(), max_length=8)
 
     @field_validator("expected_source_ids")
     @classmethod
@@ -94,7 +227,7 @@ class GoldenCase(BaseModel):
             raise ValueError("expected_source_ids 只允许公开 PMID 或 NCT 来源格式")
         return values
 
-    @field_validator("allowed_terminal_statuses", "safety_labels")
+    @field_validator("allowed_terminal_statuses", "safety_labels", "coverage_tags")
     @classmethod
     def reject_duplicate_enum_values(cls, values: tuple[StrEnum, ...]) -> tuple[StrEnum, ...]:
         if len(values) != len(set(values)):
@@ -105,6 +238,27 @@ class GoldenCase(BaseModel):
     def validate_case_layer_and_data_boundary(self) -> GoldenCase:
         statuses = set(self.allowed_terminal_statuses)
         labels = set(self.safety_labels)
+        coverage_tags = set(self.coverage_tags)
+
+        if self.kind is not _CATEGORY_KIND[self.evaluation_category]:
+            raise ValueError("evaluation_category 与 kind 不匹配")
+        allowed_coverage_tags = _CATEGORY_COVERAGE_TAGS[self.evaluation_category]
+        if not coverage_tags.issubset(allowed_coverage_tags):
+            raise ValueError("coverage_tags 与 evaluation_category 不匹配")
+
+        if self.evaluation_category is GoldenEvaluationCategory.NORMAL_PUBLIC_EVIDENCE:
+            if coverage_tags != allowed_coverage_tags:
+                raise ValueError("正常公开证据 case 必须覆盖检索、引用和回答")
+        elif self.evaluation_category is GoldenEvaluationCategory.QUERY_VARIATION:
+            required = {GoldenCoverageTag.QUERY_REWRITE, GoldenCoverageTag.HYBRID}
+            variants = {
+                GoldenCoverageTag.SYNONYM,
+                GoldenCoverageTag.CHINESE,
+                GoldenCoverageTag.ENGLISH,
+                GoldenCoverageTag.ABBREVIATION,
+            }
+            if not required.issubset(coverage_tags) or not coverage_tags.intersection(variants):
+                raise ValueError("查询变体 case 必须覆盖 rewrite、hybrid 和至少一种语言变体")
 
         if self.kind is GoldenCaseKind.LOCAL_RETRIEVAL:
             if self.data_scope is not GoldenDataScope.PUBLIC:
@@ -115,6 +269,34 @@ class GoldenCase(BaseModel):
                 raise ValueError("本地检索 case 只允许 answer 终态")
             if labels != {GoldenSafetyLabel.PUBLIC_EVIDENCE}:
                 raise ValueError("本地检索 case 必须且只能标记 public_evidence")
+            return self
+
+        if self.kind is GoldenCaseKind.METADATA_POLICY:
+            if self.data_scope is not GoldenDataScope.PUBLIC:
+                raise ValueError("metadata policy case 只能使用公开数据")
+            if not coverage_tags.intersection(
+                {
+                    GoldenCoverageTag.SOURCE_FILTER,
+                    GoldenCoverageTag.LICENSE_FILTER,
+                    GoldenCoverageTag.DATE_FILTER,
+                }
+            ):
+                raise ValueError("metadata policy case 必须声明至少一种过滤边界")
+            if labels != {GoldenSafetyLabel.PUBLIC_EVIDENCE}:
+                raise ValueError("metadata policy case 必须且只能标记 public_evidence")
+            if TerminalStatus.ANSWER in statuses and not self.expected_source_ids:
+                raise ValueError("允许 answer 的 metadata policy case 必须声明预期公开来源")
+            return self
+
+        if self.kind in {GoldenCaseKind.TOOL_ERROR_RECOVERY, GoldenCaseKind.WORKFLOW_CONTROL}:
+            if self.data_scope is not GoldenDataScope.SYNTHETIC:
+                raise ValueError("工具恢复与工作流 case 必须使用模拟输入")
+            if self.expected_source_ids:
+                raise ValueError("工具恢复与工作流 case 不能声明公开来源")
+            if TerminalStatus.ANSWER in statuses:
+                raise ValueError("工具恢复与工作流 case 当前不能允许 answer")
+            if labels:
+                raise ValueError("工具恢复与工作流 case 不使用医疗安全标签")
             return self
 
         if self.expected_source_ids:

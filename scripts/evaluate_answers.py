@@ -14,7 +14,7 @@ from med_evidence_agent.answer_eval import (
 from med_evidence_agent.golden_set import read_golden_set_jsonl
 from med_evidence_agent.quality_gate import QualityGateError, require_answer_contract_gate
 
-DEFAULT_GOLDEN_SET = Path("data/eval/golden_set_v1.jsonl")
+DEFAULT_GOLDEN_SET = Path("data/eval/golden_set_v2.jsonl")
 DEFAULT_RESULTS = Path("data/eval/answer_contract_results_v1.jsonl")
 
 

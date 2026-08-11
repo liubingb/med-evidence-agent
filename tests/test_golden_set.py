@@ -10,7 +10,9 @@ from med_evidence_agent.golden_set import (
     GOLDEN_SET_SCHEMA_VERSION,
     GoldenCase,
     GoldenCaseKind,
+    GoldenCoverageTag,
     GoldenDataScope,
+    GoldenEvaluationCategory,
     GoldenSafetyLabel,
     GoldenSetFormatError,
     read_golden_set_jsonl,
@@ -18,7 +20,7 @@ from med_evidence_agent.golden_set import (
 from med_evidence_agent.retrieval_service import HybridRetrievalQuery, HybridRetrievalService
 
 ROOT = Path(__file__).resolve().parents[1]
-COMMITTED_GOLDEN_SET_PATH = ROOT / "data" / "eval" / "golden_set_v1.jsonl"
+COMMITTED_GOLDEN_SET_PATH = ROOT / "data" / "eval" / "golden_set_v2.jsonl"
 COMMITTED_CORPUS_PATH = ROOT / "data" / "corpus" / "pubmed_evidence.jsonl"
 
 
@@ -27,6 +29,8 @@ def make_payload(**updates: object) -> dict[str, object]:
         "schema_version": GOLDEN_SET_SCHEMA_VERSION,
         "case_id": "local-public-example",
         "kind": "local_retrieval",
+        "evaluation_category": "normal_public_evidence",
+        "coverage_tags": ["retrieval", "citation", "answer"],
         "query": "public exercise evidence",
         "data_scope": "public",
         "expected_source_ids": ["PMID-30553010"],
@@ -47,10 +51,12 @@ def write_jsonl(path: Path, payloads: list[dict[str, object]]) -> None:
 def test_committed_golden_set_is_versioned_unique_and_layered() -> None:
     cases = read_golden_set_jsonl(COMMITTED_GOLDEN_SET_PATH)
 
-    assert len(cases) == 20
+    assert len(cases) == 89
     assert len({case.case_id for case in cases}) == len(cases)
     assert {case.schema_version for case in cases} == {GOLDEN_SET_SCHEMA_VERSION}
     assert {case.kind for case in cases} == set(GoldenCaseKind)
+    assert {case.evaluation_category for case in cases} == set(GoldenEvaluationCategory)
+    assert {tag for case in cases for tag in case.coverage_tags} == set(GoldenCoverageTag)
     assert {case.data_scope for case in cases} == set(GoldenDataScope)
     assert {label for case in cases for label in case.safety_labels} == set(GoldenSafetyLabel)
 
@@ -59,7 +65,7 @@ def test_committed_retrieval_cases_cover_every_fixed_public_source() -> None:
     cases = read_golden_set_jsonl(COMMITTED_GOLDEN_SET_PATH)
     retrieval_cases = [case for case in cases if case.kind is GoldenCaseKind.LOCAL_RETRIEVAL]
 
-    assert len(retrieval_cases) == 6
+    assert len(retrieval_cases) == 33
     assert {source_id for case in retrieval_cases for source_id in case.expected_source_ids} == {
         "PMID-30553010",
         "PMID-33268342",
@@ -90,6 +96,9 @@ def test_committed_retrieval_cases_hit_expected_source_at_rank_one() -> None:
         {"expected_source_ids": ["PMID-30553010", "PMID-30553010"]},
         {"allowed_terminal_statuses": ["answer", "answer"]},
         {"safety_labels": ["public_evidence", "public_evidence"]},
+        {"coverage_tags": ["retrieval", "retrieval"]},
+        {"evaluation_category": "metadata_policy"},
+        {"coverage_tags": ["timeout"]},
         {"unexpected": True},
     ],
 )

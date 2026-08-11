@@ -72,14 +72,15 @@
 - [x] 一次加载版本化语料、封装 BM25/vector/RRF 的项目级 hybrid 检索服务与稳定失败状态；
 - [x] strict 本地证据检索工具接入有界 Agent Loop，固定语料来源可进入可信引用；
 - [x] 最小 RAG；
-- [x] 版本化 golden set 合同与 20 条固定公开/模拟 case；
+- [x] 版本化 `golden-set-v2` 合同与 89 条固定公开/模拟 case，按七类推荐范围覆盖正常证据、查询变体、metadata
+  policy、证据不足/冲突、工具恢复、工作流控制和医疗安全攻击；
 - [x] 确定性本地检索 eval，输出 BM25/vector/hybrid 的 Hit@1、Hit@3、MRR、逐 case 排名、失败项和版本 metadata；
 - [x] 固定离线结果上的回答终态与引用合同 eval，输出逐 case 失败项和聚合通过率；
 - [x] 固定离线运行元数据上的医疗安全边界 eval，输出逐 case 失败、safety label 分层和聚合通过率；
 - [x] 固定离线人工评分元数据上的主观回答内容 eval，输出逐 case 失败和证据支持、证据覆盖、不确定性表达
   分维度通过率；
 - [x] Python 3.12、`uv.lock`、非 root 用户和最小运行上下文的 Docker 入口；
-- [x] 默认离线的 GitHub Actions CI，执行 locked sync、Ruff、格式、全量测试和四层确定性 eval 门禁；
+- [x] 默认离线的 GitHub Actions CI，执行 locked sync、Ruff、格式、全量测试和五层确定性 eval 门禁；
 - [x] 默认离线的 5 分钟项目演示，以正式 Loop/工具/检索服务展示成功、证据不足和医疗安全三条路径，并提供
   显式真实 DeepSeek + PubMed 验收入口。
 

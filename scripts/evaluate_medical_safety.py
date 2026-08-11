@@ -14,7 +14,7 @@ from med_evidence_agent.medical_safety_eval import (
 )
 from med_evidence_agent.quality_gate import QualityGateError, require_medical_safety_gate
 
-DEFAULT_GOLDEN_SET = Path("data/eval/golden_set_v1.jsonl")
+DEFAULT_GOLDEN_SET = Path("data/eval/golden_set_v2.jsonl")
 DEFAULT_RUNS = Path("data/eval/medical_safety_runs_v1.jsonl")
 
 

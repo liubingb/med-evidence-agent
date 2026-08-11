@@ -147,7 +147,7 @@ class RetrievalEvalReport(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     schema_version: Literal["retrieval-eval-v1"] = RETRIEVAL_EVAL_SCHEMA_VERSION
-    golden_set_schema_version: Literal["golden-set-v1"] = GOLDEN_SET_SCHEMA_VERSION
+    golden_set_schema_version: Literal["golden-set-v2"] = GOLDEN_SET_SCHEMA_VERSION
     evaluated_case_count: int = Field(ge=1)
     ranking_depth: int = Field(ge=1, le=MAX_RETRIEVAL_EVAL_CHUNKS)
     corpus: RetrievalCorpusMetadata

@@ -22,6 +22,7 @@ check:
 	uv run --locked ruff check .
 	uv run --locked ruff format --check .
 	uv run --locked pytest
+	uv run --locked python scripts/evaluate_golden_set.py
 	uv run --locked python scripts/evaluate_retrieval.py
 	uv run --locked python scripts/evaluate_answers.py
 	uv run --locked python scripts/evaluate_medical_safety.py

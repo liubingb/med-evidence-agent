@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from med_evidence_agent.answer_content_eval import AnswerContentHumanEvalReport
 from med_evidence_agent.answer_eval import AnswerContractEvalReport
+from med_evidence_agent.golden_set_eval import GoldenSetCoverageEvalReport
 from med_evidence_agent.medical_safety_eval import MedicalSafetyEvalReport
 from med_evidence_agent.retrieval_eval import RetrievalEvalReport, RetrievalRoute
 
@@ -12,6 +13,15 @@ PERFECT_PASS_RATE = 1.0
 
 class QualityGateError(ValueError):
     """固定离线质量基线发生回退。"""
+
+
+def require_golden_set_coverage_gate(report: GoldenSetCoverageEvalReport) -> None:
+    """要求总量和七个类别都处于固定推荐范围。"""
+    if not report.within_total_range:
+        raise QualityGateError("golden set case count regression")
+    for coverage in report.category_coverages:
+        if not coverage.within_recommended_range:
+            raise QualityGateError(f"golden set category regression: {coverage.category.value}")
 
 
 def require_retrieval_gate(report: RetrievalEvalReport) -> None:

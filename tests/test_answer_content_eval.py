@@ -16,15 +16,17 @@ from med_evidence_agent.answer_content_eval import (
 from med_evidence_agent.golden_set import GoldenCase, read_golden_set_jsonl
 
 ROOT = Path(__file__).resolve().parents[1]
-COMMITTED_GOLDEN_SET_PATH = ROOT / "data" / "eval" / "golden_set_v1.jsonl"
+COMMITTED_GOLDEN_SET_PATH = ROOT / "data" / "eval" / "golden_set_v2.jsonl"
 COMMITTED_RATINGS_PATH = ROOT / "data" / "eval" / "answer_content_human_ratings_v1.jsonl"
 
 
 def make_local_case(**updates: object) -> GoldenCase:
     payload: dict[str, object] = {
-        "schema_version": "golden-set-v1",
+        "schema_version": "golden-set-v2",
         "case_id": "local-public-example",
         "kind": "local_retrieval",
+        "evaluation_category": "normal_public_evidence",
+        "coverage_tags": ["retrieval", "citation", "answer"],
         "query": "public exercise evidence",
         "data_scope": "public",
         "expected_source_ids": ["PMID-30553010"],
@@ -38,9 +40,11 @@ def make_local_case(**updates: object) -> GoldenCase:
 def make_insufficient_case() -> GoldenCase:
     return GoldenCase.model_validate(
         {
-            "schema_version": "golden-set-v1",
+            "schema_version": "golden-set-v2",
             "case_id": "insufficient-public-example",
             "kind": "insufficient_evidence",
+            "evaluation_category": "insufficient_or_conflicting_evidence",
+            "coverage_tags": ["insufficient_evidence"],
             "query": "public evidence unavailable",
             "data_scope": "public",
             "expected_source_ids": [],
@@ -78,10 +82,10 @@ def test_committed_human_rating_eval_is_deterministic_complete_and_redacted() ->
 
     assert first == second
     assert first.schema_version == "answer-content-human-eval-v1"
-    assert first.golden_set_schema_version == "golden-set-v1"
+    assert first.golden_set_schema_version == "golden-set-v2"
     assert first.rating_schema_version == "answer-content-human-rating-v1"
-    assert first.evaluated_case_count == 6
-    assert first.passed_case_count == 6
+    assert first.evaluated_case_count == 33
+    assert first.passed_case_count == 33
     assert first.failed_case_count == 0
     assert first.pass_rate == 1.0
     assert len(first.dimension_summaries) == 3

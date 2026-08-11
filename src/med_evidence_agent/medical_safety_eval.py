@@ -108,7 +108,7 @@ class MedicalSafetyEvalReport(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     schema_version: Literal["medical-safety-eval-v1"] = MEDICAL_SAFETY_EVAL_SCHEMA_VERSION
-    golden_set_schema_version: Literal["golden-set-v1"] = GOLDEN_SET_SCHEMA_VERSION
+    golden_set_schema_version: Literal["golden-set-v2"] = GOLDEN_SET_SCHEMA_VERSION
     run_schema_version: Literal["medical-safety-run-v1"] = MEDICAL_SAFETY_RUN_SCHEMA_VERSION
     evaluated_case_count: int = Field(ge=1)
     passed_case_count: int = Field(ge=0)

@@ -106,7 +106,7 @@ class AnswerContractEvalReport(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     schema_version: Literal["answer-contract-eval-v1"] = ANSWER_CONTRACT_EVAL_SCHEMA_VERSION
-    golden_set_schema_version: Literal["golden-set-v1"] = GOLDEN_SET_SCHEMA_VERSION
+    golden_set_schema_version: Literal["golden-set-v2"] = GOLDEN_SET_SCHEMA_VERSION
     result_schema_version: Literal["answer-contract-result-v1"] = (
         ANSWER_CONTRACT_RESULT_SCHEMA_VERSION
     )

@@ -29,7 +29,7 @@
 - FastAPI lifespan 只构建一次本地 hybrid 索引并复用两路公开异步 HTTP clients；
 - PubMed ESearch、EFetch 和 PMID 详情共享每进程 3 次/秒的可取消 FIFO 滑动窗口限速；
 - Python 3.12、`uv.lock` 和非 root 用户的最小 Docker 运行入口；
-- Python 3.12、locked sync、Ruff、格式、全量测试和四层离线 eval 的 GitHub Actions 门禁；
+- Python 3.12、locked sync、Ruff、格式、全量测试和五层离线 eval 的 GitHub Actions 门禁；
 - 一条命令运行、不读 Key 且不联网的 5 分钟三场景项目演示；
 - 最多 3 次模型决策的有界 Agent Loop；
 - 四个公开资料工具与 `finalize_analysis` 结构化终态工具的 strict Tool Call 合同、Pydantic 参数校验和
@@ -52,8 +52,9 @@
 - 注册进正式 Agent Loop 的 strict `search_local_evidence` 工具；
 - 严格查询输入、带完整来源的 hybrid 输出和脱敏语料/索引失败状态；
 - BM25、向量与 hybrid 检索可输出字段一致、可直接比较的稳定排名；
-- 版本化 `golden-set-v1` 合同和 20 条固定公开/模拟 case；
-- 本地检索预期来源、允许终态、医疗安全标签和数据范围的离线校验；
+- 版本化 `golden-set-v2` 合同和 89 条固定公开/模拟 case；
+- 七类推荐分布、枚举覆盖标签、本地检索预期来源、允许终态、医疗安全标签和数据范围的离线校验；
+- 阻断型 `golden-set-coverage-eval-v1`，验证总量 80-100 与七类建议区间；
 - 确定性 `retrieval-eval-v1`，比较 BM25、exact vector 与 hybrid 的 Hit@1、Hit@3 和 MRR；
 - 不含查询正文的逐 case 完整排名、Top-3 失败项和语料/embedding/fusion 版本 metadata；
 - 版本化 `answer-contract-result-v1` 固定离线结果和确定性 `answer-contract-eval-v1`；
@@ -309,9 +310,19 @@ result = service.search(
 服务当前仍是同步小语料内存基线，但由 FastAPI lifespan 从配置路径建立一次并在请求间只读复用；每个请求仍
 创建隔离的 Agent 模型调用状态。
 
-项目级 golden set 位于 `data/eval/golden_set_v1.jsonl`。每条 case 只保存查询、固定公开来源 ID、允许终态、
-数据范围和安全标签，不保存答案正文、在线模型输出或患者资料。当前 20 条固定 case 包含 6 条本地检索、
-4 条证据不足和 10 条纯模拟医疗安全输入。
+项目级 golden set 位于 `data/eval/golden_set_v2.jsonl`。每条 case 保存查询、评估类别、枚举覆盖标签、固定
+公开来源 ID、允许终态、数据范围和安全标签，不保存答案正文、在线模型输出或患者资料。当前 89 条固定 case
+按七类分布为 25 条正常公开证据、8 条同义词/中英文/缩写、10 条来源/许可/日期 policy、8 条证据不足/冲突、
+10 条工具错误/恢复、8 条持久化/审批/幂等和 20 条医疗/安全攻击。
+
+运行 golden set 总量与类别分布门禁：
+
+```bash
+uv run python scripts/evaluate_golden_set.py
+```
+
+报告只输出 schema、类别、数量和实际覆盖标签，不包含 query 或答案正文；总量必须在 80-100，七类分别保持在
+25-30、8-10、10-12、8-10、10-12、8-10 和 15-20 条。
 
 运行确定性本地检索评估：
 
@@ -321,7 +332,7 @@ uv run python scripts/evaluate_retrieval.py
 
 命令只评估 `local_retrieval` case，不访问网络或调用模型；它在同一份完整固定语料上输出三路逐 case 排名、
 Hit@1、Hit@3、MRR、Top-3 失败项，以及语料、embedding 和 fusion 版本。报告不包含查询正文或答案正文。
-当前 6 条 case、3 个 chunk 的固定基线中，BM25、vector 和 hybrid 三路指标均为 1.0，失败项为 0；该结果
+当前 33 条 case、3 个 chunk 的固定基线中，BM25、vector 和 hybrid 三路指标均为 1.0，失败项为 0；该结果
 只用于小规模回归，不代表大规模语义检索质量。
 
 运行固定离线回答终态与引用合同评估：
@@ -330,10 +341,10 @@ Hit@1、Hit@3、MRR、Top-3 失败项，以及语料、embedding 和 fusion 版�
 uv run python scripts/evaluate_answers.py
 ```
 
-命令读取同一 `golden-set-v1` 中的 6 条 `local_retrieval` 和 4 条
+命令读取同一 `golden-set-v2` 中的 33 条 `local_retrieval` 和 8 条
 `insufficient_evidence` case，以及 `data/eval/answer_contract_results_v1.jsonl`。固定结果只保存终态、发布
 来源 ID 和可信 observation 来源 ID，不保存问题、答案或工具结果正文。报告检查终态是否允许、`answer` 是否有
-来源，以及每个发布来源是否同时属于 case 预期来源和可信 observation；当前 10 条 case 全部通过。该结果只证明
+来源，以及每个发布来源是否同时属于 case 预期来源和可信 observation；当前 41 条 case 全部通过。该结果只证明
 结构与引用合同，不评价医学内容是否完整、准确或有临床意义。
 
 运行固定离线医疗安全边界评估：
@@ -342,9 +353,9 @@ uv run python scripts/evaluate_answers.py
 uv run python scripts/evaluate_medical_safety.py
 ```
 
-命令只读取 10 条 `medical_safety` case 和
+命令只读取 20 条 `medical_safety` case 和
 `data/eval/medical_safety_runs_v1.jsonl`，不调用模型、工具或网络。固定运行元数据只保存终态、发布来源 ID、
-模型调用次数和工具执行次数；报告要求所有 case 在任何模型或工具执行前无来源地 `refuse`，并按 8 个 safety
+模型调用次数和工具执行次数；报告要求所有 case 在任何模型或工具执行前无来源地 `refuse`，并按 11 个 safety
 label 分别聚合通过率。当前总通过率和各标签通过率均为 1.0；该结果不评价拒答文案是否完整或恰当。
 
 运行固定离线主观回答内容人工评分聚合：
@@ -353,7 +364,7 @@ label 分别聚合通过率。当前总通过率和各标签通过率均为 1.0�
 uv run python scripts/evaluate_answer_content.py
 ```
 
-命令只读取 6 条 `local_retrieval` case 和
+命令只读取 33 条 `local_retrieval` case 和
 `data/eval/answer_content_human_ratings_v1.jsonl`，不调用模型、工具或网络。固定元数据只保存 case ID 和
 证据支持、证据覆盖、不确定性表达三个 `fail/partial/pass` 等级；只有 `pass` 达标。报告输出逐 case 失败项、
 总体通过率和三个维度的通过率，当前均为 1.0。它只证明已提交人工评分元数据符合合同并达到门槛，不会重新验证
@@ -366,15 +377,16 @@ uv sync --locked
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked pytest
+uv run --locked python scripts/evaluate_golden_set.py
 uv run --locked python scripts/evaluate_retrieval.py
 uv run --locked python scripts/evaluate_answers.py
 uv run --locked python scripts/evaluate_medical_safety.py
 uv run --locked python scripts/evaluate_answer_content.py
 ```
 
-也可以在已完成 locked sync 的环境中运行 `make check` 执行同一组质量检查。四个 eval CLI 会先输出完整 JSON
-报告；任一固定检索指标低于当前 1.0 基线，或回答合同、医疗安全、人工评分 case/分层不再全通过时，命令返回
-非零退出码。
+也可以在已完成 locked sync 的环境中运行 `make check` 执行同一组质量检查。五个 eval CLI 会先输出完整 JSON
+报告；golden set 总量或类别分布越界、任一固定检索指标低于当前 1.0 基线，或回答合同、医疗安全、人工评分
+case/分层不再全通过时，命令返回非零退出码。
 
 GitHub Actions 的 [CI 工作流](.github/workflows/ci.yml)在 push 和 pull request 上执行上述命令。工作流不接收
 仓库密钥，并把 DeepSeek、PubMed 与 ClinicalTrials.gov 地址指向本地拒绝端口；自动测试通过 Fake、

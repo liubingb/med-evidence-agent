@@ -11,10 +11,10 @@ def test_answer_content_eval_cli_outputs_machine_readable_report(monkeypatch, ca
 
     report = json.loads(capsys.readouterr().out)
     assert report["schema_version"] == "answer-content-human-eval-v1"
-    assert report["evaluated_case_count"] == 6
-    assert report["passed_case_count"] == 6
+    assert report["evaluated_case_count"] == 33
+    assert report["passed_case_count"] == 33
     assert report["failed_case_count"] == 0
     assert report["pass_rate"] == 1.0
     assert len(report["dimension_summaries"]) == 3
-    assert len(report["cases"]) == 6
+    assert len(report["cases"]) == 33
     assert all("query" not in case and "answer_text" not in case for case in report["cases"])

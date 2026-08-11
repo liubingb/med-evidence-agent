@@ -12,7 +12,7 @@ from med_evidence_agent.golden_set import read_golden_set_jsonl
 from med_evidence_agent.quality_gate import QualityGateError, require_retrieval_gate
 from med_evidence_agent.retrieval_eval import evaluate_local_retrieval
 
-DEFAULT_GOLDEN_SET = Path("data/eval/golden_set_v1.jsonl")
+DEFAULT_GOLDEN_SET = Path("data/eval/golden_set_v2.jsonl")
 DEFAULT_CORPUS = Path("data/corpus/pubmed_evidence.jsonl")
 
 

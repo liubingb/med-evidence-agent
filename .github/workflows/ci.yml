@@ -49,6 +49,9 @@ jobs:
       - name: Run tests
         run: uv run --locked pytest
 
+      - name: Evaluate golden set coverage
+        run: uv run --locked python scripts/evaluate_golden_set.py
+
       - name: Evaluate retrieval
         run: uv run --locked python scripts/evaluate_retrieval.py
 

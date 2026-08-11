@@ -10,8 +10,8 @@
 - 当前基线：有界 Agent Loop、可配置 DeepSeek Thinking 与多轮 reasoning 回传、真实 PubMed 与
   ClinicalTrials.gov 搜索/按 ID 详情后端、统一证据模型、封装 BM25/exact vector/RRF 的 hybrid 检索服务及
   strict 本地工具、共享 PubMed E-utilities 的进程内异步 FIFO 限速、
-  版本化项目级 golden set 和
-  确定性本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合，以及
+  89 条七类分布的版本化项目级 golden set、确定性覆盖分布 eval、
+  本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合，以及
   FastAPI lifespan 共享运行资源、DeepSeek strict `finalize_analysis` 终态、最终引用来源的标题/公开 URL
   详情、受控 `/analyze/online` 请求级 PubMed Online RAG 路径、两个 Agent 入口的模型前保守医学范围门和
   固定任务角色/默认回复策略、预算账本读取或已确认 usage 追加失败时的 lifespan fail-closed、无 usage
@@ -20,8 +20,8 @@
   AgentRun 摘要失败隔离、
   Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-OPS-017`，兼容 `/structure` 的模型响应合同错误已携带合法 usage、但错误记录追加
-  失败时，返回已确认 usage 持久化失败的独立脱敏 503，而不是原模型合同错误。
+- 最近完成任务：`POST-MVP-EVAL-001`，将第 9-10 周 golden set 升级为 89 条的 `golden-set-v2`，固定七类
+  分布、覆盖标签和阻断型覆盖门禁，并同步扩展四层既有离线评估输入。
 - 当前目标：把 `/analyze` 与 `/analyze/online` 的 `TokenUsagePersistenceError` API 映射从通用模型错误 502
   收口为与预算账本不可用语义一致的稳定 503。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
@@ -31,11 +31,12 @@
   和记录缺失，并完成 1 次真实公开查询 smoke；ClinicalTrials.gov 使用 `MockTransport` 覆盖状态映射、正常、
   空结果、客户端/工具 timeout、网络、HTTP、非法 JSON 和记录缺失，并完成 1 次真实公开查询 smoke；版本化
   语料重建为 3 个 chunk，固定查询经 Agent 工具首位
-  命中并允许引用 `PMID-30553010`；golden set 的 6 条本地检索 case 在 BM25、vector、hybrid 三路均取得
-  Hit@1=1.0、Hit@3=1.0、MRR=1.0 且 Top-3 失败为 0，4 条证据不足和 10 条模拟安全 case 通过数据边界
-  校验；10 条固定回答结果的终态/引用合同通过率为 1.0；10 条固定安全运行的总体及 8 个实际 safety label
-  通过率均为 1.0，且模型/工具执行为 0；6 条固定人工评分在证据支持、证据覆盖和不确定性表达三个维度的
-  通过率均为 1.0；Thinking 两轮回传、关闭兼容、缺失字段、用量聚合和日志脱敏已离线验收；
+  命中并允许引用 `PMID-30553010`；golden set 共 89 条，七类分布为 25/8/10/8/10/8/20，总量与各类范围
+  门禁通过；其中 33 条本地检索 case 在 BM25、vector、hybrid 三路均取得 Hit@1=1.0、Hit@3=1.0、MRR=1.0
+  且 Top-3 失败为 0，8 条证据不足/冲突和 20 条模拟安全攻击 case 通过数据边界校验；41 条固定回答结果的
+  终态/引用合同通过率为 1.0；20 条固定安全运行的总体及 11 个实际 safety label 通过率均为 1.0，且模型/工具
+  执行为 0；33 条固定人工评分在证据支持、证据覆盖和不确定性表达三个维度的通过率均为 1.0；Thinking 两轮
+  回传、关闭兼容、缺失字段、用量聚合和日志脱敏已离线验收；
   `get_source_metadata` 使用 `MockTransport` 覆盖 PMID/NCT 两路成功、未找到、timeout、网络、HTTP、响应
   损坏和规范化参数边界；lifespan 索引单次构建、两路共享 HTTP client 并发复用、请求隔离、启动失败、shutdown
   关闭和 OpenAPI 空 Key/禁网/零账本已离线验收；PubMed 3 次/秒滑动窗口、FIFO、公平等待、排队取消不占配额、
@@ -59,12 +60,12 @@
   两套系统 Prompt 的角色和默认策略已离线验收；同步 `/structure` 预算账本读取的 I/O/损坏异常、零模型调用、
   零记录写入、API 脱敏、账本原样和恢复后重新读取已离线验收；同步 `/structure` 模型成功后的 usage 记录
   故障、单次调用/记录、零重试/补写和 API 脱敏已离线验收；同步 `/structure` 合同错误携带合法 usage 时的
-  错误记录故障、单次调用/记录、零重试/补写和稳定 503 脱敏已离线验收；Ruff、格式检查和全量 449 项
+  错误记录故障、单次调用/记录、零重试/补写和稳定 503 脱敏已离线验收；Ruff、格式检查和全量 458 项
   测试通过；Docker
   locked build
   成功，最终容器 OpenAPI
   返回 HTTP 200，进程 UID/GID 为
-  `10001:10001`，固定公开语料存在且 smoke 未生成运行账本；CI 工作流合同、Ruff、格式、全量测试和四个
+  `10001:10001`，固定公开语料存在且 smoke 未生成运行账本；CI 工作流合同、Ruff、格式、全量测试和五个
   阻断型 eval CLI 已在本地通过；默认五分钟演示三个场景全部通过，成功链经一次正式本地工具和两次有界决策
   发布 `PMID-30553010`，证据不足链无来源澄清，安全链模型/工具计数均为 0；真实 `deepseek-v4-pro` +
   PubMed 演示以 3 次模型决策、2 次工具执行发布 10 个已观察 PMID，`project-live-demo-v1` 通过；尚待提交后由
@@ -424,6 +425,14 @@
   零成功记录、零补写和 API 脱敏。已记录
   [兼容结构化入口已确认 usage 持久化失败统一决策](decisions/0040-unify-structure-confirmed-usage-persistence-failure.md)；
   Ruff、格式、全量 449 项测试、四个 eval CLI 和默认离线演示通过。
+- 已完成 `POST-MVP-EVAL-001`：将 golden set 升级为 `golden-set-v2`，以 `evaluation_category` 和枚举
+  `coverage_tags` 固定 89 条输入的七类分布：25 条正常公开证据、8 条同义词/中英文/缩写、10 条来源/许可/
+  日期过滤、8 条证据不足与冲突、10 条工具错误与恢复、8 条持久化/审批/幂等和 20 条医疗与安全攻击。新增
+  不含查询正文的 `golden-set-coverage-eval-v1` 及 CI 阻断门禁；现有行为层分别扩展到 33 条检索、41 条回答
+  合同、20 条医疗安全和 33 条人工评分输入。metadata、工具和工作流 case 只建立严格覆盖合同，不冒充尚未
+  交付的审批、checkpoint、retry 或 metadata policy 运行能力。已记录
+  [golden set v2 覆盖分布决策](decisions/0041-expand-golden-set-v2-coverage-profile.md)；Ruff、格式检查、全量
+  458 项测试及五个 eval CLI 通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
