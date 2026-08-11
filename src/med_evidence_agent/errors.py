@@ -198,3 +198,15 @@ class StructureModelErrorPersistenceError(RuntimeError):
 
     def to_record(self) -> dict[str, Any]:
         return {"status": self.status, "error_type": type(self).__name__}
+
+
+class StructureTokenUsagePersistenceError(RuntimeError):
+    """兼容结构化模型成功，但已确认 usage 无法持久化。"""
+
+    status: ClassVar[str] = "structure_token_usage_persistence_failed"
+
+    def __init__(self) -> None:
+        super().__init__("结构化模型 Token 用量无法安全持久化")
+
+    def to_record(self) -> dict[str, Any]:
+        return {"status": self.status, "error_type": type(self).__name__}

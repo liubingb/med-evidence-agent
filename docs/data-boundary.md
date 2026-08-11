@@ -126,6 +126,10 @@
   追加失败只返回 `structure_model_error_persistence_failed` 与错误类型。它不重试模型或记录，不估算、声明或
   补写 usage，不修改账本，也不发布输入、响应、Prompt、模型消息、底层 I/O 消息或路径；记录器恢复后的
   下一次固定模型错误恢复为原有 502/504。
+- 兼容 `/structure` 的模型成功并取得合法 usage 后，成功记录追加抛出 `OSError` 时只返回
+  `structure_token_usage_persistence_failed` 与错误类型；不发布成功模型结果，不重试模型或记录，不伪造、
+  估算或补写 usage，也不发布输入、模型正文、底层消息或路径。该请求级同步入口没有跨请求 fail-closed 状态，
+  因而账本保持低估，后续请求仍以实际账本执行预算检查；生产级硬预算不能依赖该兼容入口。
 - 账本文件不可读、JSONL 存在空行、record/usage 不是对象、时间戳损坏，或已确认 `total_tokens` 不是非布尔
   的非负整数时，
   门禁会在模型调用前进入独立的读取 fail-closed 状态并返回稳定 503。损坏记录即使不属于当天也不会被跳过；

@@ -19,6 +19,7 @@ from med_evidence_agent.errors import (
     DeepSeekResponseError,
     DeepSeekTimeoutError,
     StructureModelErrorPersistenceError,
+    StructureTokenUsagePersistenceError,
     TokenBudgetLedgerError,
     TokenUsagePersistenceError,
 )
@@ -114,6 +115,26 @@ class ControlledFailingStructureClient:
         raise self.error
 
 
+class ControlledSuccessfulStructureClient:
+    def __init__(self) -> None:
+        self.call_count = 0
+
+    def analyze(self, topic: str) -> EvidenceQueryResult:
+        del topic
+        self.call_count += 1
+        return EvidenceQueryResult(
+            query=EvidenceQuery(
+                research_topic="private-model-output",
+                question_type="paper_search",
+                search_keywords=["private-model-keyword"],
+            ),
+            request_id="private-request-id",
+            model="private-model-name",
+            latency_ms=7,
+            usage=TokenUsage(total_tokens=37),
+        )
+
+
 class ControlledStructureRecorder:
     def __init__(
         self,
@@ -121,12 +142,15 @@ class ControlledStructureRecorder:
         tokens_used: int,
         fail_error_write: bool,
         read_error: OSError | ValueError | None = None,
+        fail_success_write: bool = False,
     ) -> None:
         self.tokens_used = tokens_used
         self.fail_error_write = fail_error_write
         self.read_error = read_error
+        self.fail_success_write = fail_success_write
         self.read_attempts = 0
         self.error_write_attempts = 0
+        self.success_write_attempts = 0
         self.records: list[dict[str, object]] = []
 
     def total_tokens_for_date(self) -> int:
@@ -141,6 +165,18 @@ class ControlledStructureRecorder:
             raise OSError("private-structure-ledger-path")
         record = error.to_record()
         record.pop("error_message", None)
+        self.records.append(record)
+        return record
+
+    def record_success(self, result: EvidenceQueryResult) -> dict[str, object]:
+        self.success_write_attempts += 1
+        if self.fail_success_write:
+            raise OSError("private-structure-success-ledger-path")
+        record = {
+            "status": "success",
+            "request_id": result.request_id,
+            "usage": result.usage.model_dump(exclude_none=True),
+        }
         self.records.append(record)
         return record
 
@@ -455,6 +491,43 @@ async def test_structure_budget_ledger_failure_is_sanitized_and_reread_after_rec
     assert recorder.read_attempts == 2
     assert recorder.error_write_attempts == 1
     assert len(recorder.records) == 1
+
+
+@pytest.mark.asyncio
+async def test_structure_success_record_failure_is_sanitized_without_retry_or_backfill() -> None:
+    recorder = ControlledStructureRecorder(
+        tokens_used=0,
+        fail_error_write=False,
+        fail_success_write=True,
+    )
+    client = ControlledSuccessfulStructureClient()
+    analyzer = EvidenceAnalyzer(
+        client=client,  # type: ignore[arg-type]
+        recorder=recorder,  # type: ignore[arg-type]
+        budget=DailyTokenBudget(  # type: ignore[arg-type]
+            recorder=recorder,
+            token_budget=100,
+        ),
+    )
+    app.dependency_overrides[get_structured_analyzer] = lambda: analyzer
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as api_client:
+            response = await api_client.post(
+                "/structure",
+                json={"topic": "private-structure-success-topic"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": StructureTokenUsagePersistenceError().to_record()}
+    assert "private" not in response.text
+    assert client.call_count == 1
+    assert recorder.read_attempts == 1
+    assert recorder.success_write_attempts == 1
+    assert recorder.error_write_attempts == 0
+    assert recorder.records == []
 
 
 @pytest.mark.parametrize(

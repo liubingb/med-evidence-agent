@@ -1,6 +1,6 @@
 # 项目状态
 
-最后更新：2026-08-10
+最后更新：2026-08-11
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
@@ -15,14 +15,15 @@
   FastAPI lifespan 共享运行资源、DeepSeek strict `finalize_analysis` 终态、最终引用来源的标题/公开 URL
   详情、受控 `/analyze/online` 请求级 PubMed Online RAG 路径、两个 Agent 入口的模型前保守医学范围门和
   固定任务角色/默认回复策略、预算账本读取或已确认 usage 追加失败时的 lifespan fail-closed、无 usage
-  模型错误记录、异步与兼容同步入口的预算拒绝记录、兼容同步入口的无 usage 模型错误记录及最终
+  模型错误记录、异步与兼容同步入口的预算拒绝记录、兼容同步入口的无 usage 模型错误记录、成功 usage
+  记录失败及最终
   AgentRun 摘要失败隔离、
   Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-OPS-015`，兼容 `/structure` 在模型调用前读取同步预算账本抛出 `OSError` 或
-  `ValueError` 时返回稳定脱敏 503；失败请求零模型调用、零记录写入且不修改账本，记录器恢复后重新读取。
-- 当前目标：收口兼容 `/structure` 在模型成功并取得已确认 usage 后，成功记录追加失败仍可能形成原始 500
-  且丢失预算对账的边界。
+- 最近完成任务：`POST-MVP-OPS-016`，兼容 `/structure` 在模型成功并取得已确认 usage、但成功记录追加失败时
+  返回独立脱敏 503；不发布成功结果、不重试模型或记录，也不伪造或补写 usage。
+- 当前目标：收口兼容 `/structure` 在模型响应合同失败但携带合法 usage 时，错误记录追加失败仍会掩盖 usage
+  持久化故障的边界。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
@@ -56,7 +57,8 @@
   Fake recorder 验收；兼容 `/structure` 的预算拒绝与无 usage 模型错误记录故障、API 映射和恢复路径已用
   可控 Fake client/recorder 验收；明显非医学输入的固定拒答、零模型/工具调用、医学与模糊主题放行，以及
   两套系统 Prompt 的角色和默认策略已离线验收；同步 `/structure` 预算账本读取的 I/O/损坏异常、零模型调用、
-  零记录写入、API 脱敏、账本原样和恢复后重新读取已离线验收；Ruff、格式检查和全量 447 项
+  零记录写入、API 脱敏、账本原样和恢复后重新读取已离线验收；同步 `/structure` 模型成功后的 usage 记录
+  故障、单次调用/记录、零重试/补写和 API 脱敏已离线验收；Ruff、格式检查和全量 448 项
   测试通过；Docker
   locked build
   成功，最终容器 OpenAPI
@@ -407,6 +409,13 @@
   recorder 已覆盖文件原样、两类异常、零模型调用、零记录写入、API 脱敏和恢复路径。已记录
   [兼容结构化入口预算账本读取边界决策](decisions/0038-structure-budget-ledger-read-boundary.md)；Ruff、格式、
   全量 447 项测试、四个 eval CLI 和默认离线演示通过。
+- 已完成 `POST-MVP-OPS-016`：兼容 `/structure` 在模型成功并取得合法 usage 后，唯一一次 `record_success`
+  追加抛出 `OSError` 时，现在返回独立的 `structure_token_usage_persistence_failed` HTTP 503。该路径不发布
+  成功模型结果，不重试模型或记录，不伪造、估算或补写 usage，也不泄露输入、模型正文、底层消息或路径。
+  同步 analyzer 按请求构造，本任务不声称跨请求 fail-closed；失败后账本保持低估，后续请求仍依据实际账本。
+  可控 Fake client/recorder 已覆盖单次预算读取、模型调用和记录尝试、零错误记录、零补写与 API 脱敏。已记录
+  [兼容结构化入口成功 usage 记录失败隔离决策](decisions/0039-isolate-structure-success-usage-persistence-failure.md)；
+  Ruff、格式、全量 448 项测试、四个 eval CLI 和默认离线演示通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -417,18 +426,18 @@
 
 ## 尚未完成
 
-- 兼容 `/structure` 在模型成功并取得已确认 usage 后，`record_success` 追加失败目前仍会越过稳定 API 边界
-  形成通用 500，并使已发生用量无法进入同步预算账本。该路径需要独立定义稳定错误和对账失败边界。
+- 兼容 `/structure` 的 `DeepSeekResponseError` 携带合法 usage 时，如果对应错误记录追加抛出 `OSError`，当前
+  仍返回原模型合同错误，掩盖已确认 usage 未持久化的事实。该路径需要复用明确的 usage 持久化失败语义。
 
 ## 下一次会话建议
 
-任务编号：`POST-MVP-OPS-016`
+任务编号：`POST-MVP-OPS-017`
 
-唯一下一步：让兼容 `/structure` 在模型成功并取得已确认 usage、但 `record_success` 追加抛出 `OSError` 时返回
-稳定、脱敏的非 500 持久化错误，并明确同步入口对“模型已产生费用但 usage 未落盘”的保守状态语义；用可控
-Fake client/recorder 覆盖单次模型调用、单次记录尝试、API 映射、不重复模型请求、不伪造或补写 usage，以及
-底层消息、路径、输入和模型正文不泄露。本任务不扩展到模型错误记录、预算账本读取、`/analyze` 共享门禁、
-历史 Tool Call CLI、外部数据库、分布式锁、云部署、MCP、编排系统或新的 Agent 框架。
+唯一下一步：让兼容 `/structure` 的 `DeepSeekResponseError` 携带合法 usage、但 `record_error` 追加抛出
+`OSError` 时返回稳定、脱敏的已确认 usage 持久化失败错误，而不是原模型合同错误；用可控 Fake client/recorder
+覆盖单次模型调用、单次记录尝试、不重试或补写、API 映射，以及合法 usage 数值、响应正文、底层消息、路径和
+输入不泄露。本任务不扩展到无 usage 模型错误、模型成功记录、预算读取/拒绝、`/analyze` 共享门禁、历史 Tool
+Call CLI、跨请求同步门禁、外部数据库、分布式锁、云部署、MCP、编排系统或新的 Agent 框架。
 
 ## 已知风险与阻塞
 
@@ -440,8 +449,9 @@ Fake client/recorder 覆盖单次模型调用、单次记录尝试、API 映射�
   关闭当前 lifespan 的门禁，但该内存状态不跨重启、worker 或副本传播。请求已发送后的取消、usage
   缺失/损坏、非法响应 JSON 或进程中断仍可能造成实际消耗无法对账；最终 AgentRun 摘要失败已稳定隔离且不
   关闭门禁，无已确认 usage 的模型错误记录失败和 `/analyze` 预算拒绝记录失败也已稳定隔离；兼容
-  `/structure` 的预算拒绝记录失败、同步预算账本读取失败和模型已发起后的无 usage 错误记录失败已稳定隔离；
-  其模型成功后的 usage 记录失败尚待下一任务收口。
+  `/structure` 的预算拒绝记录失败、同步预算账本读取失败、模型已发起后的无 usage 错误记录失败和模型成功
+  usage 记录失败已稳定隔离；其带合法 usage 的模型合同错误记录失败尚待下一任务收口。同步入口没有跨请求
+  fail-closed 状态，任何已确认 usage 记录失败都会使账本保持低估，不能作为生产级硬预算。
 - `DEEPSEEK_MAX_TOKENS` 当前为 10240；较长输出会增加单次延迟与潜在费用，且不能替代 Tool Call 数量和
   终态 JSON 合同校验。
 - Thinking 默认开启且与最终内容共享 `DEEPSEEK_MAX_TOKENS`；Tool Call reasoning 在后续轮次又成为输入，

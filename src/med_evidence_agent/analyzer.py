@@ -12,6 +12,7 @@ from med_evidence_agent.errors import (
     DeepSeekClientError,
     DeepSeekResponseError,
     StructureModelErrorPersistenceError,
+    StructureTokenUsagePersistenceError,
     TokenBudgetLedgerError,
     TokenUsagePersistenceError,
 )
@@ -117,7 +118,10 @@ class EvidenceAnalyzer:
                 raise StructureModelErrorPersistenceError() from None
             raise
 
-        self.recorder.record_success(result)
+        try:
+            self.recorder.record_success(result)
+        except OSError:
+            raise StructureTokenUsagePersistenceError() from None
         return result
 
 
