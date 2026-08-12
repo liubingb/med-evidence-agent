@@ -1,6 +1,6 @@
 # 项目状态
 
-最后更新：2026-08-11
+最后更新：2026-08-12
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
@@ -20,10 +20,9 @@
   AgentRun 摘要失败隔离、
   Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-EVAL-001`，将第 9-10 周 golden set 升级为 89 条的 `golden-set-v2`，固定七类
-  分布、覆盖标签和阻断型覆盖门禁，并同步扩展四层既有离线评估输入。
-- 当前目标：把 `/analyze` 与 `/analyze/online` 的 `TokenUsagePersistenceError` API 映射从通用模型错误 502
-  收口为与预算账本不可用语义一致的稳定 503。
+- 最近完成任务：`POST-MVP-OPS-018`，`/analyze` 与 `/analyze/online` 现在都把
+  `TokenUsagePersistenceError` 映射为稳定脱敏的 HTTP 503，其他模型错误映射保持不变。
+- 当前目标：把 `golden-set-v2` 的 10 条工具错误/恢复 case 从覆盖分布合同提升为确定性行为门禁。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
@@ -60,8 +59,9 @@
   两套系统 Prompt 的角色和默认策略已离线验收；同步 `/structure` 预算账本读取的 I/O/损坏异常、零模型调用、
   零记录写入、API 脱敏、账本原样和恢复后重新读取已离线验收；同步 `/structure` 模型成功后的 usage 记录
   故障、单次调用/记录、零重试/补写和 API 脱敏已离线验收；同步 `/structure` 合同错误携带合法 usage 时的
-  错误记录故障、单次调用/记录、零重试/补写和稳定 503 脱敏已离线验收；Ruff、格式检查和全量 458 项
-  测试通过；Docker
+  错误记录故障、单次调用/记录、零重试/补写和稳定 503 脱敏已离线验收；两个 Agent API 的已确认 usage
+  持久化失败 503、输入脱敏，以及其他模型错误的 502/504 映射已用 dependency override 验收；Ruff、格式
+  检查和全量 463 项测试通过；Docker
   locked build
   成功，最终容器 OpenAPI
   返回 HTTP 200，进程 UID/GID 为
@@ -433,6 +433,12 @@
   交付的审批、checkpoint、retry 或 metadata policy 运行能力。已记录
   [golden set v2 覆盖分布决策](decisions/0041-expand-golden-set-v2-coverage-profile.md)；Ruff、格式检查、全量
   458 项测试及五个 eval CLI 通过。
+- 已完成 `POST-MVP-OPS-018`：`/analyze` 与 `/analyze/online` 共用的 API 错误处理现在先于通用
+  `DeepSeekClientError` 捕获 `TokenUsagePersistenceError`，并返回稳定脱敏的 HTTP 503。该任务不修改门禁
+  fail-closed、usage 记录、重试或预算检查行为；两个入口的相同状态、错误类型和输入不泄露已用 dependency
+  override 验收，DeepSeek HTTP、网络和响应合同错误仍为 502，timeout 仍为 504。已记录
+  [Agent 已确认 usage 持久化失败 API 映射决策](decisions/0042-map-agent-usage-persistence-failure-to-503.md)；
+  Ruff、格式检查、全量 463 项测试、五个 eval CLI 和默认离线演示通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -443,18 +449,18 @@
 
 ## 尚未完成
 
-- `/analyze` 与 `/analyze/online` 的共享异步门禁在已确认 usage 追加失败时抛出
-  `TokenUsagePersistenceError`，但通用 API 当前仍通过 `DeepSeekClientError` 分支映射为 HTTP 502；这与本地
-  预算账本不可用和门禁 fail-closed 的 503 语义不一致。
+- `golden-set-v2` 的 10 条 `tool_error_recovery` case 当前只进入覆盖分布门禁，尚未通过固定运行元数据验证
+  允许终态、零来源、有界工具执行、无自动重试和安全错误 observation。
 
 ## 下一次会话建议
 
-任务编号：`POST-MVP-OPS-018`
+任务编号：`POST-MVP-EVAL-002`
 
-唯一下一步：让 `/analyze` 与 `/analyze/online` 对共享异步门禁抛出的 `TokenUsagePersistenceError` 返回稳定、
-脱敏的 HTTP 503，而不是通用模型错误 502；用 dependency override 覆盖两个入口的相同映射、稳定错误合同和
-输入不泄露，并确认其他 `DeepSeekClientError` 映射保持不变。本任务不修改门禁 fail-closed 行为、usage 记录、
-预算读取/拒绝、`/structure`、历史 Tool Call CLI、外部数据库、分布式锁、云部署、MCP、编排系统或新的 Agent
+唯一下一步：把 `golden-set-v2` 的 10 条 `tool_error_recovery` case 接入独立、确定性的行为 eval；定义只含
+case ID、终态、发布来源、工具调用/执行次数、稳定错误状态和安全 observation 标志的固定模拟运行元数据，验证
+终态属于允许集合、零来源、执行有界、timeout/未知工具/非法参数不触发自动重试且错误 observation 不泄露正文，
+并把报告、质量门禁、CLI、CI、测试与文档接入主项目。本任务不调用真实模型或网络，不保存 query、工具参数、
+observation 正文或底层消息，不实现自动重试、checkpoint、审批、metadata policy、MCP、编排系统或新的 Agent
 框架。
 
 ## 已知风险与阻塞

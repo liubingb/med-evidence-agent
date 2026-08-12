@@ -21,6 +21,7 @@ from med_evidence_agent.errors import (
     StructureModelErrorPersistenceError,
     StructureTokenUsagePersistenceError,
     TokenBudgetLedgerError,
+    TokenUsagePersistenceError,
 )
 from med_evidence_agent.models import EvidenceQueryResult
 from med_evidence_agent.run_log import RunRecorder
@@ -142,6 +143,8 @@ async def analyze(
     except AgentRunPersistenceError as error:
         raise HTTPException(status_code=503, detail=_safe_error_detail(error)) from error
     except BudgetRejectionPersistenceError as error:
+        raise HTTPException(status_code=503, detail=_safe_error_detail(error)) from error
+    except TokenUsagePersistenceError as error:
         raise HTTPException(status_code=503, detail=_safe_error_detail(error)) from error
     except TokenBudgetLedgerError as error:
         raise HTTPException(status_code=503, detail=_safe_error_detail(error)) from error

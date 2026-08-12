@@ -53,3 +53,4 @@ NNNN-short-title.md
 - [0039：隔离兼容结构化入口的成功 usage 记录失败](0039-isolate-structure-success-usage-persistence-failure.md)
 - [0040：统一兼容结构化入口的已确认 usage 持久化失败](0040-unify-structure-confirmed-usage-persistence-failure.md)
 - [0041：以 89 条 v2 golden set 固定七类覆盖分布](0041-expand-golden-set-v2-coverage-profile.md)
+- [0042：将 Agent 已确认 usage 持久化失败映射为 503](0042-map-agent-usage-persistence-failure-to-503.md)

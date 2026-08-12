@@ -7,8 +7,9 @@
 封装为可复用的本地检索服务及 strict Agent 工具；共享 PubMed 路径以进程内异步 FIFO 限速遵守无 API key
 时每秒最多 3 次请求的边界，同一 FastAPI lifespan 的 DeepSeek 决策通过共享异步门禁原子执行预算检查、
 模型调用与实际 usage 记账；HTTP 200 后即使决策合同失败，合法 usage 也会先进入脱敏预算账本，账本读取或
-已确认 usage 追加失败则关闭当前 lifespan 的模型门禁；最终 AgentRun 脱敏摘要追加失败会返回稳定 503，但不
-回滚 usage 或关闭仍可信的门禁；无可确认 usage 的模型错误元数据追加失败同样返回稳定 503，且不误关门禁。
+已确认 usage 追加失败则关闭当前 lifespan 的模型门禁，`/analyze` 与 `/analyze/online` 均返回稳定脱敏 503；
+最终 AgentRun 脱敏摘要追加失败会返回稳定 503，但不回滚 usage 或关闭仍可信的门禁；无可确认 usage 的模型
+错误元数据追加失败同样返回稳定 503，且不误关门禁。
 预算已耗尽且模型尚未调用时，`/analyze` 与兼容 `/structure` 的 `budget_exceeded` 记录追加失败也会返回独立
 脱敏 503，不改变原账本或门禁状态；兼容 `/structure` 在模型已发起但没有可确认 usage 时，模型错误记录失败
 同样返回独立脱敏 503，不重试或估算用量；兼容 `/structure` 在模型成功后无法追加已确认 usage 时也会返回
@@ -80,6 +81,8 @@
 - DeepSeek 预算门禁只协调同一 lifespan 的 `/analyze`，并在模型调用期间串行持锁；`/structure`、多 worker 与
   多副本不共享该门禁，预算下方最后一次调用仍可按实际 usage 超过上限；只有 HTTP 200 响应中的合法 usage
   能在本地合同失败时对账；账本不可读、损坏或已确认 usage 追加失败会阻断当前 lifespan 并返回稳定错误，
+  两个 Agent API 都将已确认 usage 持久化失败映射为 HTTP 503，而其他模型 HTTP、网络和响应错误仍为 502、
+  timeout 仍为 504；
   usage 缺失/损坏、请求取消或进程中断仍可能低估消耗，新 lifespan 不继承内存阻断状态但会重新校验账本；
   最终 AgentRun 摘要追加失败返回稳定 503，但因不影响已落盘 usage 而不会关闭预算门禁；
   无可确认 usage 的模型错误元数据追加失败也返回稳定 503，不估算 usage、不重试且不关闭预算门禁；

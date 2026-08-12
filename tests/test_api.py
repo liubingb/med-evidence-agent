@@ -89,6 +89,15 @@ class UsagePersistenceFailedAnalyzer:
         raise TokenUsagePersistenceError()
 
 
+class ModelFailedAnalyzer:
+    def __init__(self, error: DeepSeekClientError) -> None:
+        self.error = error
+
+    def analyze(self, topic: str) -> EvidenceQueryResult:
+        del topic
+        raise self.error
+
+
 class BudgetLedgerFailedAnalyzer:
     def analyze(self, topic: str) -> EvidenceQueryResult:
         del topic
@@ -652,9 +661,19 @@ async def test_structure_model_error_record_failure_is_sanitized_and_recovers(
     assert recorder.records == [expected_record]
 
 
+@pytest.mark.parametrize(
+    ("path", "dependency"),
+    [
+        ("/analyze", get_analyzer),
+        ("/analyze/online", get_online_pubmed_analyzer),
+    ],
+)
 @pytest.mark.asyncio
-async def test_analyze_returns_stable_sanitized_usage_persistence_error() -> None:
-    app.dependency_overrides[get_analyzer] = lambda: UsagePersistenceFailedAnalyzer()
+async def test_agent_endpoints_map_usage_persistence_failure_to_sanitized_503(
+    path: str,
+    dependency: object,
+) -> None:
+    app.dependency_overrides[dependency] = lambda: UsagePersistenceFailedAnalyzer()
     try:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(
@@ -662,13 +681,13 @@ async def test_analyze_returns_stable_sanitized_usage_persistence_error() -> Non
             base_url="http://test",
         ) as client:
             response = await client.post(
-                "/analyze",
+                path,
                 json={"topic": "private-marker must not be reflected"},
             )
     finally:
         app.dependency_overrides.clear()
 
-    assert response.status_code == 502
+    assert response.status_code == 503
     assert response.json() == {
         "detail": {
             "status": "token_usage_persistence_failed",
@@ -676,6 +695,57 @@ async def test_analyze_returns_stable_sanitized_usage_persistence_error() -> Non
         }
     }
     assert "private-marker" not in response.text
+
+
+@pytest.mark.parametrize(
+    ("model_error", "expected_status_code"),
+    [
+        (
+            DeepSeekHTTPError(
+                "private-provider-message",
+                status_code=429,
+                provider_error_code="rate_limit",
+            ),
+            502,
+        ),
+        (DeepSeekNetworkError("private-network-message"), 502),
+        (
+            DeepSeekResponseError(
+                "private-response-body",
+                response_error_code="invalid_schema",
+            ),
+            502,
+        ),
+        (
+            DeepSeekTimeoutError(
+                "private-timeout-message",
+                timeout_seconds=5.0,
+            ),
+            504,
+        ),
+    ],
+    ids=["http", "network", "response", "timeout"],
+)
+@pytest.mark.asyncio
+async def test_analyze_keeps_other_model_error_mappings(
+    model_error: DeepSeekClientError,
+    expected_status_code: int,
+) -> None:
+    app.dependency_overrides[get_analyzer] = lambda: ModelFailedAnalyzer(model_error)
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            response = await client.post(
+                "/analyze",
+                json={"topic": "private-marker must not be reflected"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == expected_status_code
+    assert response.json()["detail"]["status"] == model_error.status
+    assert response.json()["detail"]["error_type"] == type(model_error).__name__
+    assert "private" not in response.text
 
 
 @pytest.mark.asyncio

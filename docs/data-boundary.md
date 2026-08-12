@@ -111,8 +111,10 @@
   写入预算。HTTP 200 的 Tool Call/终态合同失败只会把通过 `TokenUsage` 校验的数值附加到现有稳定错误
   metadata，不写响应正文、reasoning、Prompt 或工具参数；下一等待者在取得锁后可看到该用量。
 - 携带合法 usage 的模型成功或合同错误记录若因本地 I/O 无法追加，门禁会在释放锁前进入当前 lifespan 的
-  内存 fail-closed 状态。当前调用和后续等待者只得到稳定错误；等待者不会调用模型、重试写入或记录底层
-  I/O 消息与路径。新 lifespan 创建独立门禁，并重新以实际账本为准。
+  内存 fail-closed 状态。`/analyze` 与 `/analyze/online` 的当前调用和后续等待者只得到稳定脱敏的
+  `token_usage_persistence_failed` HTTP 503；等待者不会调用模型、重试写入或记录底层 I/O 消息与路径。
+  新 lifespan 创建独立门禁，并重新以实际账本为准。其他模型 HTTP、网络和响应错误保持 502，timeout 保持
+  504。
 - HTTP、网络、timeout 或响应包错误没有可确认 usage 时，对应脱敏 AgentDecision 错误记录若追加失败，只返回
   `agent_decision_error_persistence_failed` 与错误类型并释放门禁；不估算或补写 usage，不重试模型或记录，
   不发布输入、响应、Prompt、reasoning、底层 I/O 消息或路径，也不把未知用量误作已确认用量而关闭门禁。
