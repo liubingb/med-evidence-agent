@@ -1,6 +1,6 @@
 # med-evidence-agent
 
-[![CI](https://github.com/liubingb/AiAgent/actions/workflows/ci.yml/badge.svg)](https://github.com/liubingb/AiAgent/actions/workflows/ci.yml)
+[![CI](https://github.com/liubingb/med-evidence-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/liubingb/med-evidence-agent/actions/workflows/ci.yml)
 
 一个使用 Python 3.12 构建的公开医学证据整理 Agent。项目通过有界异步 Agent Loop 调用公开资料工具，
 当前已连接 DeepSeek、PubMed 和 ClinicalTrials.gov，并将版本化本地语料、BM25、exact vector 与 RRF hybrid
@@ -136,7 +136,7 @@ POST /analyze
 
 ```bash
 git clone <repository-url>
-cd AiAgent
+cd med-evidence-agent
 uv python install 3.12
 uv sync --locked
 cp .env.example .env
