@@ -66,3 +66,6 @@ jobs:
 
       - name: Evaluate tool error recovery
         run: uv run --locked python scripts/evaluate_tool_errors.py
+
+      - name: Evaluate metadata policy
+        run: uv run --locked python scripts/evaluate_metadata_policy.py

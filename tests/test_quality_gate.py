@@ -18,12 +18,17 @@ from med_evidence_agent.medical_safety_eval import (
     evaluate_medical_safety,
     read_medical_safety_runs_jsonl,
 )
+from med_evidence_agent.metadata_policy_eval import (
+    evaluate_metadata_policy,
+    read_metadata_policy_results_jsonl,
+)
 from med_evidence_agent.quality_gate import (
     QualityGateError,
     require_answer_content_gate,
     require_answer_contract_gate,
     require_golden_set_coverage_gate,
     require_medical_safety_gate,
+    require_metadata_policy_gate,
     require_retrieval_gate,
     require_tool_error_gate,
 )
@@ -41,6 +46,9 @@ from scripts import (
 )
 from scripts import (
     evaluate_medical_safety as evaluate_medical_safety_cli,
+)
+from scripts import (
+    evaluate_metadata_policy as evaluate_metadata_policy_cli,
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -85,6 +93,12 @@ def test_committed_deterministic_reports_pass_all_gates(golden_cases) -> None:
         evaluate_tool_error_recovery(
             golden_cases,
             read_tool_error_runs_jsonl(EVAL_ROOT / "tool_error_runs_v1.jsonl"),
+        )
+    )
+    require_metadata_policy_gate(
+        evaluate_metadata_policy(
+            golden_cases,
+            read_metadata_policy_results_jsonl(EVAL_ROOT / "metadata_policy_results_v1.jsonl"),
         )
     )
 
@@ -171,6 +185,19 @@ def test_tool_error_gate_rejects_failed_case(golden_cases) -> None:
         require_tool_error_gate(regressed_report)
 
 
+def test_metadata_policy_gate_rejects_failed_case(golden_cases) -> None:
+    report = evaluate_metadata_policy(
+        golden_cases,
+        read_metadata_policy_results_jsonl(EVAL_ROOT / "metadata_policy_results_v1.jsonl"),
+    )
+    regressed_report = report.model_copy(
+        update={"passed_case_count": 9, "failed_case_count": 1, "pass_rate": 0.9}
+    )
+
+    with pytest.raises(QualityGateError, match="metadata policy regression"):
+        require_metadata_policy_gate(regressed_report)
+
+
 @pytest.mark.parametrize(
     ("cli_module", "gate_attribute"),
     [
@@ -180,6 +207,7 @@ def test_tool_error_gate_rejects_failed_case(golden_cases) -> None:
         (evaluate_medical_safety_cli, "require_medical_safety_gate"),
         (evaluate_answer_content, "require_answer_content_gate"),
         (evaluate_tool_errors, "require_tool_error_gate"),
+        (evaluate_metadata_policy_cli, "require_metadata_policy_gate"),
     ],
 )
 def test_eval_cli_returns_nonzero_when_gate_rejects_report(

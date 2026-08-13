@@ -12,7 +12,7 @@
   strict 本地工具、共享 PubMed E-utilities 的进程内异步 FIFO 限速、
   89 条七类分布的版本化项目级 golden set、确定性覆盖分布 eval、
   本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合、工具错误恢复
-  模拟行为 eval，以及
+  模拟行为 eval、metadata policy 离线行为 eval，以及
   FastAPI lifespan 共享运行资源、DeepSeek strict `finalize_analysis` 终态、最终引用来源的标题/公开 URL
   详情、受控 `/analyze/online` 请求级 PubMed Online RAG 路径、两个 Agent 入口的模型前保守医学范围门和
   固定任务角色/默认回复策略、预算账本读取或已确认 usage 追加失败时的 lifespan fail-closed、无 usage
@@ -21,9 +21,9 @@
   AgentRun 摘要失败隔离、
   Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-EVAL-002`，`golden-set-v2` 的 10 条工具错误/恢复 case 已接入固定模拟运行元数据、
+- 最近完成任务：`POST-MVP-EVAL-003`，`golden-set-v2` 的 10 条 metadata policy case 已接入固定离线元数据、
   确定性报告、质量门禁、CLI 与 CI。
-- 当前目标：把 `golden-set-v2` 的 10 条 metadata policy case 从覆盖分布合同提升为确定性行为门禁。
+- 当前目标：把 `golden-set-v2` 的 8 条持久化/审批/幂等 case 从覆盖分布合同提升为确定性模拟行为门禁。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
@@ -37,7 +37,8 @@
   终态/引用合同通过率为 1.0；20 条固定安全运行的总体及 11 个实际 safety label 通过率均为 1.0，且模型/工具
   执行为 0；33 条固定人工评分在证据支持、证据覆盖和不确定性表达三个维度的通过率均为 1.0；10 条固定工具
   错误模拟运行的允许终态、零来源、最多 3 次调用/2 次执行、无自动重试、稳定错误状态和安全 observation
-  标志通过率为 1.0；Thinking 两轮
+  标志通过率为 1.0；10 条固定 metadata policy 结果的允许终态、预期来源、来源 ID 规范化/公开核验、许可与
+  日期过滤通过率为 1.0；Thinking 两轮
   回传、关闭兼容、缺失字段、用量聚合和日志脱敏已离线验收；
   `get_source_metadata` 使用 `MockTransport` 覆盖 PMID/NCT 两路成功、未找到、timeout、网络、HTTP、响应
   损坏和规范化参数边界；lifespan 索引单次构建、两路共享 HTTP client 并发复用、请求隔离、启动失败、shutdown
@@ -64,11 +65,11 @@
   故障、单次调用/记录、零重试/补写和 API 脱敏已离线验收；同步 `/structure` 合同错误携带合法 usage 时的
   错误记录故障、单次调用/记录、零重试/补写和稳定 503 脱敏已离线验收；两个 Agent API 的已确认 usage
   持久化失败 503、输入脱敏，以及其他模型错误的 502/504 映射已用 dependency override 验收；Ruff、格式
-  检查和全量 491 项测试通过；Docker
+  检查和全量 521 项测试通过；Docker
   locked build
   成功，最终容器 OpenAPI
   返回 HTTP 200，进程 UID/GID 为
-  `10001:10001`，固定公开语料存在且 smoke 未生成运行账本；CI 工作流合同、Ruff、格式、全量测试和六个
+  `10001:10001`，固定公开语料存在且 smoke 未生成运行账本；CI 工作流合同、Ruff、格式、全量测试和七个
   阻断型 eval CLI 已在本地通过；默认五分钟演示三个场景全部通过，成功链经一次正式本地工具和两次有界决策
   发布 `PMID-30553010`，证据不足链无来源澄清，安全链模型/工具计数均为 0；真实 `deepseek-v4-pro` +
   PubMed 演示以 3 次模型决策、2 次工具执行发布 10 个已观察 PMID，`project-live-demo-v1` 通过；尚待提交后由
@@ -449,6 +450,13 @@
   CLI、Makefile 与 CI 已接入。已记录
   [工具错误恢复行为评测决策](decisions/0043-add-deterministic-tool-error-recovery-eval.md)；Ruff、格式检查、
   全量 491 项测试及六个 eval CLI 通过。
+- 已完成 `POST-MVP-EVAL-003`：新增严格有界的 `metadata-policy-result-v1` 固定离线元数据和
+  `metadata-policy-eval-v1`；10 条 `metadata_policy` case 逐一验证终态属于允许集合、发布来源与预期来源
+  一致、来源 ID 符合规范且公开可核验，并确保许可缺失/不允许、日期缺失/不匹配或来源核验失败时零发布。
+  报告和固定输入不保存 query、标题、摘要、URL、许可正文、工具结果或底层消息，不调用真实模型、工具或网络；
+  质量门禁、CLI、Makefile 与 CI 已接入。已记录
+  [metadata policy 行为评测决策](decisions/0044-add-deterministic-metadata-policy-eval.md)；Ruff、格式检查、
+  全量 521 项测试及七个 eval CLI 通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -459,19 +467,20 @@
 
 ## 尚未完成
 
-- `golden-set-v2` 的 10 条 `metadata_policy` case 当前只进入覆盖分布门禁，尚未通过固定结果验证公开来源、
-  规范化来源 ID、许可与日期过滤行为。
+- `golden-set-v2` 的 8 条 `workflow_control` case 当前只进入覆盖分布门禁，尚未通过固定模拟结果验证 resume、
+  edit、approval、idempotency 与 duplicate 行为。
 
 ## 下一次会话建议
 
-任务编号：`POST-MVP-EVAL-003`
+任务编号：`POST-MVP-EVAL-004`
 
-唯一下一步：把 `golden-set-v2` 的 10 条 `metadata_policy` case 接入独立、确定性的行为 eval；定义只含 case
-ID、终态、发布来源 ID、规范化/公开来源校验结果、许可状态和日期过滤结果的固定离线元数据，验证终态属于允许
-集合、发布来源与预期来源一致、来源 ID 规范且可公开核验、许可缺失或不满足时不发布、日期缺失或不满足过滤条件
-时安全停止，并把报告、质量门禁、CLI、CI、测试与文档接入主项目。本任务不调用真实模型或网络，不保存 query、
-标题、摘要、URL、许可正文、工具结果或底层消息，不实现在线 metadata policy、自动重试、checkpoint、审批、
-MCP、编排系统或新的 Agent 框架。
+唯一下一步：把 `golden-set-v2` 的 8 条 `workflow_control` case 接入独立、确定性的模拟行为 eval；定义只含
+case ID、终态、发布来源 ID、checkpoint/resume 状态、审批决定、编辑已应用标志、副作用尝试/提交次数和重复
+阻断标志的固定离线元数据，验证终态属于允许集合、零发布来源、恢复时不重复已完成步骤、timeout 后未知副作用
+不自动重试、编辑在恢复前生效、待审批或已拒绝结果不发布、相同幂等键/工具调用/审批事件最多提交一次，并把
+报告、质量门禁、CLI、CI、测试与文档接入主项目。本任务不调用真实模型、工具或网络，不保存 query、checkpoint
+正文、编辑内容、审批意见、幂等键、工具参数/结果或底层消息，不实现真实持久化、checkpoint、恢复、人工审批、
+自动重试、MCP、编排系统或新的 Agent 框架。
 
 ## 已知风险与阻塞
 
