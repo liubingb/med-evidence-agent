@@ -63,3 +63,6 @@ jobs:
 
       - name: Evaluate answer content ratings
         run: uv run --locked python scripts/evaluate_answer_content.py
+
+      - name: Evaluate tool error recovery
+        run: uv run --locked python scripts/evaluate_tool_errors.py

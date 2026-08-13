@@ -79,8 +79,10 @@
 - [x] 固定离线运行元数据上的医疗安全边界 eval，输出逐 case 失败、safety label 分层和聚合通过率；
 - [x] 固定离线人工评分元数据上的主观回答内容 eval，输出逐 case 失败和证据支持、证据覆盖、不确定性表达
   分维度通过率；
+- [x] 固定模拟运行元数据上的工具错误恢复行为 eval，输出逐 case 终态/来源/调用与执行边界、无自动重试、
+  稳定错误状态和安全 observation 标志校验；
 - [x] Python 3.12、`uv.lock`、非 root 用户和最小运行上下文的 Docker 入口；
-- [x] 默认离线的 GitHub Actions CI，执行 locked sync、Ruff、格式、全量测试和五层确定性 eval 门禁；
+- [x] 默认离线的 GitHub Actions CI，执行 locked sync、Ruff、格式、全量测试和六层确定性 eval 门禁；
 - [x] 默认离线的 5 分钟项目演示，以正式 Loop/工具/检索服务展示成功、证据不足和医疗安全三条路径，并提供
   显式真实 DeepSeek + PubMed 验收入口。
 

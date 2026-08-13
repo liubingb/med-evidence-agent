@@ -7,6 +7,7 @@ from med_evidence_agent.answer_eval import AnswerContractEvalReport
 from med_evidence_agent.golden_set_eval import GoldenSetCoverageEvalReport
 from med_evidence_agent.medical_safety_eval import MedicalSafetyEvalReport
 from med_evidence_agent.retrieval_eval import RetrievalEvalReport, RetrievalRoute
+from med_evidence_agent.tool_error_eval import ToolErrorEvalReport
 
 PERFECT_PASS_RATE = 1.0
 
@@ -85,6 +86,17 @@ def require_answer_content_gate(report: AnswerContentHumanEvalReport) -> None:
         raise QualityGateError(
             f"answer content dimension regression: {','.join(failed_dimensions)}"
         )
+
+
+def require_tool_error_gate(report: ToolErrorEvalReport) -> None:
+    """要求所有固定工具错误恢复行为 case 保持全通过。"""
+    _require_all_cases_pass(
+        gate_name="tool error recovery",
+        evaluated_case_count=report.evaluated_case_count,
+        passed_case_count=report.passed_case_count,
+        failed_case_count=report.failed_case_count,
+        pass_rate=report.pass_rate,
+    )
 
 
 def _require_all_cases_pass(

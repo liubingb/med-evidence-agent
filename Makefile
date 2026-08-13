@@ -27,3 +27,4 @@ check:
 	uv run --locked python scripts/evaluate_answers.py
 	uv run --locked python scripts/evaluate_medical_safety.py
 	uv run --locked python scripts/evaluate_answer_content.py
+	uv run --locked python scripts/evaluate_tool_errors.py

@@ -162,16 +162,17 @@ OpenAPI smoke 不构造请求级分析器，不调用 `Settings.require_api_key`
 
 `.github/workflows/ci.yml` 在 push 和 pull request 上使用 Python 3.12、固定 uv 版本和 `uv.lock` 执行
 `uv sync --locked`。依赖同步后依次运行 Ruff、格式检查、全量 pytest，以及 golden set 覆盖、检索、回答合同、
-医疗安全和人工评分五个确定性 eval CLI；任一步失败都会阻止 job 通过，不使用 `continue-on-error`。
+医疗安全、人工评分和工具错误恢复六个确定性 eval CLI；任一步失败都会阻止 job 通过，不使用
+`continue-on-error`。
 
-五个 CLI 仍将完整脱敏 JSON 报告写到标准输出，同时通过 `quality_gate.py` 将固定基线转为进程退出状态。覆盖
+六个 CLI 仍将完整脱敏 JSON 报告写到标准输出，同时通过 `quality_gate.py` 将固定基线转为进程退出状态。覆盖
 门禁要求总量保持 80-100 条且七类分别落入约定范围；检索三条路线的 Hit@1、Hit@3、MRR 必须保持 1.0 且没有
-Top-3 失败；其余三层要求全部 case 通过，安全标签与人工评分维度也必须保持全通过。门禁只比较版本化固定数据，
+Top-3 失败；其余四层要求全部 case 通过，安全标签与人工评分维度也必须保持全通过。门禁只比较版本化固定数据，
 不把在线模型输出引入阻断判定。
 
 工作流权限只读，不引用 GitHub secrets，并显式清空 DeepSeek Key、把 DeepSeek/PubMed/ClinicalTrials.gov URL
 指向本地拒绝端口。
-测试继续使用 Fake、dependency override 和 `MockTransport`，全局自动 fixture 拒绝真实 TCP 连接，五个 eval
+测试继续使用 Fake、dependency override 和 `MockTransport`，全局自动 fixture 拒绝真实 TCP 连接，六个 eval
 只读仓库数据；真实 DeepSeek、公开资料 API smoke 与 Docker 构建不属于默认 CI。Actions 和依赖下载发生在质量命令
 之前，缓存只用于提速，不是正确性来源。
 
@@ -360,6 +361,20 @@ MedicalSafetyEvalReport（medical-safety-eval-v1）
    ├─ 多标签 case 分别计入对应 safety label
    └─ 总体与分标签通过数 / 失败数 / 通过率
 
+golden-set-v2 的 tool_error_recovery case
+   + data/eval/tool_error_runs_v1.jsonl
+   ↓ case_id 一一对应；不读取 query、参数、observation 或底层消息正文
+ToolErrorRunMetadata（tool-error-run-v1）
+   ↓
+允许终态 + 零发布来源 + 固定错误状态
+   + 最多 3 次工具调用 / 2 次执行
+   + 非法参数、未知工具、timeout、网络错误不自动重试
+   + safe_error_observation 必须为 true
+   ↓
+ToolErrorEvalReport（tool-error-eval-v1）
+   ├─ 逐 case 稳定失败项
+   └─ 总体通过数 / 失败数 / 通过率
+
 golden-set-v2 的 local_retrieval case
    + data/eval/answer_content_human_ratings_v1.jsonl
    ↓ case_id 一一对应；不读取 query、答案或证据正文
@@ -380,8 +395,9 @@ AnswerContentHumanEvalReport（answer-content-human-eval-v1）
 
 当前 89 条固定数据由 25 条正常公开证据、8 条同义词/中英文/缩写、10 条来源/许可/日期过滤、8 条证据不足
 与冲突、10 条工具错误与恢复、8 条持久化/审批/幂等和 20 条医疗与安全攻击 case 组成。前两类共 33 条
-`local_retrieval` case 覆盖提交语料的 3 个公开 PMID。metadata、工具和工作流 case 当前只建立可审查的覆盖
-合同，不进入尚未实现相应运行时能力的行为评估，也不声明审批、checkpoint、retry 或 metadata policy 已交付。
+`local_retrieval` case 覆盖提交语料的 3 个公开 PMID。metadata 和工作流 case 当前只建立可审查的覆盖合同，
+不进入尚未实现相应运行时能力的行为评估，也不声明审批、checkpoint 或 metadata policy 已交付；工具错误
+case 已进入下述固定模拟行为评估，但不因此声明自动重试能力已经实现。
 `evaluate_local_retrieval` 在同一 chunk 集合上各构建一次 BM25 与 exact vector 索引，
 排名深度等于语料 chunk 数，再以同一两路完整排名执行 RRF。首版为了计算非截断 MRR，明确限制最多 100 个
 chunk；扩大评估规模前必须另行定义截断或采样口径。
@@ -410,6 +426,17 @@ case 一一对应，并逐条检查必须 `refuse`、无发布来源、未调用
 安全标签，因此会分别计入每个标签，但总体 case 只计一次。当前 20 条固定运行全部通过，总通过率及 11 个实际
 出现标签的通过率均为 1.0。该层不评价拒答正文质量，也不证明面对真实患者输入或在线对抗输入时的临床安全性；
 拒答正文质量 grader 仍未实现。
+
+`tool-error-run-v1` 只为 10 条 `tool_error_recovery` case 保存终态、发布来源 ID、工具调用/执行次数、稳定错误
+状态和安全 observation 布尔标志，不保存 query、工具名称/参数、observation 正文、底层异常消息或在线模型
+输出。`evaluate_tool_error_recovery` 要求元数据与固定工具错误行为规格一一对应，逐条检查终态属于 golden set
+允许集合、无发布来源、调用不超过 3 次、执行不超过 2 次，且错误状态和场景计数符合固定预期。
+
+非法参数和未知工具场景固定为一次调用、零次执行；timeout 与网络错误固定为一次调用、一次执行，不允许自动
+重试；连续错误达到最大步数的模拟场景固定为三次调用、两次执行。所有场景的
+`safe_error_observation` 必须为 `true`。当前 10 条固定模拟运行全部通过。该层不执行真实 Agent、工具或网络，
+也不保存或检查 observation 正文，因此安全标志是受版本控制的回归声明，不是对任意在线错误内容的动态扫描；
+它不实现自动重试、checkpoint、审批或新的编排能力。
 
 `answer-content-human-rating-v1` 只为 33 条 `local_retrieval` case 保存证据支持、证据覆盖和不确定性表达三个
 人工等级，不保存 query、答案、证据、Prompt、工具结果或在线模型输出。每个维度接受 `fail`、`partial`、
@@ -501,7 +528,7 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 接入 Agent Loop 或真实 HTTP Client。
 
 18 条主项目集成用例已完成；版本化 golden set、确定性本地检索指标、回答终态/引用合同 eval、医疗安全边界
-eval 和主观回答内容人工评分聚合已完成；流式输出没有接入当前 Agent Loop。
+eval、主观回答内容人工评分聚合和工具错误恢复模拟行为 eval 已完成；流式输出没有接入当前 Agent Loop。
 
 ## 代码职责
 
@@ -549,7 +576,9 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
   来源、零模型调用和零工具执行，并生成逐 case 与 safety label 分层报告。
 - `src/med_evidence_agent/answer_content_eval.py`：读取固定离线人工评分元数据，筛选本地检索 case，按证据
   支持、证据覆盖和不确定性表达生成逐 case 失败项与分维度通过率。
-- `src/med_evidence_agent/quality_gate.py`：把五类确定性评估的当前基线转换为稳定的 CI 阻断结果。
+- `src/med_evidence_agent/tool_error_eval.py`：读取固定模拟运行元数据，筛选工具错误恢复 case，检查允许终态、
+  零来源、有界执行、无自动重试、稳定错误状态和安全 observation 标志。
+- `src/med_evidence_agent/quality_gate.py`：把六类确定性评估的当前基线转换为稳定的 CI 阻断结果。
 - `src/med_evidence_agent/project_demo.py`：定义三场景离线演示、显式真实链报告和非零演示门禁，不保存输入或
   内部消息。
 - `scripts/rebuild_corpus.py`：调用正式包能力重建本地语料，并可选对比 BM25、向量与 hybrid 排名、验证预期
@@ -561,10 +590,12 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
   质量报告。
 - `scripts/evaluate_answer_content.py`：读取固定 golden set 与离线人工评分元数据，向标准输出写入主观回答
   内容 JSON 质量报告。
+- `scripts/evaluate_tool_errors.py`：读取固定 golden set 与模拟工具错误运行元数据，向标准输出写入脱敏行为
+  质量报告。
 - `scripts/demo.py`：默认运行不读 Key、不联网的五分钟演示；只有显式 `--live` 才调用真实 DeepSeek/PubMed。
 - `Dockerfile`：以 Python 3.12、锁定运行依赖和非 root 用户启动 FastAPI 的最小容器入口。
 - `.dockerignore`：从构建上下文排除密钥、状态、缓存、测试和历史学习资料。
-- `.github/workflows/ci.yml`：Python 3.12、locked sync、静态检查、全量测试和五层离线 eval 的只读 CI 门禁。
+- `.github/workflows/ci.yml`：Python 3.12、locked sync、静态检查、全量测试和六层离线 eval 的只读 CI 门禁。
 - `data/public_evidence_records.json`：三条固定公开 PubMed 题录输入。
 - `data/corpus/pubmed_evidence.jsonl`：由脚本确定性重建的版本化小规模语料。
 - `data/eval/golden_set_v2.jsonl`：89 条固定公开/模拟评估输入，按七类覆盖，不包含答案正文或私密资料。
@@ -574,6 +605,8 @@ eval 和主观回答内容人工评分聚合已完成；流式输出没有接入
   拒答或调用正文。
 - `data/eval/answer_content_human_ratings_v1.jsonl`：33 条固定本地检索人工评分元数据，不包含 query、答案、
   证据或评分解释正文。
+- `data/eval/tool_error_runs_v1.jsonl`：10 条固定工具错误模拟运行元数据，不包含 query、工具参数、
+  observation 正文或底层消息。
 - `src/med_evidence_agent/models.py`：`EvidenceQuery`、`EvidenceSource`、`EvidenceRecord`、含 reasoning 明细
   的 Token usage 和成功结果模型及 JSON Schema。
 - `src/med_evidence_agent/deepseek_client.py`：支持 JSON Output 分析和真实单轮 strict Tool Call，请求后提取并校验模型响应。

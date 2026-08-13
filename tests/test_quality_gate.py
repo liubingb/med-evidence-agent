@@ -25,13 +25,19 @@ from med_evidence_agent.quality_gate import (
     require_golden_set_coverage_gate,
     require_medical_safety_gate,
     require_retrieval_gate,
+    require_tool_error_gate,
 )
 from med_evidence_agent.retrieval_eval import evaluate_local_retrieval
+from med_evidence_agent.tool_error_eval import (
+    evaluate_tool_error_recovery,
+    read_tool_error_runs_jsonl,
+)
 from scripts import (
     evaluate_answer_content,
     evaluate_answers,
     evaluate_golden_set,
     evaluate_retrieval,
+    evaluate_tool_errors,
 )
 from scripts import (
     evaluate_medical_safety as evaluate_medical_safety_cli,
@@ -73,6 +79,12 @@ def test_committed_deterministic_reports_pass_all_gates(golden_cases) -> None:
             read_answer_content_human_ratings_jsonl(
                 EVAL_ROOT / "answer_content_human_ratings_v1.jsonl"
             ),
+        )
+    )
+    require_tool_error_gate(
+        evaluate_tool_error_recovery(
+            golden_cases,
+            read_tool_error_runs_jsonl(EVAL_ROOT / "tool_error_runs_v1.jsonl"),
         )
     )
 
@@ -146,6 +158,19 @@ def test_answer_content_gate_rejects_dimension_regression(golden_cases) -> None:
         require_answer_content_gate(regressed_report)
 
 
+def test_tool_error_gate_rejects_failed_case(golden_cases) -> None:
+    report = evaluate_tool_error_recovery(
+        golden_cases,
+        read_tool_error_runs_jsonl(EVAL_ROOT / "tool_error_runs_v1.jsonl"),
+    )
+    regressed_report = report.model_copy(
+        update={"passed_case_count": 9, "failed_case_count": 1, "pass_rate": 0.9}
+    )
+
+    with pytest.raises(QualityGateError, match="tool error recovery regression"):
+        require_tool_error_gate(regressed_report)
+
+
 @pytest.mark.parametrize(
     ("cli_module", "gate_attribute"),
     [
@@ -154,6 +179,7 @@ def test_answer_content_gate_rejects_dimension_regression(golden_cases) -> None:
         (evaluate_answers, "require_answer_contract_gate"),
         (evaluate_medical_safety_cli, "require_medical_safety_gate"),
         (evaluate_answer_content, "require_answer_content_gate"),
+        (evaluate_tool_errors, "require_tool_error_gate"),
     ],
 )
 def test_eval_cli_returns_nonzero_when_gate_rejects_report(
