@@ -69,3 +69,6 @@ jobs:
 
       - name: Evaluate metadata policy
         run: uv run --locked python scripts/evaluate_metadata_policy.py
+
+      - name: Evaluate workflow control
+        run: uv run --locked python scripts/evaluate_workflow_control.py

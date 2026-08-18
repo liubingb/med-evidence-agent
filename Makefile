@@ -29,3 +29,4 @@ check:
 	uv run --locked python scripts/evaluate_answer_content.py
 	uv run --locked python scripts/evaluate_tool_errors.py
 	uv run --locked python scripts/evaluate_metadata_policy.py
+	uv run --locked python scripts/evaluate_workflow_control.py

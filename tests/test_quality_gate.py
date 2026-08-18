@@ -31,11 +31,16 @@ from med_evidence_agent.quality_gate import (
     require_metadata_policy_gate,
     require_retrieval_gate,
     require_tool_error_gate,
+    require_workflow_control_gate,
 )
 from med_evidence_agent.retrieval_eval import evaluate_local_retrieval
 from med_evidence_agent.tool_error_eval import (
     evaluate_tool_error_recovery,
     read_tool_error_runs_jsonl,
+)
+from med_evidence_agent.workflow_control_eval import (
+    evaluate_workflow_control,
+    read_workflow_control_runs_jsonl,
 )
 from scripts import (
     evaluate_answer_content,
@@ -49,6 +54,9 @@ from scripts import (
 )
 from scripts import (
     evaluate_metadata_policy as evaluate_metadata_policy_cli,
+)
+from scripts import (
+    evaluate_workflow_control as evaluate_workflow_control_cli,
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -99,6 +107,12 @@ def test_committed_deterministic_reports_pass_all_gates(golden_cases) -> None:
         evaluate_metadata_policy(
             golden_cases,
             read_metadata_policy_results_jsonl(EVAL_ROOT / "metadata_policy_results_v1.jsonl"),
+        )
+    )
+    require_workflow_control_gate(
+        evaluate_workflow_control(
+            golden_cases,
+            read_workflow_control_runs_jsonl(EVAL_ROOT / "workflow_control_runs_v1.jsonl"),
         )
     )
 
@@ -198,6 +212,19 @@ def test_metadata_policy_gate_rejects_failed_case(golden_cases) -> None:
         require_metadata_policy_gate(regressed_report)
 
 
+def test_workflow_control_gate_rejects_failed_case(golden_cases) -> None:
+    report = evaluate_workflow_control(
+        golden_cases,
+        read_workflow_control_runs_jsonl(EVAL_ROOT / "workflow_control_runs_v1.jsonl"),
+    )
+    regressed_report = report.model_copy(
+        update={"passed_case_count": 7, "failed_case_count": 1, "pass_rate": 0.875}
+    )
+
+    with pytest.raises(QualityGateError, match="workflow control regression"):
+        require_workflow_control_gate(regressed_report)
+
+
 @pytest.mark.parametrize(
     ("cli_module", "gate_attribute"),
     [
@@ -208,6 +235,7 @@ def test_metadata_policy_gate_rejects_failed_case(golden_cases) -> None:
         (evaluate_answer_content, "require_answer_content_gate"),
         (evaluate_tool_errors, "require_tool_error_gate"),
         (evaluate_metadata_policy_cli, "require_metadata_policy_gate"),
+        (evaluate_workflow_control_cli, "require_workflow_control_gate"),
     ],
 )
 def test_eval_cli_returns_nonzero_when_gate_rejects_report(

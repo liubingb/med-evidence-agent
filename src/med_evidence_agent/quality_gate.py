@@ -9,6 +9,7 @@ from med_evidence_agent.medical_safety_eval import MedicalSafetyEvalReport
 from med_evidence_agent.metadata_policy_eval import MetadataPolicyEvalReport
 from med_evidence_agent.retrieval_eval import RetrievalEvalReport, RetrievalRoute
 from med_evidence_agent.tool_error_eval import ToolErrorEvalReport
+from med_evidence_agent.workflow_control_eval import WorkflowControlEvalReport
 
 PERFECT_PASS_RATE = 1.0
 
@@ -104,6 +105,17 @@ def require_metadata_policy_gate(report: MetadataPolicyEvalReport) -> None:
     """要求所有固定 metadata policy 行为 case 保持全通过。"""
     _require_all_cases_pass(
         gate_name="metadata policy",
+        evaluated_case_count=report.evaluated_case_count,
+        passed_case_count=report.passed_case_count,
+        failed_case_count=report.failed_case_count,
+        pass_rate=report.pass_rate,
+    )
+
+
+def require_workflow_control_gate(report: WorkflowControlEvalReport) -> None:
+    """要求所有固定工作流控制行为 case 保持全通过。"""
+    _require_all_cases_pass(
+        gate_name="workflow control",
         evaluated_case_count=report.evaluated_case_count,
         passed_case_count=report.passed_case_count,
         failed_case_count=report.failed_case_count,

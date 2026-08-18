@@ -30,7 +30,7 @@
 - FastAPI lifespan 只构建一次本地 hybrid 索引并复用两路公开异步 HTTP clients；
 - PubMed ESearch、EFetch 和 PMID 详情共享每进程 3 次/秒的可取消 FIFO 滑动窗口限速；
 - Python 3.12、`uv.lock` 和非 root 用户的最小 Docker 运行入口；
-- Python 3.12、locked sync、Ruff、格式、全量测试和七层离线 eval 的 GitHub Actions 门禁；
+- Python 3.12、locked sync、Ruff、格式、全量测试和八层离线 eval 的 GitHub Actions 门禁；
 - 一条命令运行、不读 Key 且不联网的 5 分钟三场景项目演示；
 - 最多 3 次模型决策的有界 Agent Loop；
 - 四个公开资料工具与 `finalize_analysis` 结构化终态工具的 strict Tool Call 合同、Pydantic 参数校验和
@@ -66,6 +66,8 @@
 - 工具错误允许终态、零来源、最多 3 次调用/2 次执行、无自动重试、稳定错误状态和安全 observation 标志校验；
 - 版本化 `metadata-policy-result-v1` 固定离线元数据和确定性 `metadata-policy-eval-v1`；
 - metadata policy 允许终态、预期来源、PMID/NCT 规范化、公开核验、许可与日期过滤的逐 case 校验；
+- 版本化 `workflow-control-run-v1` 固定模拟运行元数据和确定性 `workflow-control-eval-v1`；
+- 工作流恢复、编辑、审批与幂等场景的零来源、无重复副作用和最多一次提交校验；
 - 版本化 `answer-content-human-rating-v1` 固定离线人工评分元数据和确定性
   `answer-content-human-eval-v1`；
 - 证据支持、证据覆盖和不确定性表达的逐 case 失败项与分维度通过率；
@@ -401,6 +403,18 @@ uv run python scripts/evaluate_metadata_policy.py
 不允许、日期缺失/不匹配或来源核验失败时不发布。当前 10 条 case 全部通过；该结果不代表在线 metadata
 policy 已实现。
 
+运行固定模拟工作流控制行为评估：
+
+```bash
+uv run python scripts/evaluate_workflow_control.py
+```
+
+命令只读取 8 条 `workflow_control` case 和 `data/eval/workflow_control_runs_v1.jsonl`，不调用模型、工具或
+网络。固定元数据只保存 case ID、终态、发布来源 ID、checkpoint/resume 状态、审批决定、编辑已应用标志、
+副作用尝试/提交次数和重复阻断标志；报告检查恢复不重复已完成步骤、timeout 后未知副作用不自动重试、编辑在
+恢复前生效、待审批/已拒绝结果零发布，以及相同幂等请求、工具调用或审批事件最多提交一次。当前 8 条 case
+全部通过；该结果不代表真实持久化、checkpoint、人工审批或自动重试能力已经实现。
+
 ## 测试与质量检查
 
 ```bash
@@ -415,11 +429,12 @@ uv run --locked python scripts/evaluate_medical_safety.py
 uv run --locked python scripts/evaluate_answer_content.py
 uv run --locked python scripts/evaluate_tool_errors.py
 uv run --locked python scripts/evaluate_metadata_policy.py
+uv run --locked python scripts/evaluate_workflow_control.py
 ```
 
-也可以在已完成 locked sync 的环境中运行 `make check` 执行同一组质量检查。七个 eval CLI 会先输出完整 JSON
+也可以在已完成 locked sync 的环境中运行 `make check` 执行同一组质量检查。八个 eval CLI 会先输出完整 JSON
 报告；golden set 总量或类别分布越界、任一固定检索指标低于当前 1.0 基线，或回答合同、医疗安全、人工评分、
-工具错误恢复和 metadata policy case/分层不再全通过时，命令返回非零退出码。
+工具错误恢复、metadata policy 和工作流控制 case/分层不再全通过时，命令返回非零退出码。
 
 GitHub Actions 的 [CI 工作流](.github/workflows/ci.yml)在 push 和 pull request 上执行上述命令。工作流不接收
 仓库密钥，并把 DeepSeek、PubMed 与 ClinicalTrials.gov 地址指向本地拒绝端口；自动测试通过 Fake、

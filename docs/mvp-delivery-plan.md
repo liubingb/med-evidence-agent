@@ -83,8 +83,10 @@
   稳定错误状态和安全 observation 标志校验；
 - [x] 固定离线元数据上的 metadata policy 行为 eval，输出逐 case 终态/预期来源、来源规范化/公开核验、许可
   与日期过滤结果校验；
+- [x] 固定模拟运行元数据上的工作流控制行为 eval，输出逐 case checkpoint/resume、审批、编辑、副作用计数和
+  重复阻断结果校验；
 - [x] Python 3.12、`uv.lock`、非 root 用户和最小运行上下文的 Docker 入口；
-- [x] 默认离线的 GitHub Actions CI，执行 locked sync、Ruff、格式、全量测试和七层确定性 eval 门禁；
+- [x] 默认离线的 GitHub Actions CI，执行 locked sync、Ruff、格式、全量测试和八层确定性 eval 门禁；
 - [x] 默认离线的 5 分钟项目演示，以正式 Loop/工具/检索服务展示成功、证据不足和医疗安全三条路径，并提供
   显式真实 DeepSeek + PubMed 验收入口。
 

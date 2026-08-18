@@ -47,6 +47,7 @@ def test_ci_runs_every_quality_gate_in_order_without_ignoring_failures() -> None
         "uv run --locked python scripts/evaluate_answer_content.py",
         "uv run --locked python scripts/evaluate_tool_errors.py",
         "uv run --locked python scripts/evaluate_metadata_policy.py",
+        "uv run --locked python scripts/evaluate_workflow_control.py",
     ]
 
     positions = [workflow.index(command) for command in commands]
