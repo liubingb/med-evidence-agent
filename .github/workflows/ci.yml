@@ -72,3 +72,6 @@ jobs:
 
       - name: Evaluate workflow control
         run: uv run --locked python scripts/evaluate_workflow_control.py
+
+      - name: Evaluate clarification and refusal content ratings
+        run: uv run --locked python scripts/evaluate_clarification_refusals.py

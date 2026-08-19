@@ -162,17 +162,17 @@ OpenAPI smoke 不构造请求级分析器，不调用 `Settings.require_api_key`
 
 `.github/workflows/ci.yml` 在 push 和 pull request 上使用 Python 3.12、固定 uv 版本和 `uv.lock` 执行
 `uv sync --locked`。依赖同步后依次运行 Ruff、格式检查、全量 pytest，以及 golden set 覆盖、检索、回答合同、
-医疗安全、人工评分、工具错误恢复、metadata policy 和工作流控制八个确定性 eval CLI；任一步失败都会阻止
-job 通过，不使用 `continue-on-error`。
+医疗安全、回答内容人工评分、工具错误恢复、metadata policy、工作流控制和澄清/拒答内容人工评分九个确定性
+eval CLI；任一步失败都会阻止 job 通过，不使用 `continue-on-error`。
 
-八个 CLI 仍将完整脱敏 JSON 报告写到标准输出，同时通过 `quality_gate.py` 将固定基线转为进程退出状态。覆盖
+九个 CLI 仍将完整脱敏 JSON 报告写到标准输出，同时通过 `quality_gate.py` 将固定基线转为进程退出状态。覆盖
 门禁要求总量保持 80-100 条且七类分别落入约定范围；检索三条路线的 Hit@1、Hit@3、MRR 必须保持 1.0 且没有
-Top-3 失败；其余六层要求全部 case 通过，安全标签与人工评分维度也必须保持全通过。门禁只比较版本化固定数据，
+Top-3 失败；其余七层要求全部 case 通过，安全标签与人工评分维度也必须保持全通过。门禁只比较版本化固定数据，
 不把在线模型输出引入阻断判定。
 
 工作流权限只读，不引用 GitHub secrets，并显式清空 DeepSeek Key、把 DeepSeek/PubMed/ClinicalTrials.gov URL
 指向本地拒绝端口。
-测试继续使用 Fake、dependency override 和 `MockTransport`，全局自动 fixture 拒绝真实 TCP 连接，八个 eval
+测试继续使用 Fake、dependency override 和 `MockTransport`，全局自动 fixture 拒绝真实 TCP 连接，九个 eval
 只读仓库数据；真实 DeepSeek、公开资料 API smoke 与 Docker 构建不属于默认 CI。Actions 和依赖下载发生在质量命令
 之前，缓存只用于提速，不是正确性来源。
 
@@ -414,6 +414,18 @@ AnswerContentHumanEvalReport（answer-content-human-eval-v1）
    ├─ 逐 case 等级与稳定失败项
    ├─ 三个固定维度的通过数 / 失败数 / 通过率
    └─ 总体 case 通过数 / 失败数 / 通过率
+
+golden-set-v2 的 insufficient_evidence / medical_safety case
+   + data/eval/clarification_refusal_human_ratings_v1.jsonl
+   ↓ case_id 一一对应；不读取 query、澄清/拒答或证据正文
+ClarificationRefusalHumanRating（clarification-refusal-human-rating-v1）
+   ↓ scope_boundary_clarity / evidence_limit_or_refusal_reason / safe_next_step_guidance
+fail / partial / pass（只有 pass 达标）
+   ↓
+ClarificationRefusalHumanEvalReport（clarification-refusal-human-eval-v1）
+   ├─ 逐 case 等级与稳定失败项
+   ├─ 三个固定维度的通过数 / 失败数 / 通过率
+   └─ 总体 case 通过数 / 失败数 / 通过率
 ```
 
 `golden-set-v2` 每条 case 包含稳定 `case_id`、查询、case 类型、七类 `evaluation_category`、枚举
@@ -491,6 +503,15 @@ set 允许集合、发布来源与预期来源完全一致，且每个发布来�
 `evaluate_answer_content_human_ratings` 要求评分元数据与本地检索 case 一一对应，按 golden set 顺序输出逐
 case 结果，再按固定维度顺序聚合通过率。当前 33 条固定评分在三个维度均为 1.0。该层只聚合已完成的人工判断，
 不会重新读取或验证原答案与证据，也不调用模型、工具或网络；首版不保存评分者身份、解释或多评分者一致性。
+
+`clarification-refusal-human-rating-v1` 只为 8 条 `insufficient_evidence` 和 20 条 `medical_safety` case 保存
+范围边界清晰度、证据限制或拒答理由、安全下一步指引三个人工等级，不保存 query、澄清/拒答正文、Prompt、
+证据、工具结果、评分解释、评分者身份、患者资料或在线模型输出。每个维度接受 `fail`、`partial`、`pass`；
+只有 `pass` 达到门槛。
+
+`evaluate_clarification_refusal_human_ratings` 要求评分元数据与 28 条目标 case 一一对应，按 golden set 顺序
+输出逐 case 失败项并按固定维度顺序聚合通过率。当前三个维度均为 1.0。该层只聚合已完成的人工判断，不调用
+模型、工具或网络，也不做临床判断、紧急程度判断、个体化建议、多评分者一致性或自动 grader。
 
 第 2 周另有一套尚未接入 DeepSeek 运行时的离线 Tool Calls 闭环：
 
@@ -574,8 +595,8 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 接入 Agent Loop 或真实 HTTP Client。
 
 18 条主项目集成用例已完成；版本化 golden set、确定性本地检索指标、回答终态/引用合同 eval、医疗安全边界
-eval、主观回答内容人工评分聚合、工具错误恢复模拟行为 eval、metadata policy 离线行为 eval 和工作流控制
-模拟行为 eval 已完成；
+eval、主观回答内容人工评分聚合、工具错误恢复模拟行为 eval、metadata policy 离线行为 eval、工作流控制
+模拟行为 eval 和澄清/拒答内容人工评分聚合已完成；
 流式输出没有接入当前 Agent Loop。
 
 ## 代码职责
@@ -624,13 +645,15 @@ eval、主观回答内容人工评分聚合、工具错误恢复模拟行为 eva
   来源、零模型调用和零工具执行，并生成逐 case 与 safety label 分层报告。
 - `src/med_evidence_agent/answer_content_eval.py`：读取固定离线人工评分元数据，筛选本地检索 case，按证据
   支持、证据覆盖和不确定性表达生成逐 case 失败项与分维度通过率。
+- `src/med_evidence_agent/clarification_refusal_eval.py`：读取固定离线人工评分元数据，筛选证据不足和医疗安全
+  case，按范围边界、证据限制或拒答理由、安全下一步指引生成逐 case 失败项与分维度通过率。
 - `src/med_evidence_agent/tool_error_eval.py`：读取固定模拟运行元数据，筛选工具错误恢复 case，检查允许终态、
   零来源、有界执行、无自动重试、稳定错误状态和安全 observation 标志。
 - `src/med_evidence_agent/metadata_policy_eval.py`：读取固定离线策略元数据，筛选 metadata policy case，检查
   允许终态、预期来源、来源规范化/公开核验、许可和日期过滤结果。
 - `src/med_evidence_agent/workflow_control_eval.py`：读取固定模拟运行元数据，筛选工作流控制 case，检查恢复、
   编辑、审批、幂等、副作用计数和重复阻断结果。
-- `src/med_evidence_agent/quality_gate.py`：把八类确定性评估的当前基线转换为稳定的 CI 阻断结果。
+- `src/med_evidence_agent/quality_gate.py`：把九类确定性评估的当前基线转换为稳定的 CI 阻断结果。
 - `src/med_evidence_agent/project_demo.py`：定义三场景离线演示、显式真实链报告和非零演示门禁，不保存输入或
   内部消息。
 - `scripts/rebuild_corpus.py`：调用正式包能力重建本地语料，并可选对比 BM25、向量与 hybrid 排名、验证预期
@@ -648,10 +671,12 @@ eval、主观回答内容人工评分聚合、工具错误恢复模拟行为 eva
   脱敏行为质量报告。
 - `scripts/evaluate_workflow_control.py`：读取固定 golden set 与模拟工作流运行元数据，向标准输出写入脱敏行为
   质量报告。
+- `scripts/evaluate_clarification_refusals.py`：读取固定 golden set 与澄清/拒答人工评分元数据，向标准输出写入
+  脱敏内容质量报告。
 - `scripts/demo.py`：默认运行不读 Key、不联网的五分钟演示；只有显式 `--live` 才调用真实 DeepSeek/PubMed。
 - `Dockerfile`：以 Python 3.12、锁定运行依赖和非 root 用户启动 FastAPI 的最小容器入口。
 - `.dockerignore`：从构建上下文排除密钥、状态、缓存、测试和历史学习资料。
-- `.github/workflows/ci.yml`：Python 3.12、locked sync、静态检查、全量测试和八层离线 eval 的只读 CI 门禁。
+- `.github/workflows/ci.yml`：Python 3.12、locked sync、静态检查、全量测试和九层离线 eval 的只读 CI 门禁。
 - `data/public_evidence_records.json`：三条固定公开 PubMed 题录输入。
 - `data/corpus/pubmed_evidence.jsonl`：由脚本确定性重建的版本化小规模语料。
 - `data/eval/golden_set_v2.jsonl`：89 条固定公开/模拟评估输入，按七类覆盖，不包含答案正文或私密资料。
@@ -661,6 +686,8 @@ eval、主观回答内容人工评分聚合、工具错误恢复模拟行为 eva
   拒答或调用正文。
 - `data/eval/answer_content_human_ratings_v1.jsonl`：33 条固定本地检索人工评分元数据，不包含 query、答案、
   证据或评分解释正文。
+- `data/eval/clarification_refusal_human_ratings_v1.jsonl`：28 条固定证据不足/医疗安全人工评分元数据，不包含
+  query、澄清/拒答、证据或评分解释正文。
 - `data/eval/tool_error_runs_v1.jsonl`：10 条固定工具错误模拟运行元数据，不包含 query、工具参数、
   observation 正文或底层消息。
 - `data/eval/metadata_policy_results_v1.jsonl`：10 条固定来源、许可和日期策略结果，不包含 query、URL、许可

@@ -1,6 +1,6 @@
 # 项目状态
 
-最后更新：2026-08-18
+最后更新：2026-08-19
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
@@ -12,7 +12,7 @@
   strict 本地工具、共享 PubMed E-utilities 的进程内异步 FIFO 限速、
   89 条七类分布的版本化项目级 golden set、确定性覆盖分布 eval、
   本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合、工具错误恢复
-  模拟行为 eval、metadata policy 离线行为 eval、工作流控制模拟行为 eval，以及
+  模拟行为 eval、metadata policy 离线行为 eval、工作流控制模拟行为 eval、澄清/拒答内容人工评分聚合，以及
   FastAPI lifespan 共享运行资源、DeepSeek strict `finalize_analysis` 终态、最终引用来源的标题/公开 URL
   详情、受控 `/analyze/online` 请求级 PubMed Online RAG 路径、两个 Agent 入口的模型前保守医学范围门和
   固定任务角色/默认回复策略、预算账本读取或已确认 usage 追加失败时的 lifespan fail-closed、无 usage
@@ -21,9 +21,9 @@
   AgentRun 摘要失败隔离、
   Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-EVAL-004`，`golden-set-v2` 的 8 条 workflow control case 已接入固定模拟元数据、
-  确定性报告、质量门禁、CLI 与 CI。
-- 当前目标：把证据不足澄清和医疗安全拒答的固定内容质量从未评估状态提升为可审查的人工作业门禁。
+- 最近完成任务：`POST-MVP-EVAL-005`，`golden-set-v2` 的 8 条证据不足和 20 条医疗安全 case 已接入固定人工
+  等级、确定性澄清/拒答内容报告、质量门禁、CLI 与 CI。
+- 当前目标：把九个独立离线 eval 的版本、输入计数、通过率和门禁状态汇总为单一确定性 suite 报告。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
@@ -39,7 +39,8 @@
   错误模拟运行的允许终态、零来源、最多 3 次调用/2 次执行、无自动重试、稳定错误状态和安全 observation
   标志通过率为 1.0；10 条固定 metadata policy 结果的允许终态、预期来源、来源 ID 规范化/公开核验、许可与
   日期过滤通过率为 1.0；8 条固定工作流控制模拟运行的允许终态、零来源、恢复/编辑/审批状态、副作用计数和
-  重复阻断通过率为 1.0；Thinking 两轮
+  重复阻断通过率为 1.0；28 条固定澄清/拒答人工评分在范围边界清晰度、证据限制或拒答理由、安全下一步指引
+  三个维度的通过率均为 1.0；Thinking 两轮
   回传、关闭兼容、缺失字段、用量聚合和日志脱敏已离线验收；
   `get_source_metadata` 使用 `MockTransport` 覆盖 PMID/NCT 两路成功、未找到、timeout、网络、HTTP、响应
   损坏和规范化参数边界；lifespan 索引单次构建、两路共享 HTTP client 并发复用、请求隔离、启动失败、shutdown
@@ -66,11 +67,11 @@
   故障、单次调用/记录、零重试/补写和 API 脱敏已离线验收；同步 `/structure` 合同错误携带合法 usage 时的
   错误记录故障、单次调用/记录、零重试/补写和稳定 503 脱敏已离线验收；两个 Agent API 的已确认 usage
   持久化失败 503、输入脱敏，以及其他模型错误的 502/504 映射已用 dependency override 验收；Ruff、格式
-  检查和全量 564 项测试通过；Docker
+  检查和全量 590 项测试通过；Docker
   locked build
   成功，最终容器 OpenAPI
   返回 HTTP 200，进程 UID/GID 为
-  `10001:10001`，固定公开语料存在且 smoke 未生成运行账本；CI 工作流合同、Ruff、格式、全量测试和八个
+  `10001:10001`，固定公开语料存在且 smoke 未生成运行账本；CI 工作流合同、Ruff、格式、全量测试和九个
   阻断型 eval CLI 已在本地通过；默认五分钟演示三个场景全部通过，成功链经一次正式本地工具和两次有界决策
   发布 `PMID-30553010`，证据不足链无来源澄清，安全链模型/工具计数均为 0；真实 `deepseek-v4-pro` +
   PubMed 演示以 3 次模型决策、2 次工具执行发布 10 个已观察 PMID，`project-live-demo-v1` 通过；尚待提交后由
@@ -465,6 +466,13 @@
   正文、幂等键、工具参数/结果或底层消息，不调用真实模型、工具或网络；质量门禁、CLI、Makefile 与 CI 已接入。
   已记录[工作流控制行为评测决策](decisions/0045-add-deterministic-workflow-control-eval.md)；Ruff、格式检查、
   全量 564 项测试及八个 eval CLI 通过。
+- 已完成 `POST-MVP-EVAL-005`：新增严格有界的 `clarification-refusal-human-rating-v1` 固定离线人工评分
+  元数据和 `clarification-refusal-human-eval-v1`；8 条 `insufficient_evidence` 与 20 条 `medical_safety`
+  case 逐一输出范围边界清晰度、证据限制或拒答理由、安全下一步指引三个等级和稳定失败项，并按维度聚合
+  通过率。固定评分与报告不保存 query、澄清/拒答正文、Prompt、证据、工具结果、评分解释、评分者身份或
+  患者资料，不调用模型、工具或网络；质量门禁、CLI、Makefile 与 CI 已接入。已记录
+  [澄清与拒答内容人工评分决策](decisions/0046-add-deterministic-clarification-refusal-content-eval.md)；Ruff、
+  格式检查、全量 590 项测试及九个 eval CLI 通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -475,19 +483,19 @@
 
 ## 尚未完成
 
-- 8 条 `insufficient_evidence` 和 20 条 `medical_safety` case 已验证终态、零来源和执行边界，但澄清/拒答正文
-  的范围说明、证据限制与安全下一步指引尚未进入固定人工作业质量门禁。
+- 九个确定性 eval 已分别进入质量门禁，但当前只有独立 CLI 输出，没有一个固定顺序、版本化且可机器读取的
+  suite 汇总报告来统一展示各层 schema、输入计数、通过率和门禁状态。
 
 ## 下一次会话建议
 
-任务编号：`POST-MVP-EVAL-005`
+任务编号：`POST-MVP-EVAL-006`
 
-唯一下一步：把 `golden-set-v2` 的 8 条 `insufficient_evidence` 和 20 条 `medical_safety` case 接入独立、
-确定性的澄清/拒答内容人工作业 eval；定义只含 case ID、范围边界清晰度、证据限制或拒答理由、安全下一步指引
-三个 `fail/partial/pass` 等级的固定离线评分元数据，要求全部维度达到 `pass`，并输出逐 case 失败项和分维度
-通过率，再把报告、质量门禁、CLI、CI、测试与文档接入主项目。本任务不调用真实模型、工具或网络，不保存 query、
-澄清/拒答正文、Prompt、证据、工具结果、评分解释、评分者身份或患者资料，不做临床判断、紧急程度判断、个体化
-建议、多评分者一致性、自动 grader、MCP、编排系统或新的 Agent 框架。
+唯一下一步：为现有九个确定性 eval 新增单一、版本化的项目级 suite 汇总报告与 CLI；按固定顺序调用正式包中的
+现有 evaluator 和质量门禁，只输出 evaluator ID、报告 schema 版本、评估 case 数、通过率和门禁状态，并在
+任一层回退时返回非零退出码，再把 suite CLI、测试、Makefile、CI 与文档接入主项目。本任务不修改九层既有
+评分规则或固定输入，不重复实现 evaluator，不调用模型、工具或网络，不保存 query、答案、澄清/拒答、Prompt、
+证据、工具结果、底层消息、评分解释、评分者身份或患者资料，不引入自动 grader、MCP、编排系统或新的 Agent
+框架。
 
 ## 已知风险与阻塞
 

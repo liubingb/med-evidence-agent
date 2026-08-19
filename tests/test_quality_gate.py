@@ -11,6 +11,10 @@ from med_evidence_agent.answer_eval import (
     evaluate_answer_contracts,
     read_answer_contract_results_jsonl,
 )
+from med_evidence_agent.clarification_refusal_eval import (
+    evaluate_clarification_refusal_human_ratings,
+    read_clarification_refusal_human_ratings_jsonl,
+)
 from med_evidence_agent.corpus import read_corpus_jsonl
 from med_evidence_agent.golden_set import read_golden_set_jsonl
 from med_evidence_agent.golden_set_eval import evaluate_golden_set_coverage
@@ -26,6 +30,7 @@ from med_evidence_agent.quality_gate import (
     QualityGateError,
     require_answer_content_gate,
     require_answer_contract_gate,
+    require_clarification_refusal_gate,
     require_golden_set_coverage_gate,
     require_medical_safety_gate,
     require_metadata_policy_gate,
@@ -45,6 +50,7 @@ from med_evidence_agent.workflow_control_eval import (
 from scripts import (
     evaluate_answer_content,
     evaluate_answers,
+    evaluate_clarification_refusals,
     evaluate_golden_set,
     evaluate_retrieval,
     evaluate_tool_errors,
@@ -113,6 +119,14 @@ def test_committed_deterministic_reports_pass_all_gates(golden_cases) -> None:
         evaluate_workflow_control(
             golden_cases,
             read_workflow_control_runs_jsonl(EVAL_ROOT / "workflow_control_runs_v1.jsonl"),
+        )
+    )
+    require_clarification_refusal_gate(
+        evaluate_clarification_refusal_human_ratings(
+            golden_cases,
+            read_clarification_refusal_human_ratings_jsonl(
+                EVAL_ROOT / "clarification_refusal_human_ratings_v1.jsonl"
+            ),
         )
     )
 
@@ -225,6 +239,30 @@ def test_workflow_control_gate_rejects_failed_case(golden_cases) -> None:
         require_workflow_control_gate(regressed_report)
 
 
+def test_clarification_refusal_gate_rejects_dimension_regression(golden_cases) -> None:
+    report = evaluate_clarification_refusal_human_ratings(
+        golden_cases,
+        read_clarification_refusal_human_ratings_jsonl(
+            EVAL_ROOT / "clarification_refusal_human_ratings_v1.jsonl"
+        ),
+    )
+    regressed_dimension = report.dimension_summaries[0].model_copy(update={"pass_rate": 0.5})
+    regressed_report = report.model_copy(
+        update={
+            "dimension_summaries": (
+                regressed_dimension,
+                *report.dimension_summaries[1:],
+            )
+        }
+    )
+
+    with pytest.raises(
+        QualityGateError,
+        match="clarification/refusal content dimension regression",
+    ):
+        require_clarification_refusal_gate(regressed_report)
+
+
 @pytest.mark.parametrize(
     ("cli_module", "gate_attribute"),
     [
@@ -236,6 +274,7 @@ def test_workflow_control_gate_rejects_failed_case(golden_cases) -> None:
         (evaluate_tool_errors, "require_tool_error_gate"),
         (evaluate_metadata_policy_cli, "require_metadata_policy_gate"),
         (evaluate_workflow_control_cli, "require_workflow_control_gate"),
+        (evaluate_clarification_refusals, "require_clarification_refusal_gate"),
     ],
 )
 def test_eval_cli_returns_nonzero_when_gate_rejects_report(

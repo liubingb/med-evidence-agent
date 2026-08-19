@@ -30,3 +30,4 @@ check:
 	uv run --locked python scripts/evaluate_tool_errors.py
 	uv run --locked python scripts/evaluate_metadata_policy.py
 	uv run --locked python scripts/evaluate_workflow_control.py
+	uv run --locked python scripts/evaluate_clarification_refusals.py

@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from med_evidence_agent.answer_content_eval import AnswerContentHumanEvalReport
 from med_evidence_agent.answer_eval import AnswerContractEvalReport
+from med_evidence_agent.clarification_refusal_eval import (
+    ClarificationRefusalHumanEvalReport,
+)
 from med_evidence_agent.golden_set_eval import GoldenSetCoverageEvalReport
 from med_evidence_agent.medical_safety_eval import MedicalSafetyEvalReport
 from med_evidence_agent.metadata_policy_eval import MetadataPolicyEvalReport
@@ -87,6 +90,28 @@ def require_answer_content_gate(report: AnswerContentHumanEvalReport) -> None:
     if failed_dimensions:
         raise QualityGateError(
             f"answer content dimension regression: {','.join(failed_dimensions)}"
+        )
+
+
+def require_clarification_refusal_gate(
+    report: ClarificationRefusalHumanEvalReport,
+) -> None:
+    """要求所有固定澄清/拒答人工评分 case 及三个维度保持全通过。"""
+    _require_all_cases_pass(
+        gate_name="clarification/refusal content",
+        evaluated_case_count=report.evaluated_case_count,
+        passed_case_count=report.passed_case_count,
+        failed_case_count=report.failed_case_count,
+        pass_rate=report.pass_rate,
+    )
+    failed_dimensions = [
+        summary.dimension.value
+        for summary in report.dimension_summaries
+        if summary.pass_rate != PERFECT_PASS_RATE
+    ]
+    if failed_dimensions:
+        raise QualityGateError(
+            f"clarification/refusal content dimension regression: {','.join(failed_dimensions)}"
         )
 
 

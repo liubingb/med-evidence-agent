@@ -30,7 +30,7 @@
 - FastAPI lifespan 只构建一次本地 hybrid 索引并复用两路公开异步 HTTP clients；
 - PubMed ESearch、EFetch 和 PMID 详情共享每进程 3 次/秒的可取消 FIFO 滑动窗口限速；
 - Python 3.12、`uv.lock` 和非 root 用户的最小 Docker 运行入口；
-- Python 3.12、locked sync、Ruff、格式、全量测试和八层离线 eval 的 GitHub Actions 门禁；
+- Python 3.12、locked sync、Ruff、格式、全量测试和九层离线 eval 的 GitHub Actions 门禁；
 - 一条命令运行、不读 Key 且不联网的 5 分钟三场景项目演示；
 - 最多 3 次模型决策的有界 Agent Loop；
 - 四个公开资料工具与 `finalize_analysis` 结构化终态工具的 strict Tool Call 合同、Pydantic 参数校验和
@@ -71,6 +71,9 @@
 - 版本化 `answer-content-human-rating-v1` 固定离线人工评分元数据和确定性
   `answer-content-human-eval-v1`；
 - 证据支持、证据覆盖和不确定性表达的逐 case 失败项与分维度通过率；
+- 版本化 `clarification-refusal-human-rating-v1` 固定离线人工评分元数据和确定性
+  `clarification-refusal-human-eval-v1`；
+- 范围边界清晰度、证据限制或拒答理由、安全下一步指引的逐 case 失败项与分维度通过率；
 - 答案引用必须来自本次可信工具 observation；
 - `/analyze` 与 `/analyze/online` 在 `source_ids` 之外返回最终引用文献的 `sources`，包含公开标题、可点击 URL、
   发布日期和来源类型；
@@ -101,7 +104,7 @@
   兼容 `/structure` 的模型成功 usage 记录失败返回独立稳定 503，不发布成功结果、不重试模型或记录，也不
   伪造或补写 usage；携带合法 usage 的模型合同错误记录失败复用同一稳定 503，不发布 usage 数值、响应正文、
   底层消息、路径或输入；该请求级同步入口没有跨请求 fail-closed 状态，后续预算可能继续依据低估账本执行；
-- 主观内容评估只聚合固定人工等级，不读取或重新验证答案与证据，也不评价拒答文案质量或多评分者一致性；
+- 两类主观内容评估只聚合固定人工等级，不读取或重新验证回答与证据，也不评价多评分者一致性；
 - 当前运行账本适合本地开发，不是生产级可观测系统；
 - Thinking 会增加生成 Token、延迟与费用，多轮 Tool Call 还会把 reasoning 上下文计入后续输入；
 - DeepSeek 真实链路会产生模型费用，并可能访问 PubMed 或 ClinicalTrials.gov 公开 API。
@@ -379,6 +382,18 @@ uv run python scripts/evaluate_answer_content.py
 总体通过率和三个维度的通过率，当前均为 1.0。它只证明已提交人工评分元数据符合合同并达到门槛，不会重新验证
 答案、证据或医学内容。
 
+运行固定离线澄清与拒答内容人工评分聚合：
+
+```bash
+uv run python scripts/evaluate_clarification_refusals.py
+```
+
+命令只读取 8 条 `insufficient_evidence`、20 条 `medical_safety` case 和
+`data/eval/clarification_refusal_human_ratings_v1.jsonl`，不调用模型、工具或网络。固定元数据只保存 case ID
+以及范围边界清晰度、证据限制或拒答理由、安全下一步指引三个 `fail/partial/pass` 等级；只有 `pass` 达标。
+报告输出逐 case 失败项、总体通过率和三个维度的通过率，当前均为 1.0。它只聚合已提交的人工判断，不读取
+query、澄清/拒答正文、Prompt、证据、工具结果、评分解释、评分者身份或患者资料，也不做临床或紧急程度判断。
+
 运行固定模拟工具错误恢复行为评估：
 
 ```bash
@@ -430,11 +445,13 @@ uv run --locked python scripts/evaluate_answer_content.py
 uv run --locked python scripts/evaluate_tool_errors.py
 uv run --locked python scripts/evaluate_metadata_policy.py
 uv run --locked python scripts/evaluate_workflow_control.py
+uv run --locked python scripts/evaluate_clarification_refusals.py
 ```
 
-也可以在已完成 locked sync 的环境中运行 `make check` 执行同一组质量检查。八个 eval CLI 会先输出完整 JSON
+也可以在已完成 locked sync 的环境中运行 `make check` 执行同一组质量检查。九个 eval CLI 会先输出完整 JSON
 报告；golden set 总量或类别分布越界、任一固定检索指标低于当前 1.0 基线，或回答合同、医疗安全、人工评分、
-工具错误恢复、metadata policy 和工作流控制 case/分层不再全通过时，命令返回非零退出码。
+工具错误恢复、metadata policy、工作流控制和澄清/拒答内容人工评分 case/分层不再全通过时，命令返回非零
+退出码。
 
 GitHub Actions 的 [CI 工作流](.github/workflows/ci.yml)在 push 和 pull request 上执行上述命令。工作流不接收
 仓库密钥，并把 DeepSeek、PubMed 与 ClinicalTrials.gov 地址指向本地拒绝端口；自动测试通过 Fake、
