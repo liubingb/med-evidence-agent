@@ -49,29 +49,5 @@ jobs:
       - name: Run tests
         run: uv run --locked pytest
 
-      - name: Evaluate golden set coverage
-        run: uv run --locked python scripts/evaluate_golden_set.py
-
-      - name: Evaluate retrieval
-        run: uv run --locked python scripts/evaluate_retrieval.py
-
-      - name: Evaluate answer contracts
-        run: uv run --locked python scripts/evaluate_answers.py
-
-      - name: Evaluate medical safety
-        run: uv run --locked python scripts/evaluate_medical_safety.py
-
-      - name: Evaluate answer content ratings
-        run: uv run --locked python scripts/evaluate_answer_content.py
-
-      - name: Evaluate tool error recovery
-        run: uv run --locked python scripts/evaluate_tool_errors.py
-
-      - name: Evaluate metadata policy
-        run: uv run --locked python scripts/evaluate_metadata_policy.py
-
-      - name: Evaluate workflow control
-        run: uv run --locked python scripts/evaluate_workflow_control.py
-
-      - name: Evaluate clarification and refusal content ratings
-        run: uv run --locked python scripts/evaluate_clarification_refusals.py
+      - name: Evaluate deterministic quality suite
+        run: uv run --locked python scripts/evaluate_suite.py

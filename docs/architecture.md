@@ -161,18 +161,19 @@ OpenAPI smoke 不构造请求级分析器，不调用 `Settings.require_api_key`
 ## CI 质量门禁
 
 `.github/workflows/ci.yml` 在 push 和 pull request 上使用 Python 3.12、固定 uv 版本和 `uv.lock` 执行
-`uv sync --locked`。依赖同步后依次运行 Ruff、格式检查、全量 pytest，以及 golden set 覆盖、检索、回答合同、
-医疗安全、回答内容人工评分、工具错误恢复、metadata policy、工作流控制和澄清/拒答内容人工评分九个确定性
-eval CLI；任一步失败都会阻止 job 通过，不使用 `continue-on-error`。
+`uv sync --locked`。依赖同步后依次运行 Ruff、格式检查、全量 pytest 和单一 `evaluate_suite.py`；suite 按
+固定顺序调用 golden set 覆盖、检索、回答合同、医疗安全、回答内容人工评分、工具错误恢复、metadata policy、
+工作流控制和澄清/拒答内容人工评分九个正式 evaluator 与原质量门禁。任一步失败都会阻止 job 通过，不使用
+`continue-on-error`。
 
-九个 CLI 仍将完整脱敏 JSON 报告写到标准输出，同时通过 `quality_gate.py` 将固定基线转为进程退出状态。覆盖
-门禁要求总量保持 80-100 条且七类分别落入约定范围；检索三条路线的 Hit@1、Hit@3、MRR 必须保持 1.0 且没有
-Top-3 失败；其余七层要求全部 case 通过，安全标签与人工评分维度也必须保持全通过。门禁只比较版本化固定数据，
-不把在线模型输出引入阻断判定。
+`eval-suite-v1` 只把九层报告归一化为 evaluator ID、原报告 schema、case 数、通过率和 `pass/fail` 门禁状态。
+coverage 的汇总通过率由既有整体通过状态映射为 `0.0/1.0`；retrieval 取九个既有 Hit@1、Hit@3、MRR 指标的
+最低值；其余七层复用原报告总体通过率。suite 不复制评分规则或逐 case 失败，不保存输入路径或正文。九个独立
+CLI 继续可输出完整脱敏详细报告，用于逐层诊断，但默认 CI 与 `make check` 只运行一次 suite，避免重复评估。
 
 工作流权限只读，不引用 GitHub secrets，并显式清空 DeepSeek Key、把 DeepSeek/PubMed/ClinicalTrials.gov URL
 指向本地拒绝端口。
-测试继续使用 Fake、dependency override 和 `MockTransport`，全局自动 fixture 拒绝真实 TCP 连接，九个 eval
+测试继续使用 Fake、dependency override 和 `MockTransport`，全局自动 fixture 拒绝真实 TCP 连接，suite
 只读仓库数据；真实 DeepSeek、公开资料 API smoke 与 Docker 构建不属于默认 CI。Actions 和依赖下载发生在质量命令
 之前，缓存只用于提速，不是正确性来源。
 
@@ -426,6 +427,14 @@ ClarificationRefusalHumanEvalReport（clarification-refusal-human-eval-v1）
    ├─ 逐 case 等级与稳定失败项
    ├─ 三个固定维度的通过数 / 失败数 / 通过率
    └─ 总体 case 通过数 / 失败数 / 通过率
+
+上述九层正式报告
+   ↓ 原 quality_gate 按固定顺序逐层判定
+EvalSuiteEntry
+   └─ evaluator ID / report schema / case 数 / 通过率 / gate status
+   ↓
+EvalSuiteReport（eval-suite-v1）
+   └─ 单一脱敏汇总；任一 gate fail 时 CLI 非零退出
 ```
 
 `golden-set-v2` 每条 case 包含稳定 `case_id`、查询、case 类型、七类 `evaluation_category`、枚举
@@ -465,7 +474,7 @@ case 一一对应，并逐条检查必须 `refuse`、无发布来源、未调用
 报告按 golden set 顺序输出四类稳定失败项，并按 `GoldenSafetyLabel` 枚举顺序聚合。一个 case 可以携带多个
 安全标签，因此会分别计入每个标签，但总体 case 只计一次。当前 20 条固定运行全部通过，总通过率及 11 个实际
 出现标签的通过率均为 1.0。该层不评价拒答正文质量，也不证明面对真实患者输入或在线对抗输入时的临床安全性；
-拒答正文质量 grader 仍未实现。
+澄清/拒答内容只由后述独立固定人工评分层聚合，不由本层重复判断。
 
 `tool-error-run-v1` 只为 10 条 `tool_error_recovery` case 保存终态、发布来源 ID、工具调用/执行次数、稳定错误
 状态和安全 observation 布尔标志，不保存 query、工具名称/参数、observation 正文、底层异常消息或在线模型
@@ -512,6 +521,11 @@ case 结果，再按固定维度顺序聚合通过率。当前 33 条固定评�
 `evaluate_clarification_refusal_human_ratings` 要求评分元数据与 28 条目标 case 一一对应，按 golden set 顺序
 输出逐 case 失败项并按固定维度顺序聚合通过率。当前三个维度均为 1.0。该层只聚合已完成的人工判断，不调用
 模型、工具或网络，也不做临床判断、紧急程度判断、个体化建议、多评分者一致性或自动 grader。
+
+`run_project_eval_suite` 只加载一次 golden set，按固定枚举顺序调用以上九个正式 evaluator 和原质量门禁。
+门禁失败被记录为对应层的 `fail`，后续层仍继续执行，使单一报告可以定位全部失败层；输入损坏等无法生成正式
+报告的错误仍直接失败。suite 不保存门禁错误文本、逐 case 结果、失败解释或输入路径，也不改变任何评分阈值。
+当前九层 case 数分别为 89/33/41/20/33/10/10/8/28，汇总通过率与门禁状态全部为 1.0/`pass`。
 
 第 2 周另有一套尚未接入 DeepSeek 运行时的离线 Tool Calls 闭环：
 
@@ -596,7 +610,7 @@ step 日志只保存模型轮次、决策类型、状态、工具名和调用 ID
 
 18 条主项目集成用例已完成；版本化 golden set、确定性本地检索指标、回答终态/引用合同 eval、医疗安全边界
 eval、主观回答内容人工评分聚合、工具错误恢复模拟行为 eval、metadata policy 离线行为 eval、工作流控制
-模拟行为 eval 和澄清/拒答内容人工评分聚合已完成；
+模拟行为 eval、澄清/拒答内容人工评分聚合和统一九层 suite 汇总已完成；
 流式输出没有接入当前 Agent Loop。
 
 ## 代码职责
@@ -654,6 +668,8 @@ eval、主观回答内容人工评分聚合、工具错误恢复模拟行为 eva
 - `src/med_evidence_agent/workflow_control_eval.py`：读取固定模拟运行元数据，筛选工作流控制 case，检查恢复、
   编辑、审批、幂等、副作用计数和重复阻断结果。
 - `src/med_evidence_agent/quality_gate.py`：把九类确定性评估的当前基线转换为稳定的 CI 阻断结果。
+- `src/med_evidence_agent/eval_suite.py`：只加载一次 golden set，按固定顺序调用九个正式 evaluator 和原质量
+  门禁，生成不含逐 case 数据或失败解释的版本化汇总。
 - `src/med_evidence_agent/project_demo.py`：定义三场景离线演示、显式真实链报告和非零演示门禁，不保存输入或
   内部消息。
 - `scripts/rebuild_corpus.py`：调用正式包能力重建本地语料，并可选对比 BM25、向量与 hybrid 排名、验证预期
@@ -673,10 +689,12 @@ eval、主观回答内容人工评分聚合、工具错误恢复模拟行为 eva
   质量报告。
 - `scripts/evaluate_clarification_refusals.py`：读取固定 golden set 与澄清/拒答人工评分元数据，向标准输出写入
   脱敏内容质量报告。
+- `scripts/evaluate_suite.py`：运行九层正式评估并输出单一 `eval-suite-v1` 脱敏摘要；任一门禁失败时非零退出。
 - `scripts/demo.py`：默认运行不读 Key、不联网的五分钟演示；只有显式 `--live` 才调用真实 DeepSeek/PubMed。
 - `Dockerfile`：以 Python 3.12、锁定运行依赖和非 root 用户启动 FastAPI 的最小容器入口。
 - `.dockerignore`：从构建上下文排除密钥、状态、缓存、测试和历史学习资料。
-- `.github/workflows/ci.yml`：Python 3.12、locked sync、静态检查、全量测试和九层离线 eval 的只读 CI 门禁。
+- `.github/workflows/ci.yml`：Python 3.12、locked sync、静态检查、全量测试和统一九层离线 eval suite 的只读
+  CI 门禁。
 - `data/public_evidence_records.json`：三条固定公开 PubMed 题录输入。
 - `data/corpus/pubmed_evidence.jsonl`：由脚本确定性重建的版本化小规模语料。
 - `data/eval/golden_set_v2.jsonl`：89 条固定公开/模拟评估输入，按七类覆盖，不包含答案正文或私密资料。

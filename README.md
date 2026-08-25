@@ -74,6 +74,8 @@
 - 版本化 `clarification-refusal-human-rating-v1` 固定离线人工评分元数据和确定性
   `clarification-refusal-human-eval-v1`；
 - 范围边界清晰度、证据限制或拒答理由、安全下一步指引的逐 case 失败项与分维度通过率；
+- 版本化 `eval-suite-v1` 项目级汇总，以固定顺序统一输出九层 evaluator 的 schema、case 数、通过率和门禁
+  状态；
 - 答案引用必须来自本次可信工具 observation；
 - `/analyze` 与 `/analyze/online` 在 `source_ids` 之外返回最终引用文献的 `sources`，包含公开标题、可点击 URL、
   发布日期和来源类型；
@@ -430,6 +432,17 @@ uv run python scripts/evaluate_workflow_control.py
 恢复前生效、待审批/已拒绝结果零发布，以及相同幂等请求、工具调用或审批事件最多提交一次。当前 8 条 case
 全部通过；该结果不代表真实持久化、checkpoint、人工审批或自动重试能力已经实现。
 
+运行单一项目级确定性评估汇总：
+
+```bash
+uv run python scripts/evaluate_suite.py
+```
+
+`eval-suite-v1` 按上述固定顺序调用九个正式 evaluator 和既有质量门禁；每层只输出 evaluator ID、原报告
+schema、评估 case 数、通过率和 `pass/fail` 门禁状态，任一层失败时命令返回非零。coverage 层以既有报告的
+整体通过状态归一化为 `0.0/1.0`，retrieval 层取九个既有 Hit@1/Hit@3/MRR 指标的最低值，其余层复用原报告
+总体通过率。suite 不保存逐 case 结果或失败解释；九个独立 CLI 继续保留，用于需要详细报告时的逐层诊断。
+
 ## 测试与质量检查
 
 ```bash
@@ -437,21 +450,13 @@ uv sync --locked
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked pytest
-uv run --locked python scripts/evaluate_golden_set.py
-uv run --locked python scripts/evaluate_retrieval.py
-uv run --locked python scripts/evaluate_answers.py
-uv run --locked python scripts/evaluate_medical_safety.py
-uv run --locked python scripts/evaluate_answer_content.py
-uv run --locked python scripts/evaluate_tool_errors.py
-uv run --locked python scripts/evaluate_metadata_policy.py
-uv run --locked python scripts/evaluate_workflow_control.py
-uv run --locked python scripts/evaluate_clarification_refusals.py
+uv run --locked python scripts/evaluate_suite.py
 ```
 
-也可以在已完成 locked sync 的环境中运行 `make check` 执行同一组质量检查。九个 eval CLI 会先输出完整 JSON
-报告；golden set 总量或类别分布越界、任一固定检索指标低于当前 1.0 基线，或回答合同、医疗安全、人工评分、
+也可以在已完成 locked sync 的环境中运行 `make check` 执行同一组质量检查。suite CLI 会输出单一脱敏 JSON
+汇总；golden set 总量或类别分布越界、任一固定检索指标低于当前 1.0 基线，或回答合同、医疗安全、人工评分、
 工具错误恢复、metadata policy、工作流控制和澄清/拒答内容人工评分 case/分层不再全通过时，命令返回非零
-退出码。
+退出码。九层既有评分规则和固定输入保持不变。
 
 GitHub Actions 的 [CI 工作流](.github/workflows/ci.yml)在 push 和 pull request 上执行上述命令。工作流不接收
 仓库密钥，并把 DeepSeek、PubMed 与 ClinicalTrials.gov 地址指向本地拒绝端口；自动测试通过 Fake、

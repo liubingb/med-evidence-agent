@@ -1,6 +1,6 @@
 # 项目状态
 
-最后更新：2026-08-19
+最后更新：2026-08-25
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
@@ -12,7 +12,8 @@
   strict 本地工具、共享 PubMed E-utilities 的进程内异步 FIFO 限速、
   89 条七类分布的版本化项目级 golden set、确定性覆盖分布 eval、
   本地检索 eval、回答终态与引用合同 eval、医疗安全边界 eval、主观回答内容人工评分聚合、工具错误恢复
-  模拟行为 eval、metadata policy 离线行为 eval、工作流控制模拟行为 eval、澄清/拒答内容人工评分聚合，以及
+  模拟行为 eval、metadata policy 离线行为 eval、工作流控制模拟行为 eval、澄清/拒答内容人工评分聚合、
+  单一版本化九层 eval suite，以及
   FastAPI lifespan 共享运行资源、DeepSeek strict `finalize_analysis` 终态、最终引用来源的标题/公开 URL
   详情、受控 `/analyze/online` 请求级 PubMed Online RAG 路径、两个 Agent 入口的模型前保守医学范围门和
   固定任务角色/默认回复策略、预算账本读取或已确认 usage 追加失败时的 lifespan fail-closed、无 usage
@@ -21,9 +22,10 @@
   AgentRun 摘要失败隔离、
   Python 3.12 + uv.lock 的非 root Docker 入口、默认离线 CI 质量门禁和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-EVAL-005`，`golden-set-v2` 的 8 条证据不足和 20 条医疗安全 case 已接入固定人工
-  等级、确定性澄清/拒答内容报告、质量门禁、CLI 与 CI。
-- 当前目标：把九个独立离线 eval 的版本、输入计数、通过率和门禁状态汇总为单一确定性 suite 报告。
+- 最近完成任务：`POST-MVP-EVAL-006`，九个确定性 evaluator 与原质量门禁已接入固定顺序的
+  `eval-suite-v1` 单一汇总、CLI、Makefile 与 CI。
+- 当前目标：把已在本地验收的锁定 Docker 构建、无 Key 启动和 OpenAPI/非 root/语料/零账本 smoke 接入默认
+  GitHub Actions，关闭镜像只靠手工验收的缺口。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
@@ -67,12 +69,13 @@
   故障、单次调用/记录、零重试/补写和 API 脱敏已离线验收；同步 `/structure` 合同错误携带合法 usage 时的
   错误记录故障、单次调用/记录、零重试/补写和稳定 503 脱敏已离线验收；两个 Agent API 的已确认 usage
   持久化失败 503、输入脱敏，以及其他模型错误的 502/504 映射已用 dependency override 验收；Ruff、格式
-  检查和全量 590 项测试通过；Docker
+  检查和全量 598 项测试通过；九层 `eval-suite-v1` 按固定顺序输出 89/33/41/20/33/10/10/8/28 个 case，
+  原报告 schema、通过率和门禁状态全部为预期值，且单层门禁失败会被汇总并使 CLI 非零退出；Docker
   locked build
   成功，最终容器 OpenAPI
   返回 HTTP 200，进程 UID/GID 为
-  `10001:10001`，固定公开语料存在且 smoke 未生成运行账本；CI 工作流合同、Ruff、格式、全量测试和九个
-  阻断型 eval CLI 已在本地通过；默认五分钟演示三个场景全部通过，成功链经一次正式本地工具和两次有界决策
+  `10001:10001`，固定公开语料存在且 smoke 未生成运行账本；CI 工作流合同、Ruff、格式、全量测试和统一九层
+  阻断型 eval suite 已在本地通过；默认五分钟演示三个场景全部通过，成功链经一次正式本地工具和两次有界决策
   发布 `PMID-30553010`，证据不足链无来源澄清，安全链模型/工具计数均为 0；真实 `deepseek-v4-pro` +
   PubMed 演示以 3 次模型决策、2 次工具执行发布 10 个已观察 PMID，`project-live-demo-v1` 通过；尚待提交后由
   GitHub Actions 产生本次远端运行结果。
@@ -473,6 +476,13 @@
   患者资料，不调用模型、工具或网络；质量门禁、CLI、Makefile 与 CI 已接入。已记录
   [澄清与拒答内容人工评分决策](decisions/0046-add-deterministic-clarification-refusal-content-eval.md)；Ruff、
   格式检查、全量 590 项测试及九个 eval CLI 通过。
+- 已完成 `POST-MVP-EVAL-006`：新增 `eval-suite-v1` 项目级汇总，单次加载 golden set 后按固定顺序调用九个
+  正式 evaluator 和原质量门禁；每层只输出 evaluator ID、原报告 schema、case 数、通过率和 `pass/fail`
+  门禁状态。单层门禁回退会继续执行后续层并使 CLI 非零退出；输入损坏仍直接失败。默认 `make check` 与 CI
+  改为只运行一次 suite，九个独立详细 CLI 保留用于诊断。suite 不修改评分规则或固定输入，不保存逐 case
+  数据、失败解释、输入路径或任何正文，也不调用模型、工具或网络。已记录
+  [统一确定性 eval suite 决策](decisions/0047-aggregate-deterministic-eval-suite.md)；Ruff、格式检查、全量
+  598 项测试及统一九层 suite 通过。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -483,19 +493,19 @@
 
 ## 尚未完成
 
-- 九个确定性 eval 已分别进入质量门禁，但当前只有独立 CLI 输出，没有一个固定顺序、版本化且可机器读取的
-  suite 汇总报告来统一展示各层 schema、输入计数、通过率和门禁状态。
+- Docker 锁定构建、无 Key 启动、OpenAPI、非 root 身份、固定语料和零账本副作用已在本地验收，但默认 CI
+  仍不构建或 smoke 镜像，镜像回退只能依赖手工发现。
 
 ## 下一次会话建议
 
-任务编号：`POST-MVP-EVAL-006`
+任务编号：`POST-MVP-OPS-019`
 
-唯一下一步：为现有九个确定性 eval 新增单一、版本化的项目级 suite 汇总报告与 CLI；按固定顺序调用正式包中的
-现有 evaluator 和质量门禁，只输出 evaluator ID、报告 schema 版本、评估 case 数、通过率和门禁状态，并在
-任一层回退时返回非零退出码，再把 suite CLI、测试、Makefile、CI 与文档接入主项目。本任务不修改九层既有
-评分规则或固定输入，不重复实现 evaluator，不调用模型、工具或网络，不保存 query、答案、澄清/拒答、Prompt、
-证据、工具结果、底层消息、评分解释、评分者身份或患者资料，不引入自动 grader、MCP、编排系统或新的 Agent
-框架。
+唯一下一步：把现有锁定 Dockerfile 的构建和无 Key 容器 smoke 接入默认 GitHub Actions；使用唯一固定镜像
+标签构建后启动临时容器，以有界轮询验证 `/openapi.json` 返回 HTTP 200、进程 UID/GID 为 `10001:10001`、
+提交的固定公开语料存在且 smoke 不生成运行账本，并确保成功或失败都清理容器，再补齐可本地复用的项目级
+smoke 脚本、CI/脚本合同测试与文档。本任务不调用 DeepSeek、PubMed、ClinicalTrials.gov 或其他运行时网络，
+不读取 Key、不发送分析请求、不发布镜像、不接入 registry、不生成 SBOM/签名、不做多架构构建、Compose、
+云部署、Kubernetes、MCP、编排系统或新的 Agent 框架。
 
 ## 已知风险与阻塞
 
