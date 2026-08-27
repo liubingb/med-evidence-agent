@@ -90,7 +90,8 @@
 - [x] 单一版本化项目级 eval suite，按固定顺序调用九个正式 evaluator 与质量门禁，只汇总 schema、case 数、
   通过率和门禁状态；
 - [x] Python 3.12、`uv.lock`、非 root 用户和最小运行上下文的 Docker 入口；
-- [x] 默认离线的 GitHub Actions CI，执行 locked sync、Ruff、格式、全量测试和统一九层确定性 eval suite；
+- [x] 默认 GitHub Actions CI，执行 locked sync、Ruff、格式、全量测试、统一九层确定性 eval suite，以及
+  固定标签、无密钥、无运行时网络的 locked Docker build/OpenAPI/非 root/语料/零账本 smoke；
 - [x] 默认离线的 5 分钟项目演示，以正式 Loop/工具/检索服务展示成功、证据不足和医疗安全三条路径，并提供
   显式真实 DeepSeek + PubMed 验收入口。
 

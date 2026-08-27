@@ -1,0 +1,231 @@
+import json
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from med_evidence_agent.container_smoke import (
+    CONTAINER_CORPUS_PATH,
+    CONTAINER_RUN_LEDGER_PATH,
+    CONTAINER_SMOKE_IMAGE_TAG,
+    CommandResult,
+    ContainerSmokeConfig,
+    ContainerSmokeError,
+    ContainerSmokeReport,
+    run_container_smoke,
+)
+from scripts import smoke_container
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+CONTAINER_NAME = "med-evidence-agent-smoke-test"
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.current = 0.0
+
+    def monotonic(self) -> float:
+        return self.current
+
+    def sleep(self, seconds: float) -> None:
+        self.current += seconds
+
+
+class SuccessfulRunner:
+    def __init__(self, *, uid: str = "10001", gid: str = "10001") -> None:
+        self.commands: list[tuple[str, ...]] = []
+        self.probe_attempts = 0
+        self.uid = uid
+        self.gid = gid
+
+    def __call__(self, command: Sequence[str], timeout_seconds: float) -> CommandResult:
+        del timeout_seconds
+        normalized = tuple(command)
+        self.commands.append(normalized)
+        if normalized[-2:] == ("id", "-u"):
+            return CommandResult(returncode=0, stdout=f"{self.uid}\n")
+        if normalized[-2:] == ("id", "-g"):
+            return CommandResult(returncode=0, stdout=f"{self.gid}\n")
+        if normalized[:3] == ("docker", "exec", CONTAINER_NAME) and "python" in normalized:
+            self.probe_attempts += 1
+            if self.probe_attempts == 1:
+                return CommandResult(returncode=1)
+            return CommandResult(returncode=0, stdout="200\n")
+        return CommandResult(returncode=0)
+
+
+def _run_with(runner, *, clock: FakeClock | None = None, timeout: float = 2.0):
+    active_clock = clock or FakeClock()
+    return run_container_smoke(
+        ContainerSmokeConfig(
+            project_root=PROJECT_ROOT,
+            startup_timeout_seconds=timeout,
+            poll_interval_seconds=0.25,
+        ),
+        runner=runner,
+        monotonic=active_clock.monotonic,
+        sleep=active_clock.sleep,
+        container_name_factory=lambda: CONTAINER_NAME,
+    )
+
+
+def test_container_smoke_builds_fixed_image_and_checks_isolated_runtime() -> None:
+    runner = SuccessfulRunner()
+
+    report = _run_with(runner)
+
+    assert report == ContainerSmokeReport()
+    build_command = runner.commands[0]
+    run_command = runner.commands[1]
+    assert build_command[:4] == ("docker", "build", "--tag", CONTAINER_SMOKE_IMAGE_TAG)
+    assert build_command.count(CONTAINER_SMOKE_IMAGE_TAG) == 1
+    assert run_command[0:3] == ("docker", "run", "--detach")
+    assert run_command[-1] == CONTAINER_SMOKE_IMAGE_TAG
+    assert ("--network", "none") == run_command[
+        run_command.index("--network") : run_command.index("--network") + 2
+    ]
+    assert "DEEPSEEK_API_KEY=" in run_command
+    assert "--env-file" not in run_command
+    assert all("/analyze" not in item for command in runner.commands for item in command)
+
+    ledger_checks = [
+        command
+        for command in runner.commands
+        if command[-4:] == ("test", "!", "-e", CONTAINER_RUN_LEDGER_PATH)
+    ]
+    assert len(ledger_checks) == 2
+    assert any(command[-3:] == ("test", "-s", CONTAINER_CORPUS_PATH) for command in runner.commands)
+    assert runner.probe_attempts == 2
+    assert runner.commands[-1] == ("docker", "rm", "--force", CONTAINER_NAME)
+
+    payload = report.model_dump(mode="json")
+    assert payload == {
+        "schema_version": "container-smoke-v1",
+        "image_tag": "med-evidence-agent:ci-smoke",
+        "network_mode": "none",
+        "openapi_status": 200,
+        "runtime_uid": 10001,
+        "runtime_gid": 10001,
+        "corpus_present": True,
+        "run_ledger_absent": True,
+        "passed": True,
+    }
+    serialized = report.model_dump_json()
+    assert CONTAINER_NAME not in serialized
+    assert str(PROJECT_ROOT) not in serialized
+    assert "api_key" not in serialized.lower()
+
+
+def test_container_smoke_cleans_up_after_identity_failure() -> None:
+    runner = SuccessfulRunner(uid="0", gid="0")
+
+    with pytest.raises(ContainerSmokeError) as caught:
+        _run_with(runner)
+
+    assert caught.value.stage == "runtime_identity_mismatch"
+    assert runner.commands[-1] == ("docker", "rm", "--force", CONTAINER_NAME)
+    assert all(CONTAINER_CORPUS_PATH not in command for command in runner.commands)
+
+
+def test_container_smoke_attempts_cleanup_when_container_start_fails() -> None:
+    class StartFailureRunner(SuccessfulRunner):
+        def __call__(self, command: Sequence[str], timeout_seconds: float) -> CommandResult:
+            normalized = tuple(command)
+            if normalized[:3] == ("docker", "run", "--detach"):
+                self.commands.append(normalized)
+                return CommandResult(returncode=1)
+            if normalized == ("docker", "rm", "--force", CONTAINER_NAME):
+                self.commands.append(normalized)
+                return CommandResult(returncode=1)
+            return super().__call__(command, timeout_seconds)
+
+    runner = StartFailureRunner()
+
+    with pytest.raises(ContainerSmokeError) as caught:
+        _run_with(runner)
+
+    assert caught.value.stage == "container_start_failed"
+    assert runner.commands[-1] == ("docker", "rm", "--force", CONTAINER_NAME)
+
+
+def test_container_smoke_openapi_poll_is_bounded_and_cleans_up() -> None:
+    clock = FakeClock()
+
+    class NeverReadyRunner(SuccessfulRunner):
+        def __call__(self, command: Sequence[str], timeout_seconds: float) -> CommandResult:
+            normalized = tuple(command)
+            if normalized[:3] == ("docker", "exec", CONTAINER_NAME) and "python" in normalized:
+                self.commands.append(normalized)
+                self.probe_attempts += 1
+                return CommandResult(returncode=1)
+            return super().__call__(command, timeout_seconds)
+
+    runner = NeverReadyRunner()
+
+    with pytest.raises(ContainerSmokeError) as caught:
+        _run_with(runner, clock=clock, timeout=1.0)
+
+    assert caught.value.stage == "openapi_startup_timeout"
+    assert clock.current == 1.0
+    assert runner.probe_attempts == 4
+    assert runner.commands[-1] == ("docker", "rm", "--force", CONTAINER_NAME)
+
+
+def test_container_smoke_reports_cleanup_failure() -> None:
+    class CleanupFailureRunner(SuccessfulRunner):
+        def __call__(self, command: Sequence[str], timeout_seconds: float) -> CommandResult:
+            result = super().__call__(command, timeout_seconds)
+            if tuple(command) == ("docker", "rm", "--force", CONTAINER_NAME):
+                return CommandResult(returncode=1)
+            return result
+
+    with pytest.raises(ContainerSmokeError) as caught:
+        _run_with(CleanupFailureRunner())
+
+    assert caught.value.stage == "container_cleanup_failed"
+
+
+def test_container_smoke_config_rejects_unbounded_timeouts() -> None:
+    with pytest.raises(ValidationError):
+        ContainerSmokeConfig(project_root=PROJECT_ROOT, startup_timeout_seconds=0)
+    with pytest.raises(ValidationError):
+        ContainerSmokeConfig(project_root=PROJECT_ROOT, startup_timeout_seconds=121)
+    with pytest.raises(ValidationError):
+        ContainerSmokeConfig(project_root=PROJECT_ROOT, build_timeout_seconds=901)
+    with pytest.raises(ValidationError):
+        ContainerSmokeConfig(project_root=PROJECT_ROOT, image_tag="mutable")
+
+
+def test_container_smoke_cli_prints_report_and_returns_zero(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    monkeypatch.setattr(
+        smoke_container,
+        "run_container_smoke",
+        lambda _config: ContainerSmokeReport(),
+    )
+
+    assert smoke_container.main(["--project-root", str(PROJECT_ROOT)]) == 0
+
+    assert json.loads(capsys.readouterr().out) == ContainerSmokeReport().model_dump(mode="json")
+
+
+def test_container_smoke_cli_prints_stable_failure_and_returns_nonzero(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    def fail(_config):
+        raise ContainerSmokeError("image_build_failed")
+
+    monkeypatch.setattr(smoke_container, "run_container_smoke", fail)
+
+    assert smoke_container.main([]) == 1
+
+    assert json.loads(capsys.readouterr().out) == {
+        "schema_version": "container-smoke-v1",
+        "status": "container_smoke_failed",
+        "error_type": "ContainerSmokeError",
+        "stage": "image_build_failed",
+    }

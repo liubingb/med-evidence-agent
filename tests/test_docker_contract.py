@@ -1,6 +1,7 @@
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+MAKEFILE_PATH = PROJECT_ROOT / "Makefile"
 
 
 def _dockerfile() -> str:
@@ -41,8 +42,11 @@ def test_dockerfile_runs_fastapi_as_non_root_with_runtime_data() -> None:
 
     assert "COPY src ./src" in dockerfile
     assert (
-        "COPY data/corpus/pubmed_evidence.jsonl ./data/corpus/pubmed_evidence.jsonl" in dockerfile
+        "COPY --chown=10001:10001 data/corpus/pubmed_evidence.jsonl "
+        "./data/corpus/pubmed_evidence.jsonl" in dockerfile
     )
+    assert "chmod 0555 /app/data /app/data/corpus" in dockerfile
+    assert "chmod 0444 /app/data/corpus/pubmed_evidence.jsonl" in dockerfile
     assert "DEEPSEEK_RUN_LOG_PATH=/app/runtime/runs.jsonl" in dockerfile
     assert "LOCAL_EVIDENCE_CORPUS_PATH=/app/data/corpus/pubmed_evidence.jsonl" in dockerfile
     assert "USER 10001:10001" in dockerfile
@@ -72,3 +76,11 @@ def test_dockerignore_excludes_secrets_state_caches_and_historical_materials() -
         "study_materials",
         "docs/learning-log",
     } <= patterns
+
+
+def test_makefile_exposes_explicit_container_smoke_target() -> None:
+    makefile = MAKEFILE_PATH.read_text(encoding="utf-8")
+
+    assert "container-smoke:" in makefile
+    assert "uv run --locked python scripts/smoke_container.py" in makefile
+    assert makefile.index("container-smoke:") < makefile.index("test:")

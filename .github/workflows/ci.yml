@@ -51,3 +51,6 @@ jobs:
 
       - name: Evaluate deterministic quality suite
         run: uv run --locked python scripts/evaluate_suite.py
+
+      - name: Build and smoke locked container
+        run: uv run --locked python scripts/smoke_container.py

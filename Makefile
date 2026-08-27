@@ -1,4 +1,4 @@
-.PHONY: setup run demo test lint format check
+.PHONY: setup run demo container-smoke test lint format check
 
 setup:
 	uv sync --locked
@@ -8,6 +8,9 @@ run:
 
 demo:
 	uv run --locked python scripts/demo.py
+
+container-smoke:
+	uv run --locked python scripts/smoke_container.py
 
 test:
 	uv run pytest

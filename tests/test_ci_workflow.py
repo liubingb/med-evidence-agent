@@ -33,7 +33,7 @@ def test_ci_pins_python_uv_and_syncs_from_the_lockfile() -> None:
     assert "run: uv sync --locked" in workflow
 
 
-def test_ci_runs_suite_quality_gate_after_tests_without_ignoring_failures() -> None:
+def test_ci_runs_quality_and_container_gates_in_order_without_ignoring_failures() -> None:
     workflow = _workflow()
     commands = [
         "uv sync --locked",
@@ -41,9 +41,20 @@ def test_ci_runs_suite_quality_gate_after_tests_without_ignoring_failures() -> N
         "uv run --locked ruff format --check .",
         "uv run --locked pytest",
         "uv run --locked python scripts/evaluate_suite.py",
+        "uv run --locked python scripts/smoke_container.py",
     ]
 
     positions = [workflow.index(command) for command in commands]
     assert positions == sorted(positions)
     assert "continue-on-error" not in workflow
     assert workflow.count("scripts/evaluate_") == 1
+
+
+def test_ci_container_smoke_uses_the_project_entrypoint_without_secrets() -> None:
+    workflow = _workflow()
+
+    assert "Build and smoke locked container" in workflow
+    assert workflow.count("scripts/smoke_container.py") == 1
+    assert "docker build" not in workflow
+    assert "docker run" not in workflow
+    assert "--env-file" not in workflow

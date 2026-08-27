@@ -24,8 +24,10 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 COPY README.md ./
 COPY src ./src
-COPY data/corpus/pubmed_evidence.jsonl ./data/corpus/pubmed_evidence.jsonl
-RUN uv sync --locked --no-dev --no-editable
+COPY --chown=10001:10001 data/corpus/pubmed_evidence.jsonl ./data/corpus/pubmed_evidence.jsonl
+RUN chmod 0555 /app/data /app/data/corpus \
+    && chmod 0444 /app/data/corpus/pubmed_evidence.jsonl \
+    && uv sync --locked --no-dev --no-editable
 
 USER 10001:10001
 
