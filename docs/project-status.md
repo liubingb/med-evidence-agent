@@ -1,6 +1,6 @@
 # 项目状态
 
-最后更新：2026-08-27
+最后更新：2026-08-28
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
@@ -20,13 +20,12 @@
   模型错误记录、异步与兼容同步入口的预算拒绝记录、兼容同步入口的无 usage 模型错误记录、成功 usage
   记录失败、合同错误已确认 usage 记录失败及最终
   AgentRun 摘要失败隔离、
-  Python 3.12 + uv.lock 的非 root Docker 入口、默认离线质量门禁、无密钥无运行时网络的容器 CI smoke 和
-  五分钟三场景演示已进入主项目。
+  Python 3.12 + uv.lock 的非 root Docker 入口、默认离线质量门禁、带版本化运行镜像内容审计的无密钥无
+  运行时网络容器 CI smoke 和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-OPS-019`，固定标签的 locked Docker build 与无密钥、无运行时网络的 OpenAPI/
-  非 root/语料/零账本 smoke 已通过项目级入口接入默认 GitHub Actions。
-- 当前目标：在现有单次构建与容器生命周期内增加运行镜像内容审计，动态阻断开发依赖、密钥、状态、测试和
-  历史资料进入最终镜像。
+- 最近完成任务：`POST-MVP-OPS-020`，现有 locked Docker smoke 已在同一次构建和同一个容器内增加
+  `runtime-image-content-v1` 固定审计，动态阻断开发依赖、密钥、状态、测试、历史资料和缓存进入最终镜像。
+- 当前目标：为容器增加显式、无副作用的就绪合同，不再把 OpenAPI schema 作为唯一启动就绪信号。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
@@ -70,15 +69,16 @@
   故障、单次调用/记录、零重试/补写和 API 脱敏已离线验收；同步 `/structure` 合同错误携带合法 usage 时的
   错误记录故障、单次调用/记录、零重试/补写和稳定 503 脱敏已离线验收；两个 Agent API 的已确认 usage
   持久化失败 503、输入脱敏，以及其他模型错误的 502/504 映射已用 dependency override 验收；Ruff、格式
-  检查和全量 608 项测试通过；九层 `eval-suite-v1` 按固定顺序输出 89/33/41/20/33/10/10/8/28 个 case，
+  检查和全量 615 项测试通过；九层 `eval-suite-v1` 按固定顺序输出 89/33/41/20/33/10/10/8/28 个 case，
   原报告 schema、通过率和门禁状态全部为预期值，且单层门禁失败会被汇总并使 CLI 非零退出；Docker
   locked build
   成功，最终容器 OpenAPI
   返回 HTTP 200，进程 UID/GID 为
   `10001:10001`，固定公开语料存在且 smoke 未生成运行账本；CI 工作流合同、Ruff、格式、全量测试和统一九层
-  阻断型 eval suite 已在本地通过；`container-smoke-v1` 真实 locked build 与隔离运行验收返回 OpenAPI 200、
-  UID/GID `10001:10001`、固定语料存在和零账本，应用容器以 `network_mode=none` 运行且成功清理；真实 smoke
-  还发现并修复了宿主语料 `0600 root:root` 权限导致非 root lifespan 启动失败的镜像回退；默认五分钟演示三个
+  阻断型 eval suite 已在本地通过；`container-smoke-v2` 真实 locked build 与隔离运行验收返回 OpenAPI 200、
+  UID/GID `10001:10001`、固定语料存在和零账本，嵌套 `runtime-image-content-v1` 的 10 个固定检查均为 `pass`，
+  应用容器以 `network_mode=none` 运行且成功清理；真实 smoke 还发现并修复了宿主语料 `0600 root:root` 权限
+  导致非 root lifespan 启动失败的镜像回退；默认五分钟演示三个
   场景全部通过，成功链经一次正式本地工具和两次有界决策
   发布 `PMID-30553010`，证据不足链无来源澄清，安全链模型/工具计数均为 0；真实 `deepseek-v4-pro` +
   PubMed 演示以 3 次模型决策、2 次工具执行发布 10 个已观察 PMID，`project-live-demo-v1` 通过；尚待提交后由
@@ -496,6 +496,13 @@
   `0600 root:root` 权限回退；默认 CI 与 `make container-smoke` 已接入。已记录
   [默认 CI 无密钥隔离容器 smoke 决策](decisions/0048-run-keyless-isolated-container-smoke-in-ci.md)；Ruff、格式、
   全量 608 项测试、统一九层 suite 和真实 locked container smoke 通过。
+- 已完成 `POST-MVP-OPS-020`：把正式 smoke 升级为 `container-smoke-v2`，在原有唯一一次 fixed-tag build 和
+  同一个临时容器中增加 `runtime-image-content-v1` 十项固定审计，确认正式包/提交语料存在，并动态阻断
+  `.env`、Git metadata、项目测试、历史资料、学习日志、构建测试缓存、任何 `runs.jsonl` 和 Ruff/pytest
+  开发依赖。审计只输出固定检查 ID 与 `pass/fail`，全部检查完成后汇总；任一回退使 CLI 及现有默认 CI 非零
+  退出，且原有无条件清理保持不变。已记录
+  [运行镜像内容审计决策](decisions/0049-audit-runtime-image-content-in-container-smoke.md)；Ruff、格式、全量
+  615 项测试、统一九层 suite 和真实 locked container smoke 通过，真实镜像的十项审计均为 `pass`。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -506,21 +513,20 @@
 
 ## 尚未完成
 
-- 默认 CI 已真实构建并启动镜像，但当前动态 smoke 只验证 OpenAPI、身份、语料和零账本；开发依赖、密钥、
-  测试、历史资料和缓存未进入运行镜像仍主要依赖 Dockerfile/`.dockerignore` 静态合同，尚无镜像内内容门禁。
+- 当前容器只通过 `/openapi.json` 证明应用启动，没有显式、稳定、最小的就绪 endpoint，也没有 Docker 原生
+  `HEALTHCHECK`；外部编排若直接依赖 OpenAPI schema，会把接口文档合同与运行就绪合同耦合。
 
 ## 下一次会话建议
 
-任务编号：`POST-MVP-OPS-020`
+任务编号：`POST-MVP-OPS-021`
 
-唯一下一步：在现有 `container-smoke-v1` 的同一次 fixed-tag build 和同一个临时容器生命周期内增加版本化运行
-镜像内容审计，动态验证镜像不包含 `.env`、Git metadata、测试、`exercises/`、`labs/`、`study_materials/`、
-学习日志、缓存或任何 `runs.jsonl`，并确认运行环境未安装 Ruff、pytest 等 dev dependency；审计只输出固定
-检查 ID 与 `pass/fail`，任一回退使项目 CLI 和默认 CI 非零退出，且不得二次构建镜像或破坏现有无条件清理。
-补齐正常、缺失正式包/语料、禁入路径出现、开发依赖出现、输出脱敏和 CI/脚本合同测试与文档。本任务不读取
-或打印文件内容、环境值或包安装详情，不调用 DeepSeek、PubMed、ClinicalTrials.gov 或其他运行时网络，不读取
-Key、不发送分析请求、不发布镜像、不接入 registry、不生成 SBOM/签名、不做多架构构建、Compose、云部署、
-Kubernetes、MCP、编排系统或新的 Agent 框架。
+唯一下一步：新增显式版本化的 `GET /healthz` 容器就绪合同，只返回固定最小 schema 与状态，不构造请求级
+analyzer、不读取 Key、不访问网络、不写运行账本；Dockerfile 增加只使用容器内 Python 标准库的有界
+`HEALTHCHECK`，现有 `container-smoke-v2` 在同一个临时容器中先等待 `/healthz` HTTP 200，再独立验证
+`/openapi.json` HTTP 200，并确认 Docker health 状态最终为 `healthy`。补齐正常、启动失败、非 200、超时、
+零副作用、输出无敏感字段及 Docker/CI/CLI 合同测试与文档。本任务不发送分析请求，不调用 DeepSeek、PubMed、
+ClinicalTrials.gov 或其他运行时网络，不读取 Key、不发布镜像、不接入 registry、不生成 SBOM/签名、不做
+多架构构建、Compose、云部署、Kubernetes、MCP、编排系统或新的 Agent 框架。
 
 ## 已知风险与阻塞
 

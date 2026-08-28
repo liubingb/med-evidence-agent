@@ -55,3 +55,4 @@ NNNN-short-title.md
 - [0041：以 89 条 v2 golden set 固定七类覆盖分布](0041-expand-golden-set-v2-coverage-profile.md)
 - [0042：将 Agent 已确认 usage 持久化失败映射为 503](0042-map-agent-usage-persistence-failure-to-503.md)
 - [0048：在默认 CI 运行无密钥隔离容器 smoke](0048-run-keyless-isolated-container-smoke-in-ci.md)
+- [0049：在同一容器 smoke 中审计运行镜像内容](0049-audit-runtime-image-content-in-container-smoke.md)

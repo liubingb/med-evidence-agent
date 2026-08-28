@@ -56,7 +56,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _print_json(error.to_record())
         return 1
     _print_json(report.model_dump(mode="json"))
-    return 0
+    return 0 if report.passed else 1
 
 
 if __name__ == "__main__":

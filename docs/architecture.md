@@ -160,10 +160,13 @@ OpenAPI smoke 不构造请求级分析器，不调用 `Settings.require_api_key`
 
 `container_smoke.run_container_smoke` 固定构建 `med-evidence-agent:ci-smoke`，以随机临时名称、空 Key、回环
 拒绝 URL 和 `--network none` 启动容器；不发布宿主端口，而是在容器内用 Python 标准库有界轮询 OpenAPI。
-启动前后都要求运行账本不存在，随后检查 UID/GID `10001:10001` 与非空固定语料。构建最多 600 秒，启动
-轮询最多 60 秒；容器一旦成功启动，后续成功、失败、超时或中断都在 `finally` 中按本次名称清理。输出不含
-容器 ID、宿主路径、子进程输出或配置值。Dockerfile 同时固定 `/app/data` 两级目录为可遍历只读、语料文件
-为只读并归属 UID/GID 10001，避免宿主文件权限破坏非 root 启动。
+启动前要求运行账本不存在，随后检查 UID/GID `10001:10001`，并在同一次构建、同一个容器内执行
+`runtime-image-content-v1` 固定审计：正式包和提交语料必须存在，`.env`、Git metadata、项目测试、历史资料、
+学习日志、构建测试缓存、任何 `runs.jsonl` 及 Ruff/pytest 开发依赖必须不存在。十项检查全部执行，单项只保留
+固定 ID 与 `pass/fail`；任一回退使 `container-smoke-v2` 总体失败和 CLI 非零退出，不输出文件内容、路径、
+环境值、包详情或子进程输出。构建最多 600 秒，启动轮询最多 60 秒；容器启动命令一旦尝试，后续成功、失败、
+超时或中断都在 `finally` 中按本次名称清理。Dockerfile 同时固定 `/app/data` 两级目录为可遍历只读、语料
+文件为只读并归属 UID/GID 10001，避免宿主文件权限破坏非 root 启动。
 
 ## CI 质量门禁
 
@@ -180,7 +183,8 @@ CLI 继续可输出完整脱敏详细报告，用于逐层诊断，但默认 CI 
 
 工作流权限只读，不引用 GitHub secrets，并显式清空 DeepSeek Key、把 DeepSeek/PubMed/ClinicalTrials.gov URL
 指向本地拒绝端口。九层 suite 通过后，同一 job 调用项目级容器 smoke；smoke 应用容器使用 `--network none`，
-不会继承工作流环境或读取 `.env`，也不会发送分析请求。
+不会继承工作流环境或读取 `.env`，也不会发送分析请求。运行镜像内容审计复用该 smoke 的唯一一次构建和同一
+临时容器，不引入第二次 build；任一内容检查失败都由同一脚本非零退出并阻断 job。
 测试继续使用 Fake、dependency override 和 `MockTransport`，全局自动 fixture 拒绝真实 TCP 连接，suite
 只读仓库数据；真实 DeepSeek 和公开资料 API smoke 不属于默认 CI。Actions、依赖下载和 Docker build 可以
 读取固定外部构建输入，缓存只用于提速，不是正确性来源；构建后的应用运行 smoke 没有外部网络。
@@ -698,14 +702,15 @@ eval、主观回答内容人工评分聚合、工具错误恢复模拟行为 eva
 - `scripts/evaluate_clarification_refusals.py`：读取固定 golden set 与澄清/拒答人工评分元数据，向标准输出写入
   脱敏内容质量报告。
 - `scripts/evaluate_suite.py`：运行九层正式评估并输出单一 `eval-suite-v1` 脱敏摘要；任一门禁失败时非零退出。
-- `src/med_evidence_agent/container_smoke.py`：固定镜像构建、隔离容器启动、有界 OpenAPI 轮询、非 root/语料/
-  零账本断言和无条件清理合同。
-- `scripts/smoke_container.py`：调用正式包能力运行 Docker smoke，输出 `container-smoke-v1` 脱敏报告。
+- `src/med_evidence_agent/container_smoke.py`：固定镜像构建、隔离容器启动、有界 OpenAPI 轮询、非 root 身份、
+  `runtime-image-content-v1` 固定内容审计和无条件清理合同。
+- `scripts/smoke_container.py`：调用正式包能力运行 Docker smoke，输出 `container-smoke-v2` 脱敏报告，任一
+  内容检查回退时非零退出。
 - `scripts/demo.py`：默认运行不读 Key、不联网的五分钟演示；只有显式 `--live` 才调用真实 DeepSeek/PubMed。
 - `Dockerfile`：以 Python 3.12、锁定运行依赖和非 root 用户启动 FastAPI 的最小容器入口。
 - `.dockerignore`：从构建上下文排除密钥、状态、缓存、测试和历史学习资料。
-- `.github/workflows/ci.yml`：Python 3.12、locked sync、静态检查、全量测试、统一九层离线 eval suite 和
-  无密钥隔离容器 smoke 的只读 CI 门禁。
+- `.github/workflows/ci.yml`：Python 3.12、locked sync、静态检查、全量测试、统一九层离线 eval suite 和带
+  运行镜像内容审计的无密钥隔离容器 smoke 只读 CI 门禁。
 - `data/public_evidence_records.json`：三条固定公开 PubMed 题录输入。
 - `data/corpus/pubmed_evidence.jsonl`：由脚本确定性重建的版本化小规模语料。
 - `data/eval/golden_set_v2.jsonl`：89 条固定公开/模拟评估输入，按七类覆盖，不包含答案正文或私密资料。

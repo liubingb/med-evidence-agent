@@ -2,6 +2,8 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_PATH = PROJECT_ROOT / ".github" / "workflows" / "ci.yml"
+SMOKE_SCRIPT_PATH = PROJECT_ROOT / "scripts" / "smoke_container.py"
+SMOKE_MODULE_PATH = PROJECT_ROOT / "src" / "med_evidence_agent" / "container_smoke.py"
 
 
 def _workflow() -> str:
@@ -52,9 +54,15 @@ def test_ci_runs_quality_and_container_gates_in_order_without_ignoring_failures(
 
 def test_ci_container_smoke_uses_the_project_entrypoint_without_secrets() -> None:
     workflow = _workflow()
+    smoke_script = SMOKE_SCRIPT_PATH.read_text(encoding="utf-8")
+    smoke_module = SMOKE_MODULE_PATH.read_text(encoding="utf-8")
 
     assert "Build and smoke locked container" in workflow
     assert workflow.count("scripts/smoke_container.py") == 1
     assert "docker build" not in workflow
     assert "docker run" not in workflow
     assert "--env-file" not in workflow
+    assert "run_container_smoke" in smoke_script
+    assert "return 0 if report.passed else 1" in smoke_script
+    assert 'RUNTIME_IMAGE_CONTENT_SCHEMA_VERSION = "runtime-image-content-v1"' in smoke_module
+    assert "run_runtime_image_content_audit(runner, container_name)" in smoke_module

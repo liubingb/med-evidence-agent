@@ -5,13 +5,15 @@ from __future__ import annotations
 import subprocess
 import time
 from collections.abc import Callable, Sequence
+from enum import StrEnum
 from pathlib import Path
 from typing import ClassVar, Literal, Protocol
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-CONTAINER_SMOKE_SCHEMA_VERSION = "container-smoke-v1"
+CONTAINER_SMOKE_SCHEMA_VERSION = "container-smoke-v2"
+RUNTIME_IMAGE_CONTENT_SCHEMA_VERSION = "runtime-image-content-v1"
 CONTAINER_SMOKE_IMAGE_TAG = "med-evidence-agent:ci-smoke"
 CONTAINER_NAME_PREFIX = "med-evidence-agent-smoke-"
 EXPECTED_RUNTIME_UID = 10001
@@ -30,6 +32,46 @@ _OPENAPI_PROBE_CODE = (
     "response=connection.getresponse();"
     "print(response.status);"
     "sys.exit(response.status != 200)"
+)
+
+_FORMAL_PACKAGE_CHECK_CODE = (
+    "import importlib.util,sys;sys.exit(importlib.util.find_spec('med_evidence_agent') is None)"
+)
+_SECRET_FILES_CHECK_CODE = (
+    "import os,sys;"
+    "sys.exit(any(name=='.env' or name.startswith('.env.') "
+    "for _,dirs,files in os.walk('/app') for name in dirs+files))"
+)
+_GIT_METADATA_CHECK_CODE = (
+    "from pathlib import Path;import sys;"
+    "sys.exit(any(Path(path).exists() for path in "
+    "('/app/.git','/app/.github','/app/.gitignore','/app/.gitattributes','/app/.gitmodules')))"
+)
+_PROJECT_TESTS_CHECK_CODE = (
+    "from pathlib import Path;import sys;sys.exit(Path('/app/tests').exists())"
+)
+_HISTORICAL_MATERIAL_CHECK_CODE = (
+    "from pathlib import Path;import sys;"
+    "sys.exit(any(Path(path).exists() for path in "
+    "('/app/exercises','/app/labs','/app/study_materials')))"
+)
+_LEARNING_LOGS_CHECK_CODE = (
+    "from pathlib import Path;import sys;sys.exit(Path('/app/docs/learning-log').exists())"
+)
+_BUILD_CACHES_CHECK_CODE = (
+    "import os,sys;"
+    "blocked_dirs={'.pytest_cache','.ruff_cache','.mypy_cache','.cache','htmlcov'};"
+    "blocked_files={'.coverage'};"
+    "sys.exit(any(blocked_dirs.intersection(dirs) or blocked_files.intersection(files) "
+    "for _,dirs,files in os.walk('/app')))"
+)
+_RUN_LEDGERS_CHECK_CODE = (
+    "import os,sys;sys.exit(any('runs.jsonl' in files for _,_,files in os.walk('/app')))"
+)
+_DEV_DEPENDENCIES_CHECK_CODE = (
+    "import importlib.util,shutil,sys;"
+    "sys.exit(any(shutil.which(name) is not None for name in ('ruff','pytest')) or "
+    "any(importlib.util.find_spec(name) is not None for name in ('pytest','pytest_asyncio')))"
 )
 
 
@@ -71,20 +113,95 @@ class ContainerSmokeConfig(BaseModel):
     )
 
 
+class RuntimeImageContentCheckId(StrEnum):
+    """运行镜像内容审计的固定检查顺序。"""
+
+    FORMAL_PACKAGE_PRESENT = "formal_package_present"
+    COMMITTED_CORPUS_PRESENT = "committed_corpus_present"
+    SECRET_FILES_ABSENT = "secret_files_absent"
+    GIT_METADATA_ABSENT = "git_metadata_absent"
+    PROJECT_TESTS_ABSENT = "project_tests_absent"
+    HISTORICAL_MATERIAL_ABSENT = "historical_material_absent"
+    LEARNING_LOGS_ABSENT = "learning_logs_absent"
+    BUILD_CACHES_ABSENT = "build_caches_absent"
+    RUN_LEDGERS_ABSENT = "run_ledgers_absent"
+    DEV_DEPENDENCIES_ABSENT = "dev_dependencies_absent"
+
+
+class RuntimeImageContentCheckStatus(StrEnum):
+    """单个镜像内容检查的门禁状态。"""
+
+    PASS = "pass"
+    FAIL = "fail"
+
+
+class RuntimeImageContentCheck(BaseModel):
+    """只公开固定检查 ID 和门禁状态。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    check_id: RuntimeImageContentCheckId
+    status: RuntimeImageContentCheckStatus
+
+
+class RuntimeImageContentAuditReport(BaseModel):
+    """不包含镜像路径、文件内容、环境值或包详情的版本化审计。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_version: Literal["runtime-image-content-v1"] = RUNTIME_IMAGE_CONTENT_SCHEMA_VERSION
+    checks: tuple[RuntimeImageContentCheck, ...] = Field(min_length=10, max_length=10)
+
+    @model_validator(mode="after")
+    def validate_fixed_order(self) -> RuntimeImageContentAuditReport:
+        if tuple(check.check_id for check in self.checks) != tuple(RuntimeImageContentCheckId):
+            raise ValueError("运行镜像内容检查必须保持固定顺序")
+        return self
+
+    @property
+    def passed(self) -> bool:
+        return all(check.status is RuntimeImageContentCheckStatus.PASS for check in self.checks)
+
+    def status_for(
+        self,
+        check_id: RuntimeImageContentCheckId,
+    ) -> RuntimeImageContentCheckStatus:
+        return next(check.status for check in self.checks if check.check_id is check_id)
+
+
 class ContainerSmokeReport(BaseModel):
     """不包含容器 ID、宿主路径或命令输出的 smoke 报告。"""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    schema_version: Literal["container-smoke-v1"] = CONTAINER_SMOKE_SCHEMA_VERSION
+    schema_version: Literal["container-smoke-v2"] = CONTAINER_SMOKE_SCHEMA_VERSION
     image_tag: Literal["med-evidence-agent:ci-smoke"] = CONTAINER_SMOKE_IMAGE_TAG
     network_mode: Literal["none"] = "none"
     openapi_status: Literal[200] = 200
     runtime_uid: Literal[10001] = EXPECTED_RUNTIME_UID
     runtime_gid: Literal[10001] = EXPECTED_RUNTIME_GID
-    corpus_present: Literal[True] = True
-    run_ledger_absent: Literal[True] = True
-    passed: Literal[True] = True
+    corpus_present: bool
+    run_ledger_absent: bool
+    image_content_audit: RuntimeImageContentAuditReport
+    passed: bool
+
+    @model_validator(mode="after")
+    def validate_derived_statuses(self) -> ContainerSmokeReport:
+        corpus_present = (
+            self.image_content_audit.status_for(RuntimeImageContentCheckId.COMMITTED_CORPUS_PRESENT)
+            is RuntimeImageContentCheckStatus.PASS
+        )
+        run_ledger_absent = (
+            self.image_content_audit.status_for(RuntimeImageContentCheckId.RUN_LEDGERS_ABSENT)
+            is RuntimeImageContentCheckStatus.PASS
+        )
+        if self.corpus_present is not corpus_present:
+            raise ValueError("语料状态必须来自运行镜像内容审计")
+        if self.run_ledger_absent is not run_ledger_absent:
+            raise ValueError("账本状态必须来自运行镜像内容审计")
+        if self.passed is not self.image_content_audit.passed:
+            raise ValueError("总体状态必须来自运行镜像内容审计")
+        return self
 
 
 class ContainerSmokeError(RuntimeError):
@@ -172,6 +289,77 @@ def _wait_for_openapi(
     raise ContainerSmokeError("openapi_startup_timeout")
 
 
+def _python_audit_command(container_name: str, code: str) -> tuple[str, ...]:
+    return ("docker", "exec", container_name, "python", "-c", code)
+
+
+def _runtime_image_content_commands(
+    container_name: str,
+) -> tuple[tuple[RuntimeImageContentCheckId, tuple[str, ...]], ...]:
+    return (
+        (
+            RuntimeImageContentCheckId.FORMAL_PACKAGE_PRESENT,
+            _python_audit_command(container_name, _FORMAL_PACKAGE_CHECK_CODE),
+        ),
+        (
+            RuntimeImageContentCheckId.COMMITTED_CORPUS_PRESENT,
+            ("docker", "exec", container_name, "test", "-s", CONTAINER_CORPUS_PATH),
+        ),
+        (
+            RuntimeImageContentCheckId.SECRET_FILES_ABSENT,
+            _python_audit_command(container_name, _SECRET_FILES_CHECK_CODE),
+        ),
+        (
+            RuntimeImageContentCheckId.GIT_METADATA_ABSENT,
+            _python_audit_command(container_name, _GIT_METADATA_CHECK_CODE),
+        ),
+        (
+            RuntimeImageContentCheckId.PROJECT_TESTS_ABSENT,
+            _python_audit_command(container_name, _PROJECT_TESTS_CHECK_CODE),
+        ),
+        (
+            RuntimeImageContentCheckId.HISTORICAL_MATERIAL_ABSENT,
+            _python_audit_command(container_name, _HISTORICAL_MATERIAL_CHECK_CODE),
+        ),
+        (
+            RuntimeImageContentCheckId.LEARNING_LOGS_ABSENT,
+            _python_audit_command(container_name, _LEARNING_LOGS_CHECK_CODE),
+        ),
+        (
+            RuntimeImageContentCheckId.BUILD_CACHES_ABSENT,
+            _python_audit_command(container_name, _BUILD_CACHES_CHECK_CODE),
+        ),
+        (
+            RuntimeImageContentCheckId.RUN_LEDGERS_ABSENT,
+            _python_audit_command(container_name, _RUN_LEDGERS_CHECK_CODE),
+        ),
+        (
+            RuntimeImageContentCheckId.DEV_DEPENDENCIES_ABSENT,
+            _python_audit_command(container_name, _DEV_DEPENDENCIES_CHECK_CODE),
+        ),
+    )
+
+
+def run_runtime_image_content_audit(
+    runner: CommandRunner,
+    container_name: str,
+) -> RuntimeImageContentAuditReport:
+    """在同一运行容器中执行固定、无正文输出的内容审计。"""
+    checks: list[RuntimeImageContentCheck] = []
+    for check_id, command in _runtime_image_content_commands(container_name):
+        try:
+            result = runner(command, COMMAND_TIMEOUT_SECONDS)
+        except (OSError, subprocess.SubprocessError) as error:
+            raise ContainerSmokeError("image_content_audit_unavailable") from error
+        status = (
+            RuntimeImageContentCheckStatus.PASS
+            if result.returncode == 0
+            else RuntimeImageContentCheckStatus.FAIL
+        )
+        checks.append(RuntimeImageContentCheck(check_id=check_id, status=status))
+    return RuntimeImageContentAuditReport(checks=tuple(checks))
+
+
 def run_container_smoke(
     config: ContainerSmokeConfig,
     *,
@@ -180,7 +368,7 @@ def run_container_smoke(
     sleep: Callable[[float], None] = time.sleep,
     container_name_factory: Callable[[], str] = _temporary_container_name,
 ) -> ContainerSmokeReport:
-    """构建固定镜像并在隔离容器中验证启动、身份、语料和零账本。"""
+    """构建固定镜像并验证启动、身份、语料、内容边界和零账本。"""
     project_root = config.project_root.resolve()
     if not (project_root / "Dockerfile").is_file():
         raise ContainerSmokeError("project_root_invalid")
@@ -190,7 +378,6 @@ def run_container_smoke(
     container_started = False
 
     try:
-        container_start_attempted = True
         _require_command(
             runner,
             (
@@ -205,6 +392,7 @@ def run_container_smoke(
             timeout_seconds=config.build_timeout_seconds,
             failure_stage="image_build_failed",
         )
+        container_start_attempted = True
         _require_command(
             runner,
             (
@@ -262,19 +450,21 @@ def run_container_smoke(
         if uid != str(EXPECTED_RUNTIME_UID) or gid != str(EXPECTED_RUNTIME_GID):
             raise ContainerSmokeError("runtime_identity_mismatch")
 
-        _require_command(
-            runner,
-            ("docker", "exec", container_name, "test", "-s", CONTAINER_CORPUS_PATH),
-            timeout_seconds=COMMAND_TIMEOUT_SECONDS,
-            failure_stage="committed_corpus_missing",
+        image_content_audit = run_runtime_image_content_audit(runner, container_name)
+        corpus_present = (
+            image_content_audit.status_for(RuntimeImageContentCheckId.COMMITTED_CORPUS_PRESENT)
+            is RuntimeImageContentCheckStatus.PASS
         )
-        _require_command(
-            runner,
-            ("docker", "exec", container_name, "test", "!", "-e", CONTAINER_RUN_LEDGER_PATH),
-            timeout_seconds=COMMAND_TIMEOUT_SECONDS,
-            failure_stage="run_ledger_created",
+        run_ledger_absent = (
+            image_content_audit.status_for(RuntimeImageContentCheckId.RUN_LEDGERS_ABSENT)
+            is RuntimeImageContentCheckStatus.PASS
         )
-        return ContainerSmokeReport()
+        return ContainerSmokeReport(
+            corpus_present=corpus_present,
+            run_ledger_absent=run_ledger_absent,
+            image_content_audit=image_content_audit,
+            passed=image_content_audit.passed,
+        )
     finally:
         if container_start_attempted:
             try:

@@ -130,14 +130,18 @@
 
 ## CI 容器 smoke 数据边界
 
-- `container-smoke-v1` 只输出固定镜像标签、`network_mode=none`、OpenAPI 状态、UID/GID、语料存在、账本
-  不存在和总体通过状态；不得输出容器 ID、随机容器名、宿主路径、Docker 命令输出、环境值或运行日志。
+- `container-smoke-v2` 只输出固定镜像标签、`network_mode=none`、OpenAPI 状态、UID/GID、语料/账本布尔状态、
+  总体状态及嵌套的 `runtime-image-content-v1` 审计；审计项只包含固定检查 ID 与 `pass/fail`。不得输出容器 ID、
+  随机容器名、宿主或镜像内路径、Docker 命令输出、文件内容、环境值、包安装详情或运行日志。
 - smoke 显式清空 DeepSeek Key，不读取 `.env`，把 provider URL 指向容器回环拒绝端口，并以
   `--network none` 禁止应用容器访问 DeepSeek、PubMed、ClinicalTrials.gov 或其他外部网络。
 - 唯一 HTTP 请求是在容器内回环访问 `/openapi.json`；不得发送 `/analyze`、`/analyze/online`、`/structure`
   或工具请求。该入口允许启动期只读加载提交的公开语料和建立内存索引。
-- `/app/runtime/runs.jsonl` 在 OpenAPI 前后都必须不存在；固定公开语料只检查为非空文件，不把内容复制到
-  报告。容器启动命令一旦尝试，任何启动或后续成功、失败、超时或中断都必须尝试清理本次随机临时容器。
+- `/app/runtime/runs.jsonl` 在启动前必须不存在；OpenAPI 后的固定内容审计会在整个 `/app` 范围阻断任何
+  `runs.jsonl`，并确认正式包/提交语料存在，且 `.env`、Git metadata、项目测试、历史资料、学习日志、构建
+  测试缓存和 Ruff/pytest 开发依赖不存在。审计复用唯一一次构建和同一容器，固定语料只检查为非空文件，
+  不把内容复制到报告。容器启动命令一旦尝试，任何启动或后续成功、失败、超时或中断都必须尝试清理本次
+  随机临时容器。
 - Docker build 可能从镜像仓库和依赖源获取固定构建输入；这不扩大应用运行时数据边界，也不允许把密钥、患者
   资料、内部文档、测试状态或宿主缓存复制进镜像。
 

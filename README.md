@@ -30,7 +30,8 @@
 - FastAPI lifespan 只构建一次本地 hybrid 索引并复用两路公开异步 HTTP clients；
 - PubMed ESearch、EFetch 和 PMID 详情共享每进程 3 次/秒的可取消 FIFO 滑动窗口限速；
 - Python 3.12、`uv.lock` 和非 root 用户的最小 Docker 运行入口；
-- Python 3.12、locked sync、Ruff、格式、全量测试、九层离线 eval 和锁定镜像 smoke 的 GitHub Actions 门禁；
+- Python 3.12、locked sync、Ruff、格式、全量测试、九层离线 eval，以及带版本化内容审计的锁定镜像 smoke
+  GitHub Actions 门禁；
 - 一条命令运行、不读 Key 且不联网的 5 分钟三场景项目演示；
 - 最多 3 次模型决策的有界 Agent Loop；
 - 四个公开资料工具与 `finalize_analysis` 结构化终态工具的 strict Tool Call 合同、Pydantic 参数校验和
@@ -277,12 +278,15 @@ volume 挂载到 `/app/runtime`，且不得保存个人健康信息或敏感原�
 make container-smoke
 ```
 
-该项目级入口固定构建 `med-evidence-agent:ci-smoke`，以随机临时名称和 `--network none` 启动容器，在容器内
-最多轮询 60 秒并要求 `/openapi.json` 返回 HTTP 200，同时验证 UID/GID `10001:10001`、提交的固定公开语料
-存在且启动前后均没有 `/app/runtime/runs.jsonl`；成功、失败和超时都会清理已启动容器。报告不包含容器 ID、
-宿主路径或命令输出。该请求只读取应用 schema，不构造分析器，不调用模型或工具；应用启动时只加载提交的
-本地语料并建立只读索引，不读取 DeepSeek Key、不访问运行时网络、不写运行账本。真实 `/analyze` 请求仍需
-在正常联网容器中注入 DeepSeek 配置，并可能产生费用和公开网络访问。
+该项目级入口固定构建 `med-evidence-agent:ci-smoke`，以随机临时名称和 `--network none` 启动一个容器，在容器
+内最多轮询 60 秒并要求 `/openapi.json` 返回 HTTP 200，同时验证 UID/GID `10001:10001`。同一次构建和同一个
+容器随后执行 `runtime-image-content-v1` 固定内容审计：确认正式包和提交的公开语料存在，且镜像中没有
+`.env`、Git metadata、项目测试、历史练习/学习资料、学习日志、构建测试缓存、任何 `runs.jsonl` 或 Ruff/
+pytest 开发依赖。`container-smoke-v2` 的审计明细只包含固定检查 ID 与 `pass/fail`，不包含文件内容、路径、
+环境值或包详情；任一检查回退会使入口非零退出。成功、失败和超时都会清理已启动容器。OpenAPI 请求只读取
+应用 schema，不构造分析器，不调用模型或工具；应用启动时只加载提交的本地语料并建立只读索引，不读取
+DeepSeek Key、不访问运行时网络、不写运行账本。真实 `/analyze` 请求仍需在正常联网容器中注入 DeepSeek
+配置，并可能产生费用和公开网络访问。
 
 重建本地公开语料并执行固定 BM25 / exact vector / RRF hybrid 对比验收：
 
@@ -463,9 +467,9 @@ GitHub Actions 的 [CI 工作流](.github/workflows/ci.yml)在 push 和 pull req
 仓库密钥，并把 DeepSeek、PubMed 与 ClinicalTrials.gov 地址指向本地拒绝端口；自动测试通过 Fake、
 dependency override 和 HTTPX
 `MockTransport` 验证外部 HTTP 边界，测试级自动 fixture 会拒绝真实 TCP 连接。九层 eval 通过后，CI 还会
-运行同一项目级容器 smoke；应用容器使用 `--network none`，只通过内部回环访问 OpenAPI。依赖安装和 Docker
-build 可能读取固定外部构建输入，应用运行期检查只读取仓库内固定公开语料；少量真实公开查询仍只用于显式
-手工 smoke 验收。
+运行同一项目级容器 smoke；应用容器使用 `--network none`，只通过内部回环访问 OpenAPI，并在同一容器中
+执行固定、脱敏的运行镜像内容审计。依赖安装和 Docker build 可能读取固定外部构建输入，应用运行期检查只读
+取仓库内固定公开语料；少量真实公开查询仍只用于显式手工 smoke 验收。
 
 ## 目录
 
