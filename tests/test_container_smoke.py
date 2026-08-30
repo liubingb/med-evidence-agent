@@ -40,7 +40,9 @@ class FakeClock:
 class SuccessfulRunner:
     def __init__(self, *, uid: str = "10001", gid: str = "10001") -> None:
         self.commands: list[tuple[str, ...]] = []
-        self.probe_attempts = 0
+        self.healthz_probe_attempts = 0
+        self.openapi_probe_attempts = 0
+        self.health_inspect_attempts = 0
         self.uid = uid
         self.gid = gid
 
@@ -52,14 +54,25 @@ class SuccessfulRunner:
             return CommandResult(returncode=0, stdout=f"{self.uid}\n")
         if normalized[-2:] == ("id", "-g"):
             return CommandResult(returncode=0, stdout=f"{self.gid}\n")
+        if normalized[:3] == ("docker", "inspect", "--format"):
+            self.health_inspect_attempts += 1
+            status = "starting" if self.health_inspect_attempts == 1 else "healthy"
+            return CommandResult(returncode=0, stdout=f"{status}\n")
+        if (
+            normalized[:3] == ("docker", "exec", CONTAINER_NAME)
+            and "python" in normalized
+            and "/healthz" in normalized[-1]
+        ):
+            self.healthz_probe_attempts += 1
+            if self.healthz_probe_attempts == 1:
+                return CommandResult(returncode=1)
+            return CommandResult(returncode=0, stdout="200\n")
         if (
             normalized[:3] == ("docker", "exec", CONTAINER_NAME)
             and "python" in normalized
             and "/openapi.json" in normalized[-1]
         ):
-            self.probe_attempts += 1
-            if self.probe_attempts == 1:
-                return CommandResult(returncode=1)
+            self.openapi_probe_attempts += 1
             return CommandResult(returncode=0, stdout="200\n")
         return CommandResult(returncode=0)
 
@@ -238,18 +251,39 @@ def test_container_smoke_builds_fixed_image_and_checks_isolated_runtime() -> Non
     ]
     assert len(ledger_checks) == 1
     assert any(command[-3:] == ("test", "-s", CONTAINER_CORPUS_PATH) for command in runner.commands)
-    assert runner.probe_attempts == 2
+    assert runner.healthz_probe_attempts == 2
+    assert runner.openapi_probe_attempts == 1
+    assert runner.health_inspect_attempts == 2
+    healthz_index = next(
+        index for index, command in enumerate(runner.commands) if "/healthz" in command[-1]
+    )
+    openapi_index = next(
+        index for index, command in enumerate(runner.commands) if "/openapi.json" in command[-1]
+    )
+    inspect_index = next(
+        index
+        for index, command in enumerate(runner.commands)
+        if command[:3] == ("docker", "inspect", "--format")
+    )
+    assert healthz_index < openapi_index < inspect_index
     assert runner.commands[-1] == ("docker", "rm", "--force", CONTAINER_NAME)
-    audit_commands = runner.commands[-11:-1]
+    gid_index = next(
+        index for index, command in enumerate(runner.commands) if command[-2:] == ("id", "-g")
+    )
+    audit_commands = runner.commands[gid_index + 1 : inspect_index]
     assert len(audit_commands) == len(RuntimeImageContentCheckId)
     assert all(command[:3] == ("docker", "exec", CONTAINER_NAME) for command in audit_commands)
 
     payload = report.model_dump(mode="json")
     assert payload == {
-        "schema_version": "container-smoke-v2",
+        "schema_version": "container-smoke-v3",
         "image_tag": "med-evidence-agent:ci-smoke",
         "network_mode": "none",
+        "health_schema_version": "health-v1",
+        "health_status": "ready",
+        "health_http_status": 200,
         "openapi_status": 200,
+        "docker_health_status": "healthy",
         "runtime_uid": 10001,
         "runtime_gid": 10001,
         "corpus_present": True,
@@ -323,15 +357,19 @@ def test_container_smoke_attempts_cleanup_when_container_start_fails() -> None:
     assert runner.commands[-1] == ("docker", "rm", "--force", CONTAINER_NAME)
 
 
-def test_container_smoke_openapi_poll_is_bounded_and_cleans_up() -> None:
+def test_container_smoke_healthz_poll_is_bounded_and_cleans_up() -> None:
     clock = FakeClock()
 
     class NeverReadyRunner(SuccessfulRunner):
         def __call__(self, command: Sequence[str], timeout_seconds: float) -> CommandResult:
             normalized = tuple(command)
-            if normalized[:3] == ("docker", "exec", CONTAINER_NAME) and "python" in normalized:
+            if (
+                normalized[:3] == ("docker", "exec", CONTAINER_NAME)
+                and "python" in normalized
+                and "/healthz" in normalized[-1]
+            ):
                 self.commands.append(normalized)
-                self.probe_attempts += 1
+                self.healthz_probe_attempts += 1
                 return CommandResult(returncode=1)
             return super().__call__(command, timeout_seconds)
 
@@ -340,9 +378,75 @@ def test_container_smoke_openapi_poll_is_bounded_and_cleans_up() -> None:
     with pytest.raises(ContainerSmokeError) as caught:
         _run_with(runner, clock=clock, timeout=1.0)
 
-    assert caught.value.stage == "openapi_startup_timeout"
+    assert caught.value.stage == "healthz_startup_timeout"
     assert clock.current == 1.0
-    assert runner.probe_attempts == 4
+    assert runner.healthz_probe_attempts == 4
+    assert runner.commands[-1] == ("docker", "rm", "--force", CONTAINER_NAME)
+
+
+def test_container_smoke_rejects_non_200_openapi_after_healthz() -> None:
+    class OpenApiFailureRunner(SuccessfulRunner):
+        def __call__(self, command: Sequence[str], timeout_seconds: float) -> CommandResult:
+            normalized = tuple(command)
+            if "/openapi.json" in normalized[-1]:
+                self.commands.append(normalized)
+                self.openapi_probe_attempts += 1
+                return CommandResult(returncode=1, stdout="503\n")
+            return super().__call__(command, timeout_seconds)
+
+    runner = OpenApiFailureRunner()
+
+    with pytest.raises(ContainerSmokeError) as caught:
+        _run_with(runner)
+
+    assert caught.value.stage == "openapi_check_failed"
+    assert runner.healthz_probe_attempts == 2
+    assert runner.openapi_probe_attempts == 1
+    assert runner.health_inspect_attempts == 0
+    assert runner.commands[-1] == ("docker", "rm", "--force", CONTAINER_NAME)
+
+
+def test_container_smoke_docker_health_poll_is_bounded_and_cleans_up() -> None:
+    clock = FakeClock()
+
+    class NeverHealthyRunner(SuccessfulRunner):
+        def __call__(self, command: Sequence[str], timeout_seconds: float) -> CommandResult:
+            normalized = tuple(command)
+            if normalized[:3] == ("docker", "inspect", "--format"):
+                self.commands.append(normalized)
+                self.health_inspect_attempts += 1
+                return CommandResult(returncode=0, stdout="starting\n")
+            return super().__call__(command, timeout_seconds)
+
+    runner = NeverHealthyRunner()
+
+    with pytest.raises(ContainerSmokeError) as caught:
+        _run_with(runner, clock=clock, timeout=1.0)
+
+    assert caught.value.stage == "container_health_timeout"
+    assert clock.current == 1.0
+    assert runner.healthz_probe_attempts == 2
+    assert runner.openapi_probe_attempts == 1
+    assert runner.health_inspect_attempts == 3
+    assert runner.commands[-1] == ("docker", "rm", "--force", CONTAINER_NAME)
+
+
+def test_container_smoke_rejects_unhealthy_docker_state_and_cleans_up() -> None:
+    class UnhealthyRunner(SuccessfulRunner):
+        def __call__(self, command: Sequence[str], timeout_seconds: float) -> CommandResult:
+            normalized = tuple(command)
+            if normalized[:3] == ("docker", "inspect", "--format"):
+                self.commands.append(normalized)
+                self.health_inspect_attempts += 1
+                return CommandResult(returncode=0, stdout="unhealthy\n")
+            return super().__call__(command, timeout_seconds)
+
+    runner = UnhealthyRunner()
+
+    with pytest.raises(ContainerSmokeError) as caught:
+        _run_with(runner)
+
+    assert caught.value.stage == "container_health_unhealthy"
     assert runner.commands[-1] == ("docker", "rm", "--force", CONTAINER_NAME)
 
 
@@ -415,7 +519,7 @@ def test_container_smoke_cli_prints_stable_failure_and_returns_nonzero(
     assert smoke_container.main([]) == 1
 
     assert json.loads(capsys.readouterr().out) == {
-        "schema_version": "container-smoke-v2",
+        "schema_version": "container-smoke-v3",
         "status": "container_smoke_failed",
         "error_type": "ContainerSmokeError",
         "stage": "image_build_failed",

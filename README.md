@@ -28,6 +28,7 @@
   股票、旅行、编程等非医学问题直接返回固定 `refuse`，模型和工具调用计数均为 0；
 - 通用与在线系统 Prompt 固定公开医学证据研究助理角色、最少工具、证据约束、澄清和拒答的默认决策顺序；
 - FastAPI lifespan 只构建一次本地 hybrid 索引并复用两路公开异步 HTTP clients；
+- 仅确认 lifespan 资源已就绪的版本化 `GET /healthz`，不构造 analyzer、不读取 Key、不联网或写账本；
 - PubMed ESearch、EFetch 和 PMID 详情共享每进程 3 次/秒的可取消 FIFO 滑动窗口限速；
 - Python 3.12、`uv.lock` 和非 root 用户的最小 Docker 运行入口；
 - Python 3.12、locked sync、Ruff、格式、全量测试、九层离线 eval，以及带版本化内容审计的锁定镜像 smoke
@@ -178,6 +179,14 @@ LOCAL_EVIDENCE_CORPUS_PATH=data/corpus/pubmed_evidence.jsonl
 uv run uvicorn med_evidence_agent.api:app --reload
 ```
 
+检查服务就绪状态：
+
+```bash
+curl -sS http://127.0.0.1:8000/healthz
+```
+
+成功时只返回 `{"schema_version":"health-v1","status":"ready"}`；lifespan 尚未完成时返回稳定 503。
+
 发送公开医学证据请求：
 
 ```bash
@@ -270,7 +279,8 @@ docker run --rm --publish 8000:8000 --env-file .env med-evidence-agent:local
 
 `.env` 仅在容器启动时注入，不会进入镜像。容器默认以 UID/GID `10001:10001` 启动 Uvicorn；本地公开语料已
 随镜像安装，运行账本写入容器内可写的 `/app/runtime/runs.jsonl`。需要保留账本时，应显式把受控的宿主目录或
-volume 挂载到 `/app/runtime`，且不得保存个人健康信息或敏感原文。
+volume 挂载到 `/app/runtime`，且不得保存个人健康信息或敏感原文。镜像自带有界 Docker `HEALTHCHECK`，仅用
+Python 标准库回环请求 `/healthz`，不依赖 curl 或外部网络。
 
 不使用 API Key 也可以完成不消耗模型 Token、不访问外部公开资料 API 的启动验收：
 
@@ -278,11 +288,13 @@ volume 挂载到 `/app/runtime`，且不得保存个人健康信息或敏感原�
 make container-smoke
 ```
 
-该项目级入口固定构建 `med-evidence-agent:ci-smoke`，以随机临时名称和 `--network none` 启动一个容器，在容器
-内最多轮询 60 秒并要求 `/openapi.json` 返回 HTTP 200，同时验证 UID/GID `10001:10001`。同一次构建和同一个
-容器随后执行 `runtime-image-content-v1` 固定内容审计：确认正式包和提交的公开语料存在，且镜像中没有
-`.env`、Git metadata、项目测试、历史练习/学习资料、学习日志、构建测试缓存、任何 `runs.jsonl` 或 Ruff/
-pytest 开发依赖。`container-smoke-v2` 的审计明细只包含固定检查 ID 与 `pass/fail`，不包含文件内容、路径、
+该项目级入口固定构建 `med-evidence-agent:ci-smoke`，以随机临时名称和 `--network none` 启动一个容器，共用
+最多 60 秒的启动期限：先要求 `/healthz` 返回 HTTP 200 和精确 `health-v1` 就绪合同，再独立验证
+`/openapi.json` HTTP 200；随后验证 UID/GID `10001:10001`，并在同一次构建和同一个容器中执行
+`runtime-image-content-v1` 固定内容审计，最后等待 Docker health 状态为 `healthy`。审计确认正式包和提交的
+公开语料存在，且镜像中没有 `.env`、Git metadata、项目测试、历史练习/学习资料、学习日志、构建测试缓存、
+任何 `runs.jsonl` 或 Ruff/
+pytest 开发依赖。`container-smoke-v3` 的审计明细只包含固定检查 ID 与 `pass/fail`，不包含文件内容、路径、
 环境值或包详情；任一检查回退会使入口非零退出。成功、失败和超时都会清理已启动容器。OpenAPI 请求只读取
 应用 schema，不构造分析器，不调用模型或工具；应用启动时只加载提交的本地语料并建立只读索引，不读取
 DeepSeek Key、不访问运行时网络、不写运行账本。真实 `/analyze` 请求仍需在正常联网容器中注入 DeepSeek
@@ -467,8 +479,9 @@ GitHub Actions 的 [CI 工作流](.github/workflows/ci.yml)在 push 和 pull req
 仓库密钥，并把 DeepSeek、PubMed 与 ClinicalTrials.gov 地址指向本地拒绝端口；自动测试通过 Fake、
 dependency override 和 HTTPX
 `MockTransport` 验证外部 HTTP 边界，测试级自动 fixture 会拒绝真实 TCP 连接。九层 eval 通过后，CI 还会
-运行同一项目级容器 smoke；应用容器使用 `--network none`，只通过内部回环访问 OpenAPI，并在同一容器中
-执行固定、脱敏的运行镜像内容审计。依赖安装和 Docker build 可能读取固定外部构建输入，应用运行期检查只读
+运行同一项目级容器 smoke；应用容器使用 `--network none`，只通过内部回环访问 health 与 OpenAPI，等待
+Docker health 为 `healthy`，并在同一容器中执行固定、脱敏的运行镜像内容审计。依赖安装和 Docker build
+可能读取固定外部构建输入，应用运行期检查只读
 取仓库内固定公开语料；少量真实公开查询仍只用于显式手工 smoke 验收。
 
 ## 目录

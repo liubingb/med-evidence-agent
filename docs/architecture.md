@@ -11,6 +11,8 @@ FastAPI lifespan
    ├─ PubMed AsyncClient + 3 req/s FIFO 限速器（共享）
    ├─ ClinicalTrials.gov AsyncClient（共享）
    └─ ToolRegistry（共享只读；shutdown 统一关闭 clients）
+   ↓ lifespan 完成后
+FastAPI GET /healthz → health-v1 ready（只确认共享资源存在）
    ↓ 每个请求只创建隔离的 RecordedDecisionModel.calls
 FastAPI POST /analyze
    ↓ 确定性医学范围预检；明确越界直接 refuse（0 次模型/工具调用）
@@ -154,17 +156,22 @@ timeout 或响应错误，且对应脱敏错误记录追加抛出 `OSError`，�
 Uvicorn 保持默认 lifespan 开启：启动时读取本地公开语料、建立一次只读索引并创建尚未发送请求的公开
 `AsyncClient`；语料缺失/损坏会在 serving 前以稳定状态失败，已经创建的 clients 仍会关闭。
 
-OpenAPI smoke 不构造请求级分析器，不调用 `Settings.require_api_key`，不访问模型、PubMed、ClinicalTrials.gov
-或工具，也不写运行账本，因此可在没有 API Key 的环境中验证默认进程和 HTTP 服务。当前不包含 Compose、
-云部署或健康检查编排。
+`GET /healthz` 只通过现有依赖确认 lifespan 已挂载 `RuntimeResources`，成功时返回固定
+`{"schema_version":"health-v1","status":"ready"}`；未完成 lifespan 时返回稳定 503。它不创建请求级
+analyzer，不调用 `Settings.require_api_key`，不访问模型、PubMed、ClinicalTrials.gov 或工具，也不写运行
+账本。OpenAPI 探测保持相同无副作用边界。Dockerfile 使用 Python 标准库回环请求该 endpoint 的有界
+`HEALTHCHECK`，不安装 curl，也不访问容器外网络；当前仍不包含 Compose 或云健康检查编排。
 
 `container_smoke.run_container_smoke` 固定构建 `med-evidence-agent:ci-smoke`，以随机临时名称、空 Key、回环
-拒绝 URL 和 `--network none` 启动容器；不发布宿主端口，而是在容器内用 Python 标准库有界轮询 OpenAPI。
-启动前要求运行账本不存在，随后检查 UID/GID `10001:10001`，并在同一次构建、同一个容器内执行
+拒绝 URL 和 `--network none` 启动容器；不发布宿主端口，共用一个最多 60 秒的启动期限，在容器内用 Python
+标准库先轮询 `/healthz` HTTP 200 与精确 `health-v1` 响应，再独立检查 OpenAPI HTTP 200。启动前要求运行
+账本不存在；HTTP 验证后检查 UID/GID `10001:10001`，并在同一次构建、同一个容器内执行
 `runtime-image-content-v1` 固定审计：正式包和提交语料必须存在，`.env`、Git metadata、项目测试、历史资料、
 学习日志、构建测试缓存、任何 `runs.jsonl` 及 Ruff/pytest 开发依赖必须不存在。十项检查全部执行，单项只保留
-固定 ID 与 `pass/fail`；任一回退使 `container-smoke-v2` 总体失败和 CLI 非零退出，不输出文件内容、路径、
-环境值、包详情或子进程输出。构建最多 600 秒，启动轮询最多 60 秒；容器启动命令一旦尝试，后续成功、失败、
+固定 ID 与 `pass/fail`；任一回退使 `container-smoke-v3` 失败和 CLI 非零退出，不输出文件内容、路径、
+环境值、包详情或子进程输出。内容审计后再通过 Docker inspect 等待最终 `healthy`；构建最多 600 秒，全部
+启动检查共用最多
+60 秒；容器启动命令一旦尝试，后续成功、失败、
 超时或中断都在 `finally` 中按本次名称清理。Dockerfile 同时固定 `/app/data` 两级目录为可遍历只读、语料
 文件为只读并归属 UID/GID 10001，避免宿主文件权限破坏非 root 启动。
 
@@ -183,8 +190,9 @@ CLI 继续可输出完整脱敏详细报告，用于逐层诊断，但默认 CI 
 
 工作流权限只读，不引用 GitHub secrets，并显式清空 DeepSeek Key、把 DeepSeek/PubMed/ClinicalTrials.gov URL
 指向本地拒绝端口。九层 suite 通过后，同一 job 调用项目级容器 smoke；smoke 应用容器使用 `--network none`，
-不会继承工作流环境或读取 `.env`，也不会发送分析请求。运行镜像内容审计复用该 smoke 的唯一一次构建和同一
-临时容器，不引入第二次 build；任一内容检查失败都由同一脚本非零退出并阻断 job。
+不会继承工作流环境或读取 `.env`，也不会发送分析请求。health、OpenAPI、Docker healthy 与运行镜像内容
+审计复用该 smoke 的唯一一次构建和同一临时容器，不引入第二次 build；任一检查失败都由同一脚本非零退出并
+阻断 job。
 测试继续使用 Fake、dependency override 和 `MockTransport`，全局自动 fixture 拒绝真实 TCP 连接，suite
 只读仓库数据；真实 DeepSeek 和公开资料 API smoke 不属于默认 CI。Actions、依赖下载和 Docker build 可以
 读取固定外部构建输入，缓存只用于提速，不是正确性来源；构建后的应用运行 smoke 没有外部网络。
@@ -632,8 +640,8 @@ eval、主观回答内容人工评分聚合、工具错误恢复模拟行为 eva
 - `src/med_evidence_agent/analyzer.py`：保留同步调用的预算检查、账本读取、预算拒绝、模型错误与已确认 usage
   记录失败隔离，并提供共享异步门禁，串行化 Agent 模型预算账本读取、检查、调用和已确认 usage 记账；异步
   读取或追加失败时保存 lifespan 内存 fail-closed 状态。
-- `src/med_evidence_agent/api.py`：FastAPI `POST /analyze` 通用 Agent、`POST /analyze/online` 受控 PubMed
-  在线入口与兼容的 `POST /structure` 单轮结构化入口。
+- `src/med_evidence_agent/api.py`：FastAPI `GET /healthz` 版本化就绪合同、`POST /analyze` 通用 Agent、
+  `POST /analyze/online` 受控 PubMed 在线入口与兼容的 `POST /structure` 单轮结构化入口。
 - `src/med_evidence_agent/runtime.py`：FastAPI lifespan 资源所有权、一次性本地索引、共享 DeepSeek 预算门禁、
   公开 HTTP clients 与 PubMed 进程内限速器、请求级 Analyzer 工厂、稳定启动失败和 shutdown 关闭合同。
 - `src/med_evidence_agent/agent_loop.py`：有界状态循环、工具 observation、重复保护、来源验证和脱敏 step 日志。
@@ -702,12 +710,12 @@ eval、主观回答内容人工评分聚合、工具错误恢复模拟行为 eva
 - `scripts/evaluate_clarification_refusals.py`：读取固定 golden set 与澄清/拒答人工评分元数据，向标准输出写入
   脱敏内容质量报告。
 - `scripts/evaluate_suite.py`：运行九层正式评估并输出单一 `eval-suite-v1` 脱敏摘要；任一门禁失败时非零退出。
-- `src/med_evidence_agent/container_smoke.py`：固定镜像构建、隔离容器启动、有界 OpenAPI 轮询、非 root 身份、
-  `runtime-image-content-v1` 固定内容审计和无条件清理合同。
-- `scripts/smoke_container.py`：调用正式包能力运行 Docker smoke，输出 `container-smoke-v2` 脱敏报告，任一
+- `src/med_evidence_agent/container_smoke.py`：固定镜像构建、隔离容器启动、共享期限内的 health/OpenAPI/
+  Docker healthy 验证、非 root 身份、`runtime-image-content-v1` 固定内容审计和无条件清理合同。
+- `scripts/smoke_container.py`：调用正式包能力运行 Docker smoke，输出 `container-smoke-v3` 脱敏报告，任一
   内容检查回退时非零退出。
 - `scripts/demo.py`：默认运行不读 Key、不联网的五分钟演示；只有显式 `--live` 才调用真实 DeepSeek/PubMed。
-- `Dockerfile`：以 Python 3.12、锁定运行依赖和非 root 用户启动 FastAPI 的最小容器入口。
+- `Dockerfile`：以 Python 3.12、锁定运行依赖和非 root 用户启动 FastAPI，并用标准库提供有界 healthcheck。
 - `.dockerignore`：从构建上下文排除密钥、状态、缓存、测试和历史学习资料。
 - `.github/workflows/ci.yml`：Python 3.12、locked sync、静态检查、全量测试、统一九层离线 eval suite 和带
   运行镜像内容审计的无密钥隔离容器 smoke 只读 CI 门禁。

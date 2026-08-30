@@ -56,3 +56,4 @@ NNNN-short-title.md
 - [0042：将 Agent 已确认 usage 持久化失败映射为 503](0042-map-agent-usage-persistence-failure-to-503.md)
 - [0048：在默认 CI 运行无密钥隔离容器 smoke](0048-run-keyless-isolated-container-smoke-in-ci.md)
 - [0049：在同一容器 smoke 中审计运行镜像内容](0049-audit-runtime-image-content-in-container-smoke.md)
+- [0050：以版本化 health endpoint 建立容器就绪合同](0050-add-versioned-container-readiness-contract.md)

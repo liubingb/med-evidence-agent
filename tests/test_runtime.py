@@ -189,7 +189,7 @@ async def test_runtime_registry_reuses_both_shared_public_http_clients(tmp_path:
     assert trials_http_client.is_closed is True
 
 
-async def test_fastapi_lifespan_keeps_openapi_keyless_offline_and_side_effect_free(
+async def test_fastapi_lifespan_keeps_health_and_openapi_keyless_offline_and_side_effect_free(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -213,18 +213,21 @@ async def test_fastapi_lifespan_keeps_openapi_keyless_offline_and_side_effect_fr
 
     test_app = create_app(runtime_context_factory=context_factory)
     async with test_app.router.lifespan_context(test_app):
+        transport = httpx.ASGITransport(app=test_app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            health_response = await client.get("/healthz")
+            response = await client.get("/openapi.json")
+
+        assert health_response.status_code == 200
+        assert health_response.json() == {"schema_version": "health-v1", "status": "ready"}
+        assert response.status_code == 200
+        assert public_requests == []
+        assert settings.deepseek_run_log_path.exists() is False
+
         first_analyzer = get_analyzer(test_app.state.runtime_resources)
         second_analyzer = get_analyzer(test_app.state.runtime_resources)
         assert first_analyzer is not second_analyzer
         assert first_analyzer.registry is second_analyzer.registry
-
-        transport = httpx.ASGITransport(app=test_app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            response = await client.get("/openapi.json")
-
-        assert response.status_code == 200
-        assert public_requests == []
-        assert settings.deepseek_run_log_path.exists() is False
 
     assert pubmed_http_client.is_closed is True
     assert trials_http_client.is_closed is True

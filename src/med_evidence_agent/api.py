@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from inspect import isawaitable
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -33,6 +33,16 @@ from med_evidence_agent.scope_policy import (
 from med_evidence_agent.settings import Settings
 
 RuntimeContextFactory = Callable[[], AbstractAsyncContextManager[RuntimeResources]]
+HEALTH_SCHEMA_VERSION = "health-v1"
+
+
+class HealthResponse(BaseModel):
+    """不读取配置或构造请求资源的最小就绪响应。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_version: Literal["health-v1"] = HEALTH_SCHEMA_VERSION
+    status: Literal["ready"] = "ready"
 
 
 class AnalyzeRequest(BaseModel):
@@ -95,6 +105,14 @@ def get_structured_analyzer() -> EvidenceAnalyzer:
         recorder=recorder,
         budget=DailyTokenBudget(recorder, settings.deepseek_daily_token_budget),
     )
+
+
+def healthz(
+    resources: Annotated[RuntimeResources, Depends(get_runtime_resources)],
+) -> HealthResponse:
+    """确认 lifespan 资源存在，但不构造请求级 analyzer。"""
+    del resources
+    return HealthResponse()
 
 
 def _safe_error_detail(
@@ -207,6 +225,7 @@ def create_app(
         version="0.1.0",
         lifespan=lifespan,
     )
+    application.get("/healthz", response_model=HealthResponse)(healthz)
     application.post(
         "/analyze",
         response_model=AgentAnalysisResult | EvidenceQueryResult,

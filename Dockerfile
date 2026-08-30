@@ -33,4 +33,7 @@ USER 10001:10001
 
 EXPOSE 8000
 
+HEALTHCHECK --interval=2s --timeout=2s --start-period=5s --retries=5 \
+    CMD ["python", "-c", "import http.client,sys;connection=http.client.HTTPConnection('127.0.0.1',8000,timeout=1);connection.request('GET','/healthz');response=connection.getresponse();sys.exit(response.status != 200)"]
+
 CMD ["uvicorn", "med_evidence_agent.api:app", "--host", "0.0.0.0", "--port", "8000"]

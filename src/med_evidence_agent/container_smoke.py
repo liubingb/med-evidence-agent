@@ -12,7 +12,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-CONTAINER_SMOKE_SCHEMA_VERSION = "container-smoke-v2"
+CONTAINER_SMOKE_SCHEMA_VERSION = "container-smoke-v3"
+HEALTH_SCHEMA_VERSION = "health-v1"
 RUNTIME_IMAGE_CONTENT_SCHEMA_VERSION = "runtime-image-content-v1"
 CONTAINER_SMOKE_IMAGE_TAG = "med-evidence-agent:ci-smoke"
 CONTAINER_NAME_PREFIX = "med-evidence-agent-smoke-"
@@ -25,6 +26,16 @@ DEFAULT_STARTUP_TIMEOUT_SECONDS = 60.0
 DEFAULT_POLL_INTERVAL_SECONDS = 0.5
 COMMAND_TIMEOUT_SECONDS = 10.0
 
+_HEALTHZ_PROBE_CODE = (
+    "import http.client,json,sys;"
+    "connection=http.client.HTTPConnection('127.0.0.1',8000,timeout=1);"
+    "connection.request('GET','/healthz');"
+    "response=connection.getresponse();"
+    "payload=response.read();"
+    "print(response.status);"
+    "sys.exit(response.status != 200 or "
+    "json.loads(payload) != {'schema_version':'health-v1','status':'ready'})"
+)
 _OPENAPI_PROBE_CODE = (
     "import http.client,sys;"
     "connection=http.client.HTTPConnection('127.0.0.1',8000,timeout=1);"
@@ -174,10 +185,14 @@ class ContainerSmokeReport(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    schema_version: Literal["container-smoke-v2"] = CONTAINER_SMOKE_SCHEMA_VERSION
+    schema_version: Literal["container-smoke-v3"] = CONTAINER_SMOKE_SCHEMA_VERSION
     image_tag: Literal["med-evidence-agent:ci-smoke"] = CONTAINER_SMOKE_IMAGE_TAG
     network_mode: Literal["none"] = "none"
+    health_schema_version: Literal["health-v1"] = HEALTH_SCHEMA_VERSION
+    health_status: Literal["ready"] = "ready"
+    health_http_status: Literal[200] = 200
     openapi_status: Literal[200] = 200
+    docker_health_status: Literal["healthy"] = "healthy"
     runtime_uid: Literal[10001] = EXPECTED_RUNTIME_UID
     runtime_gid: Literal[10001] = EXPECTED_RUNTIME_GID
     corpus_present: bool
@@ -256,22 +271,22 @@ def _require_command(
     return result
 
 
-def _wait_for_openapi(
+def _wait_for_healthz(
     runner: CommandRunner,
     container_name: str,
     config: ContainerSmokeConfig,
     *,
+    deadline: float,
     monotonic: Callable[[], float],
     sleep: Callable[[float], None],
 ) -> None:
-    deadline = monotonic() + config.startup_timeout_seconds
     command = (
         "docker",
         "exec",
         container_name,
         "python",
         "-c",
-        _OPENAPI_PROBE_CODE,
+        _HEALTHZ_PROBE_CODE,
     )
 
     while monotonic() < deadline:
@@ -286,7 +301,60 @@ def _wait_for_openapi(
         if remaining > 0:
             sleep(min(config.poll_interval_seconds, remaining))
 
-    raise ContainerSmokeError("openapi_startup_timeout")
+    raise ContainerSmokeError("healthz_startup_timeout")
+
+
+def _check_openapi(
+    runner: CommandRunner,
+    container_name: str,
+    *,
+    deadline: float,
+    monotonic: Callable[[], float],
+) -> None:
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        raise ContainerSmokeError("openapi_check_timeout")
+    result = _require_command(
+        runner,
+        ("docker", "exec", container_name, "python", "-c", _OPENAPI_PROBE_CODE),
+        timeout_seconds=min(COMMAND_TIMEOUT_SECONDS, max(0.1, remaining)),
+        failure_stage="openapi_check_failed",
+    )
+    if result.stdout.strip() != "200":
+        raise ContainerSmokeError("openapi_check_failed")
+
+
+def _wait_for_container_health(
+    runner: CommandRunner,
+    container_name: str,
+    config: ContainerSmokeConfig,
+    *,
+    deadline: float,
+    monotonic: Callable[[], float],
+    sleep: Callable[[float], None],
+) -> None:
+    command = (
+        "docker",
+        "inspect",
+        "--format",
+        "{{.State.Health.Status}}",
+        container_name,
+    )
+    while monotonic() < deadline:
+        remaining = deadline - monotonic()
+        try:
+            result = runner(command, min(COMMAND_TIMEOUT_SECONDS, max(0.1, remaining)))
+        except (OSError, subprocess.SubprocessError):
+            result = CommandResult(returncode=1)
+        health_status = result.stdout.strip()
+        if result.returncode == 0 and health_status == "healthy":
+            return
+        if result.returncode == 0 and health_status == "unhealthy":
+            raise ContainerSmokeError("container_health_unhealthy")
+        remaining = deadline - monotonic()
+        if remaining > 0:
+            sleep(min(config.poll_interval_seconds, remaining))
+    raise ContainerSmokeError("container_health_timeout")
 
 
 def _python_audit_command(container_name: str, code: str) -> tuple[str, ...]:
@@ -428,12 +496,20 @@ def run_container_smoke(
             timeout_seconds=COMMAND_TIMEOUT_SECONDS,
             failure_stage="run_ledger_precheck_failed",
         )
-        _wait_for_openapi(
+        startup_deadline = monotonic() + config.startup_timeout_seconds
+        _wait_for_healthz(
             runner,
             container_name,
             config,
+            deadline=startup_deadline,
             monotonic=monotonic,
             sleep=sleep,
+        )
+        _check_openapi(
+            runner,
+            container_name,
+            deadline=startup_deadline,
+            monotonic=monotonic,
         )
         uid = _require_command(
             runner,
@@ -458,6 +534,14 @@ def run_container_smoke(
         run_ledger_absent = (
             image_content_audit.status_for(RuntimeImageContentCheckId.RUN_LEDGERS_ABSENT)
             is RuntimeImageContentCheckStatus.PASS
+        )
+        _wait_for_container_health(
+            runner,
+            container_name,
+            config,
+            deadline=startup_deadline,
+            monotonic=monotonic,
+            sleep=sleep,
         )
         return ContainerSmokeReport(
             corpus_present=corpus_present,
