@@ -168,11 +168,15 @@ analyzer，不调用 `Settings.require_api_key`，不访问模型、PubMed、Cli
 账本不存在；HTTP 验证后检查 UID/GID `10001:10001`，并在同一次构建、同一个容器内执行
 `runtime-image-content-v1` 固定审计：正式包和提交语料必须存在，`.env`、Git metadata、项目测试、历史资料、
 学习日志、构建测试缓存、任何 `runs.jsonl` 及 Ruff/pytest 开发依赖必须不存在。十项检查全部执行，单项只保留
-固定 ID 与 `pass/fail`；任一回退使 `container-smoke-v3` 失败和 CLI 非零退出，不输出文件内容、路径、
-环境值、包详情或子进程输出。内容审计后再通过 Docker inspect 等待最终 `healthy`；构建最多 600 秒，全部
+固定 ID 与 `pass/fail`；任一回退使 `container-smoke-v4` 失败和 CLI 非零退出，不输出文件内容、路径、
+环境值、包详情或子进程输出。内容审计后再通过 Docker inspect 等待最终 `healthy`，随后执行有界
+`docker stop --time 10`；Dockerfile 的 `STOPSIGNAL SIGTERM` 使信号发给 PID 1 Uvicorn，smoke 再要求容器
+状态为 `exited` 且 exit code 为 0。成功报告只增加固定 `SIGTERM`、`graceful` 和数值 0，stop、inspect、
+超时强杀或非零退出只映射为稳定 stage。构建最多 600 秒，全部
 启动检查共用最多
 60 秒；容器启动命令一旦尝试，后续成功、失败、
-超时或中断都在 `finally` 中按本次名称清理。Dockerfile 同时固定 `/app/data` 两级目录为可遍历只读、语料
+超时或中断都在 `finally` 中按本次名称清理，包括已经正常停止的容器。Dockerfile 同时固定 `/app/data`
+两级目录为可遍历只读、语料
 文件为只读并归属 UID/GID 10001，避免宿主文件权限破坏非 root 启动。
 
 ## CI 质量门禁
@@ -190,8 +194,8 @@ CLI 继续可输出完整脱敏详细报告，用于逐层诊断，但默认 CI 
 
 工作流权限只读，不引用 GitHub secrets，并显式清空 DeepSeek Key、把 DeepSeek/PubMed/ClinicalTrials.gov URL
 指向本地拒绝端口。九层 suite 通过后，同一 job 调用项目级容器 smoke；smoke 应用容器使用 `--network none`，
-不会继承工作流环境或读取 `.env`，也不会发送分析请求。health、OpenAPI、Docker healthy 与运行镜像内容
-审计复用该 smoke 的唯一一次构建和同一临时容器，不引入第二次 build；任一检查失败都由同一脚本非零退出并
+不会继承工作流环境或读取 `.env`，也不会发送分析请求。health、OpenAPI、Docker healthy、运行镜像内容
+审计与 SIGTERM 正常退出复用该 smoke 的唯一一次构建和同一临时容器，不引入第二次 build；任一检查失败都由同一脚本非零退出并
 阻断 job。
 测试继续使用 Fake、dependency override 和 `MockTransport`，全局自动 fixture 拒绝真实 TCP 连接，suite
 只读仓库数据；真实 DeepSeek 和公开资料 API smoke 不属于默认 CI。Actions、依赖下载和 Docker build 可以
@@ -711,8 +715,8 @@ eval、主观回答内容人工评分聚合、工具错误恢复模拟行为 eva
   脱敏内容质量报告。
 - `scripts/evaluate_suite.py`：运行九层正式评估并输出单一 `eval-suite-v1` 脱敏摘要；任一门禁失败时非零退出。
 - `src/med_evidence_agent/container_smoke.py`：固定镜像构建、隔离容器启动、共享期限内的 health/OpenAPI/
-  Docker healthy 验证、非 root 身份、`runtime-image-content-v1` 固定内容审计和无条件清理合同。
-- `scripts/smoke_container.py`：调用正式包能力运行 Docker smoke，输出 `container-smoke-v3` 脱敏报告，任一
+  Docker healthy 验证、非 root 身份、`runtime-image-content-v1` 固定内容审计、SIGTERM 正常退出和无条件清理合同。
+- `scripts/smoke_container.py`：调用正式包能力运行 Docker smoke，输出 `container-smoke-v4` 脱敏报告，任一
   内容检查回退时非零退出。
 - `scripts/demo.py`：默认运行不读 Key、不联网的五分钟演示；只有显式 `--live` 才调用真实 DeepSeek/PubMed。
 - `Dockerfile`：以 Python 3.12、锁定运行依赖和非 root 用户启动 FastAPI，并用标准库提供有界 healthcheck。

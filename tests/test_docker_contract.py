@@ -50,6 +50,7 @@ def test_dockerfile_runs_fastapi_as_non_root_with_runtime_data() -> None:
     assert "DEEPSEEK_RUN_LOG_PATH=/app/runtime/runs.jsonl" in dockerfile
     assert "LOCAL_EVIDENCE_CORPUS_PATH=/app/data/corpus/pubmed_evidence.jsonl" in dockerfile
     assert "USER 10001:10001" in dockerfile
+    assert "STOPSIGNAL SIGTERM" in dockerfile
     assert "HEALTHCHECK --interval=2s --timeout=2s --start-period=5s --retries=5" in dockerfile
     assert "HTTPConnection('127.0.0.1',8000,timeout=1)" in dockerfile
     assert "connection.request('GET','/healthz')" in dockerfile

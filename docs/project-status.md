@@ -1,6 +1,6 @@
 # 项目状态
 
-最后更新：2026-08-30
+最后更新：2026-09-01
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
@@ -23,9 +23,11 @@
   Python 3.12 + uv.lock 的非 root Docker 入口、`health-v1` 就绪与 Docker healthcheck、默认离线质量门禁、
   带版本化运行镜像内容审计的无密钥无运行时网络容器 CI smoke 和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-OPS-021`，新增无副作用的 `GET /healthz`、有界 Docker `HEALTHCHECK`，并让
-  `container-smoke-v3` 在共享启动期限内依次验证 health、OpenAPI 和 Docker `healthy` 状态。
-- 当前目标：补齐真实容器的有界优雅关闭合同，验证 SIGTERM 后 Uvicorn 正常退出且原清理保证保持不变。
+- 最近完成任务：`POST-MVP-OPS-022`，Dockerfile 显式固定 `STOPSIGNAL SIGTERM`，`container-smoke-v4` 在
+  原就绪、身份和内容检查后执行有界 `docker stop --time 10`，并要求 Uvicorn 容器以 exit code 0 正常退出；
+  stop、inspect、超时强杀和非零退出使用稳定脱敏失败状态，原无条件清理保证保持不变。
+- 当前目标：提交后确认 GitHub Actions 在可用 Docker runner 上通过 `container-smoke-v4` 真实 locked build、
+  隔离运行和 SIGTERM 正常退出门禁。
 - 实验状态：第 1、2 周已完成；第 3 周成功、重复、最大步数、非法参数、未知工具、timeout 与独立流式聚合均已离线验收。
 - 主项目提炼评审：第 3 周已完成；Loop 合同、控制流、来源校验、异步模型适配、预算和安全日志迁入 `src/`，Fake Model、CLI 与固定 SSE 保留在 `labs/`。
 - 当前验收：15 条原 Agent 主链集成用例继续通过，并新增固定本地语料成功 observation、可信/伪造来源和
@@ -69,7 +71,7 @@
   故障、单次调用/记录、零重试/补写和 API 脱敏已离线验收；同步 `/structure` 合同错误携带合法 usage 时的
   错误记录故障、单次调用/记录、零重试/补写和稳定 503 脱敏已离线验收；两个 Agent API 的已确认 usage
   持久化失败 503、输入脱敏，以及其他模型错误的 502/504 映射已用 dependency override 验收；Ruff、格式
-  检查和全量 621 项测试通过；九层 `eval-suite-v1` 按固定顺序输出 89/33/41/20/33/10/10/8/28 个 case，
+  检查和全量 625 项测试通过；九层 `eval-suite-v1` 按固定顺序输出 89/33/41/20/33/10/10/8/28 个 case，
   原报告 schema、通过率和门禁状态全部为预期值，且单层门禁失败会被汇总并使 CLI 非零退出；Docker
   locked build
   成功，最终容器 OpenAPI
@@ -512,6 +514,14 @@
   保持无条件清理。已记录
   [版本化容器就绪合同决策](decisions/0050-add-versioned-container-readiness-contract.md)；Ruff、格式、全量
   621 项测试、统一九层 suite 和真实 locked container smoke 通过。
+- 已完成 `POST-MVP-OPS-022`：Dockerfile 显式固定 `STOPSIGNAL SIGTERM`，把正式 smoke 升级为
+  `container-smoke-v4`；原 health、OpenAPI、身份、十项内容审计和 Docker healthy 全部完成后，对同一个
+  临时容器执行有界 `docker stop --time 10`，再要求状态为 `exited` 且 exit code 为 0。成功报告只增加固定
+  `SIGTERM`、`graceful` 和数值 0；stop 失败/超时、exit inspect 失败、强杀或非零退出均返回稳定脱敏 stage，
+  `finally` 继续删除已停止或异常容器。已记录
+  [有界 SIGTERM 容器关闭决策](decisions/0051-verify-bounded-sigterm-container-shutdown.md)；Ruff、格式、全量
+  625 项测试和统一九层 suite 本地通过。当前主机没有 Docker CLI/daemon，真实 locked container smoke 返回
+  预期脱敏 `image_build_failed`，待提交后由 GitHub Actions 的 Docker runner 完成真实验收。
 - 已审计 Git 跟踪文件：`.env`、`runs.jsonl`、私钥和缓存均未被跟踪；凭证模式命中项仅为公开配置示例。
 - 已建立 [第 4-6 周集中学习资料](../study_materials/weeks_04_06/README.md)，包含快速复习卡、12 天预习计划和
   [12 章完整版课程](../study_materials/weeks_04_06/full_course/README.md)，覆盖原理、仓库导读、带注释示例、
@@ -522,21 +532,18 @@
 
 ## 尚未完成
 
-- 当前真实 smoke 会强制删除容器，但尚未显式向已就绪进程发送 SIGTERM 并验证 Uvicorn 在有界时间内以 0
-  退出；因此还不能用容器级证据证明 shutdown 路径能够优雅结束。
+- 当前主机没有 Docker CLI/daemon，无法在本地执行 `container-smoke-v4` 的真实 locked build 与 SIGTERM
+  关闭；实现与 Fake/合同回归已通过，仍需提交后确认 GitHub Actions 的真实容器门禁结果。
 
 ## 下一次会话建议
 
-任务编号：`POST-MVP-OPS-022`
+任务编号：`POST-MVP-OPS-023`
 
-唯一下一步：在现有 `container-smoke-v3` 的同一次 fixed-tag build 和同一个临时容器完成 health、OpenAPI、
-身份、内容审计和最终 Docker healthy 检查后，使用有界 `docker stop --time 10` 向 PID 1 发送 SIGTERM，等待并
-验证容器以 exit code 0 正常退出；Dockerfile 显式固定 `STOPSIGNAL SIGTERM`，smoke 报告增加版本化的最小
-关闭状态，
-且 `finally` 仍负责删除已停止或异常容器。补齐正常关闭、stop 失败、超时/强杀后的非零 exit、状态输出脱敏及
-Docker/CI/CLI 合同测试与文档。本任务不发送分析请求，不调用 DeepSeek、PubMed、ClinicalTrials.gov 或其他
-运行时网络，不读取 Key、不发布镜像、不接入 registry、不生成 SBOM/签名、不做多架构构建、Compose、云部署、
-Kubernetes、MCP、编排系统或新的 Agent 框架。
+唯一下一步：将 `POST-MVP-OPS-022` 提交推送后，读取对应 GitHub Actions 运行结果，确认默认质量 job 在 Docker
+runner 上真实通过 `container-smoke-v4` 的 locked build、`--network none` 隔离运行、health/OpenAPI/healthy、
+十项内容审计、SIGTERM 正常退出和最终清理。若通过，只在项目状态记录远端 run 结论；若失败，只修复该次真实
+容器差异并重跑相同门禁，不扩展 Agent、RAG、MCP、镜像发布、registry、SBOM/签名、多架构、Compose、云部署
+或 Kubernetes 能力。
 
 ## 已知风险与阻塞
 

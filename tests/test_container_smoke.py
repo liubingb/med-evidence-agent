@@ -1,4 +1,5 @@
 import json
+import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -55,6 +56,8 @@ class SuccessfulRunner:
         if normalized[-2:] == ("id", "-g"):
             return CommandResult(returncode=0, stdout=f"{self.gid}\n")
         if normalized[:3] == ("docker", "inspect", "--format"):
+            if normalized[-2] == "{{.State.Status}} {{.State.ExitCode}}":
+                return CommandResult(returncode=0, stdout="exited 0\n")
             self.health_inspect_attempts += 1
             status = "starting" if self.health_inspect_attempts == 1 else "healthy"
             return CommandResult(returncode=0, stdout=f"{status}\n")
@@ -266,6 +269,14 @@ def test_container_smoke_builds_fixed_image_and_checks_isolated_runtime() -> Non
         if command[:3] == ("docker", "inspect", "--format")
     )
     assert healthz_index < openapi_index < inspect_index
+    assert runner.commands[-3] == ("docker", "stop", "--time", "10", CONTAINER_NAME)
+    assert runner.commands[-2] == (
+        "docker",
+        "inspect",
+        "--format",
+        "{{.State.Status}} {{.State.ExitCode}}",
+        CONTAINER_NAME,
+    )
     assert runner.commands[-1] == ("docker", "rm", "--force", CONTAINER_NAME)
     gid_index = next(
         index for index, command in enumerate(runner.commands) if command[-2:] == ("id", "-g")
@@ -276,7 +287,7 @@ def test_container_smoke_builds_fixed_image_and_checks_isolated_runtime() -> Non
 
     payload = report.model_dump(mode="json")
     assert payload == {
-        "schema_version": "container-smoke-v3",
+        "schema_version": "container-smoke-v4",
         "image_tag": "med-evidence-agent:ci-smoke",
         "network_mode": "none",
         "health_schema_version": "health-v1",
@@ -284,6 +295,9 @@ def test_container_smoke_builds_fixed_image_and_checks_isolated_runtime() -> Non
         "health_http_status": 200,
         "openapi_status": 200,
         "docker_health_status": "healthy",
+        "shutdown_signal": "SIGTERM",
+        "shutdown_status": "graceful",
+        "shutdown_exit_code": 0,
         "runtime_uid": 10001,
         "runtime_gid": 10001,
         "corpus_present": True,
@@ -450,6 +464,81 @@ def test_container_smoke_rejects_unhealthy_docker_state_and_cleans_up() -> None:
     assert runner.commands[-1] == ("docker", "rm", "--force", CONTAINER_NAME)
 
 
+def test_container_smoke_reports_stop_failure_and_still_cleans_up() -> None:
+    class StopFailureRunner(SuccessfulRunner):
+        def __call__(self, command: Sequence[str], timeout_seconds: float) -> CommandResult:
+            normalized = tuple(command)
+            if normalized[:2] == ("docker", "stop"):
+                self.commands.append(normalized)
+                return CommandResult(returncode=1, stdout="private docker output")
+            return super().__call__(command, timeout_seconds)
+
+    runner = StopFailureRunner()
+
+    with pytest.raises(ContainerSmokeError) as caught:
+        _run_with(runner)
+
+    assert caught.value.stage == "container_stop_failed"
+    assert runner.commands[-1] == ("docker", "rm", "--force", CONTAINER_NAME)
+    serialized = json.dumps(caught.value.to_record())
+    assert CONTAINER_NAME not in serialized
+    assert "private docker output" not in serialized
+
+
+def test_container_smoke_reports_stop_timeout_and_still_cleans_up() -> None:
+    class StopTimeoutRunner(SuccessfulRunner):
+        def __call__(self, command: Sequence[str], timeout_seconds: float) -> CommandResult:
+            normalized = tuple(command)
+            if normalized[:2] == ("docker", "stop"):
+                self.commands.append(normalized)
+                raise subprocess.TimeoutExpired(normalized, timeout_seconds)
+            return super().__call__(command, timeout_seconds)
+
+    runner = StopTimeoutRunner()
+
+    with pytest.raises(ContainerSmokeError) as caught:
+        _run_with(runner)
+
+    assert caught.value.stage == "container_stop_failed"
+    assert runner.commands[-1] == ("docker", "rm", "--force", CONTAINER_NAME)
+
+
+def test_container_smoke_rejects_forced_or_nonzero_exit_and_cleans_up() -> None:
+    class ForcedExitRunner(SuccessfulRunner):
+        def __call__(self, command: Sequence[str], timeout_seconds: float) -> CommandResult:
+            normalized = tuple(command)
+            if normalized[-2:-1] == ("{{.State.Status}} {{.State.ExitCode}}",):
+                self.commands.append(normalized)
+                return CommandResult(returncode=0, stdout="exited 137\n")
+            return super().__call__(command, timeout_seconds)
+
+    runner = ForcedExitRunner()
+
+    with pytest.raises(ContainerSmokeError) as caught:
+        _run_with(runner)
+
+    assert caught.value.stage == "container_exit_not_clean"
+    assert runner.commands[-1] == ("docker", "rm", "--force", CONTAINER_NAME)
+
+
+def test_container_smoke_reports_exit_inspection_failure_and_cleans_up() -> None:
+    class ExitInspectFailureRunner(SuccessfulRunner):
+        def __call__(self, command: Sequence[str], timeout_seconds: float) -> CommandResult:
+            normalized = tuple(command)
+            if normalized[-2:-1] == ("{{.State.Status}} {{.State.ExitCode}}",):
+                self.commands.append(normalized)
+                return CommandResult(returncode=1)
+            return super().__call__(command, timeout_seconds)
+
+    runner = ExitInspectFailureRunner()
+
+    with pytest.raises(ContainerSmokeError) as caught:
+        _run_with(runner)
+
+    assert caught.value.stage == "container_exit_check_failed"
+    assert runner.commands[-1] == ("docker", "rm", "--force", CONTAINER_NAME)
+
+
 def test_container_smoke_reports_cleanup_failure() -> None:
     class CleanupFailureRunner(SuccessfulRunner):
         def __call__(self, command: Sequence[str], timeout_seconds: float) -> CommandResult:
@@ -519,7 +608,7 @@ def test_container_smoke_cli_prints_stable_failure_and_returns_nonzero(
     assert smoke_container.main([]) == 1
 
     assert json.loads(capsys.readouterr().out) == {
-        "schema_version": "container-smoke-v3",
+        "schema_version": "container-smoke-v4",
         "status": "container_smoke_failed",
         "error_type": "ContainerSmokeError",
         "stage": "image_build_failed",

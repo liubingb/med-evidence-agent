@@ -131,9 +131,10 @@
 
 ## CI 容器 smoke 数据边界
 
-- `container-smoke-v3` 只输出固定镜像标签、`network_mode=none`、health schema/状态/HTTP 状态、OpenAPI
+- `container-smoke-v4` 只输出固定镜像标签、`network_mode=none`、health schema/状态/HTTP 状态、OpenAPI
   状态、Docker health 状态、UID/GID、语料/账本布尔状态、总体状态及嵌套的 `runtime-image-content-v1`
-  审计；审计项只包含固定检查 ID 与 `pass/fail`。不得输出容器 ID、
+  审计，以及固定 `SIGTERM`、`graceful` 和 exit code 0 的最小关闭状态；审计项只包含固定检查 ID 与
+  `pass/fail`。不得输出容器 ID、
   随机容器名、宿主或镜像内路径、Docker 命令输出、文件内容、环境值、包安装详情或运行日志。
 - smoke 显式清空 DeepSeek Key，不读取 `.env`，把 provider URL 指向容器回环拒绝端口，并以
   `--network none` 禁止应用容器访问 DeepSeek、PubMed、ClinicalTrials.gov 或其他外部网络。
@@ -144,8 +145,10 @@
 - `/app/runtime/runs.jsonl` 在启动前必须不存在；OpenAPI 后的固定内容审计会在整个 `/app` 范围阻断任何
   `runs.jsonl`，并确认正式包/提交语料存在，且 `.env`、Git metadata、项目测试、历史资料、学习日志、构建
   测试缓存和 Ruff/pytest 开发依赖不存在。审计复用唯一一次构建和同一容器，固定语料只检查为非空文件，
-  不把内容复制到报告。容器启动命令一旦尝试，任何启动或后续成功、失败、超时或中断都必须尝试清理本次
-  随机临时容器。health、OpenAPI 和 Docker `healthy` 检查共用一个有界启动期限。
+  不把内容复制到报告。Docker healthy 后只用有界 `docker stop --time 10` 向 PID 1 发送 SIGTERM，并检查
+  已退出状态和 exit code；不得输出 stop/inspect 的原始结果。容器启动命令一旦尝试，任何启动或后续成功、
+  失败、超时或中断都必须尝试清理本次随机临时容器。health、OpenAPI 和 Docker `healthy` 检查共用一个
+  有界启动期限，关闭命令使用独立有界超时。
 - Docker build 可能从镜像仓库和依赖源获取固定构建输入；这不扩大应用运行时数据边界，也不允许把密钥、患者
   资料、内部文档、测试状态或宿主缓存复制进镜像。
 

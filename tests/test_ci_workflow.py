@@ -64,10 +64,11 @@ def test_ci_container_smoke_uses_the_project_entrypoint_without_secrets() -> Non
     assert "--env-file" not in workflow
     assert "run_container_smoke" in smoke_script
     assert "return 0 if report.passed else 1" in smoke_script
-    assert 'CONTAINER_SMOKE_SCHEMA_VERSION = "container-smoke-v3"' in smoke_module
+    assert 'CONTAINER_SMOKE_SCHEMA_VERSION = "container-smoke-v4"' in smoke_module
     assert 'HEALTH_SCHEMA_VERSION = "health-v1"' in smoke_module
     assert "_wait_for_healthz(" in smoke_module
     assert "_check_openapi(" in smoke_module
     assert "_wait_for_container_health(" in smoke_module
+    assert "_stop_and_verify_container(runner, container_name)" in smoke_module
     assert 'RUNTIME_IMAGE_CONTENT_SCHEMA_VERSION = "runtime-image-content-v1"' in smoke_module
     assert "run_runtime_image_content_audit(runner, container_name)" in smoke_module

@@ -57,3 +57,4 @@ NNNN-short-title.md
 - [0048：在默认 CI 运行无密钥隔离容器 smoke](0048-run-keyless-isolated-container-smoke-in-ci.md)
 - [0049：在同一容器 smoke 中审计运行镜像内容](0049-audit-runtime-image-content-in-container-smoke.md)
 - [0050：以版本化 health endpoint 建立容器就绪合同](0050-add-versioned-container-readiness-contract.md)
+- [0051：在真实容器 smoke 中验证有界 SIGTERM 正常退出](0051-verify-bounded-sigterm-container-shutdown.md)

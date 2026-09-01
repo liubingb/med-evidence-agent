@@ -291,11 +291,14 @@ make container-smoke
 该项目级入口固定构建 `med-evidence-agent:ci-smoke`，以随机临时名称和 `--network none` 启动一个容器，共用
 最多 60 秒的启动期限：先要求 `/healthz` 返回 HTTP 200 和精确 `health-v1` 就绪合同，再独立验证
 `/openapi.json` HTTP 200；随后验证 UID/GID `10001:10001`，并在同一次构建和同一个容器中执行
-`runtime-image-content-v1` 固定内容审计，最后等待 Docker health 状态为 `healthy`。审计确认正式包和提交的
+`runtime-image-content-v1` 固定内容审计，等待 Docker health 状态为 `healthy`，再用有界 SIGTERM 验证
+Uvicorn 以 exit code 0 正常退出。审计确认正式包和提交的
 公开语料存在，且镜像中没有 `.env`、Git metadata、项目测试、历史练习/学习资料、学习日志、构建测试缓存、
 任何 `runs.jsonl` 或 Ruff/
-pytest 开发依赖。`container-smoke-v3` 的审计明细只包含固定检查 ID 与 `pass/fail`，不包含文件内容、路径、
-环境值或包详情；任一检查回退会使入口非零退出。成功、失败和超时都会清理已启动容器。OpenAPI 请求只读取
+pytest 开发依赖。`container-smoke-v4` 的审计明细只包含固定检查 ID 与 `pass/fail`，关闭结果只包含固定
+`SIGTERM`、`graceful` 和 exit code 0，不包含文件内容、路径、
+环境值、包详情或子进程输出；任一检查回退、stop 失败或非零退出都会使入口非零退出。成功、失败和超时都会
+清理已启动或已停止容器。Dockerfile 显式固定 `STOPSIGNAL SIGTERM`。OpenAPI 请求只读取
 应用 schema，不构造分析器，不调用模型或工具；应用启动时只加载提交的本地语料并建立只读索引，不读取
 DeepSeek Key、不访问运行时网络、不写运行账本。真实 `/analyze` 请求仍需在正常联网容器中注入 DeepSeek
 配置，并可能产生费用和公开网络访问。
@@ -480,7 +483,8 @@ GitHub Actions 的 [CI 工作流](.github/workflows/ci.yml)在 push 和 pull req
 dependency override 和 HTTPX
 `MockTransport` 验证外部 HTTP 边界，测试级自动 fixture 会拒绝真实 TCP 连接。九层 eval 通过后，CI 还会
 运行同一项目级容器 smoke；应用容器使用 `--network none`，只通过内部回环访问 health 与 OpenAPI，等待
-Docker health 为 `healthy`，并在同一容器中执行固定、脱敏的运行镜像内容审计。依赖安装和 Docker build
+Docker health 为 `healthy`，在同一容器中执行固定、脱敏的运行镜像内容审计，并验证 SIGTERM 后正常退出。
+依赖安装和 Docker build
 可能读取固定外部构建输入，应用运行期检查只读
 取仓库内固定公开语料；少量真实公开查询仍只用于显式手工 smoke 验收。
 

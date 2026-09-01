@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-CONTAINER_SMOKE_SCHEMA_VERSION = "container-smoke-v3"
+CONTAINER_SMOKE_SCHEMA_VERSION = "container-smoke-v4"
 HEALTH_SCHEMA_VERSION = "health-v1"
 RUNTIME_IMAGE_CONTENT_SCHEMA_VERSION = "runtime-image-content-v1"
 CONTAINER_SMOKE_IMAGE_TAG = "med-evidence-agent:ci-smoke"
@@ -25,6 +25,8 @@ DEFAULT_BUILD_TIMEOUT_SECONDS = 600.0
 DEFAULT_STARTUP_TIMEOUT_SECONDS = 60.0
 DEFAULT_POLL_INTERVAL_SECONDS = 0.5
 COMMAND_TIMEOUT_SECONDS = 10.0
+CONTAINER_STOP_TIMEOUT_SECONDS = 10
+CONTAINER_STOP_COMMAND_TIMEOUT_SECONDS = 15.0
 
 _HEALTHZ_PROBE_CODE = (
     "import http.client,json,sys;"
@@ -185,7 +187,7 @@ class ContainerSmokeReport(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    schema_version: Literal["container-smoke-v3"] = CONTAINER_SMOKE_SCHEMA_VERSION
+    schema_version: Literal["container-smoke-v4"] = CONTAINER_SMOKE_SCHEMA_VERSION
     image_tag: Literal["med-evidence-agent:ci-smoke"] = CONTAINER_SMOKE_IMAGE_TAG
     network_mode: Literal["none"] = "none"
     health_schema_version: Literal["health-v1"] = HEALTH_SCHEMA_VERSION
@@ -193,6 +195,9 @@ class ContainerSmokeReport(BaseModel):
     health_http_status: Literal[200] = 200
     openapi_status: Literal[200] = 200
     docker_health_status: Literal["healthy"] = "healthy"
+    shutdown_signal: Literal["SIGTERM"] = "SIGTERM"
+    shutdown_status: Literal["graceful"] = "graceful"
+    shutdown_exit_code: Literal[0] = 0
     runtime_uid: Literal[10001] = EXPECTED_RUNTIME_UID
     runtime_gid: Literal[10001] = EXPECTED_RUNTIME_GID
     corpus_present: bool
@@ -357,6 +362,39 @@ def _wait_for_container_health(
     raise ContainerSmokeError("container_health_timeout")
 
 
+def _stop_and_verify_container(
+    runner: CommandRunner,
+    container_name: str,
+) -> None:
+    """向 PID 1 发送有界 SIGTERM，并要求容器正常退出。"""
+    _require_command(
+        runner,
+        (
+            "docker",
+            "stop",
+            "--time",
+            str(CONTAINER_STOP_TIMEOUT_SECONDS),
+            container_name,
+        ),
+        timeout_seconds=CONTAINER_STOP_COMMAND_TIMEOUT_SECONDS,
+        failure_stage="container_stop_failed",
+    )
+    result = _require_command(
+        runner,
+        (
+            "docker",
+            "inspect",
+            "--format",
+            "{{.State.Status}} {{.State.ExitCode}}",
+            container_name,
+        ),
+        timeout_seconds=COMMAND_TIMEOUT_SECONDS,
+        failure_stage="container_exit_check_failed",
+    )
+    if result.stdout.strip() != "exited 0":
+        raise ContainerSmokeError("container_exit_not_clean")
+
+
 def _python_audit_command(container_name: str, code: str) -> tuple[str, ...]:
     return ("docker", "exec", container_name, "python", "-c", code)
 
@@ -436,7 +474,7 @@ def run_container_smoke(
     sleep: Callable[[float], None] = time.sleep,
     container_name_factory: Callable[[], str] = _temporary_container_name,
 ) -> ContainerSmokeReport:
-    """构建固定镜像并验证启动、身份、语料、内容边界和零账本。"""
+    """构建固定镜像并验证启动、内容边界和有界优雅关闭。"""
     project_root = config.project_root.resolve()
     if not (project_root / "Dockerfile").is_file():
         raise ContainerSmokeError("project_root_invalid")
@@ -543,6 +581,7 @@ def run_container_smoke(
             monotonic=monotonic,
             sleep=sleep,
         )
+        _stop_and_verify_container(runner, container_name)
         return ContainerSmokeReport(
             corpus_present=corpus_present,
             run_ledger_absent=run_ledger_absent,
