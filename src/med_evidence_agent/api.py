@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from importlib.metadata import version
 from inspect import isawaitable
 from typing import Annotated, Literal
 
@@ -43,6 +44,10 @@ class HealthResponse(BaseModel):
 
     schema_version: Literal["health-v1"] = HEALTH_SCHEMA_VERSION
     status: Literal["ready"] = "ready"
+
+
+class VersionResponse(BaseModel):
+    version: str
 
 
 class AnalyzeRequest(BaseModel):
@@ -222,10 +227,16 @@ def create_app(
 
     application = FastAPI(
         title="Medical Evidence Agent",
-        version="0.1.0",
+        version=version("med-evidence-agent"),
         lifespan=lifespan,
     )
     application.get("/healthz", response_model=HealthResponse)(healthz)
+
+    @application.get("/version")
+    async def get_version() -> VersionResponse:
+        """返回当前安装的 med-evidence-agent 包版本。"""
+        return VersionResponse(version=application.version)
+
     application.post(
         "/analyze",
         response_model=AgentAnalysisResult | EvidenceQueryResult,

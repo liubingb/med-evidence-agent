@@ -187,6 +187,18 @@ curl -sS http://127.0.0.1:8000/healthz
 
 成功时只返回 `{"schema_version":"health-v1","status":"ready"}`；lifespan 尚未完成时返回稳定 503。
 
+查询服务安装的 `med-evidence-agent` 包版本，无需 API Key。
+
+```bash
+curl -sS http://127.0.0.1:8000/version
+```
+
+以 `0.1.0` 为例，成功时返回 HTTP 200，版本号与 `/openapi.json` 的 `info.version` 一致。
+
+```json
+{"version":"0.1.0"}
+```
+
 发送公开医学证据请求：
 
 ```bash
