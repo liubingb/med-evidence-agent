@@ -1,6 +1,7 @@
 import asyncio
 import json
 import traceback
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
@@ -189,7 +190,7 @@ async def test_runtime_registry_reuses_both_shared_public_http_clients(tmp_path:
     assert trials_http_client.is_closed is True
 
 
-async def test_fastapi_lifespan_keeps_health_and_openapi_keyless_offline_and_side_effect_free(
+async def test_fastapi_lifespan_keeps_metadata_endpoints_keyless_offline_and_side_effect_free(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -200,7 +201,7 @@ async def test_fastapi_lifespan_keeps_health_and_openapi_keyless_offline_and_sid
 
     def reject_api_key_access(self: Settings) -> str:
         del self
-        raise AssertionError("OpenAPI smoke 不应读取 DeepSeek API Key")
+        raise AssertionError("服务元数据接口不应读取 DeepSeek API Key")
 
     monkeypatch.setattr(Settings, "require_api_key", reject_api_key_access)
 
@@ -216,11 +217,17 @@ async def test_fastapi_lifespan_keeps_health_and_openapi_keyless_offline_and_sid
         transport = httpx.ASGITransport(app=test_app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             health_response = await client.get("/healthz")
+            version_response = await client.get("/version")
             response = await client.get("/openapi.json")
 
         assert health_response.status_code == 200
         assert health_response.json() == {"schema_version": "health-v1", "status": "ready"}
         assert response.status_code == 200
+        installed_version = version("med-evidence-agent")
+        assert version_response.status_code == 200
+        assert version_response.headers["content-type"] == "application/json"
+        assert version_response.json() == {"version": installed_version}
+        assert response.json()["info"]["version"] == installed_version
         assert public_requests == []
         assert settings.deepseek_run_log_path.exists() is False
 
