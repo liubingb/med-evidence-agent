@@ -203,6 +203,9 @@ curl -sS http://127.0.0.1:8000/analyze/online \
   -d '{"topic":"2 型糖尿病运动干预的系统综述公开证据"}'
 ```
 
+也可以打开 `/docs`，展开 `POST /analyze/online` 并点击 **Try it out**，直接使用预填的 JSON 示例。
+将 `topic` 改为希望检索的公开医学证据主题即可试用。
+
 该入口显式关闭 Thinking：第一轮强制 `search_pubmed_rag`，应用固定在线获取最多 10 条公开 PubMed 记录，
 在当前请求内完成确定性清洗/切块、BM25、hashing vector 与 RRF 融合，只把 Top 5 证据块交给第二轮；第二轮
 强制 `finalize_analysis`。因此正常链固定为两次模型调用和一次在线工具执行。临时索引不写入磁盘、不加入

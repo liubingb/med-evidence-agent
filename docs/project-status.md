@@ -1,6 +1,6 @@
 # 项目状态
 
-最后更新：2026-09-01
+最后更新：2026-12-11
 
 这份文件是新会话快速接续项目的入口，只记录当前状态、近期结论和下一步，不保存长篇学习笔记。
 
@@ -23,7 +23,11 @@
   Python 3.12 + uv.lock 的非 root Docker 入口、`health-v1` 就绪与 Docker healthcheck、默认离线质量门禁、
   带版本化运行镜像内容审计的无密钥无运行时网络容器 CI smoke 和五分钟三场景演示已进入主项目。
 - 主项目：`med-evidence-agent`。
-- 最近完成任务：`POST-MVP-OPS-022`，Dockerfile 显式固定 `STOPSIGNAL SIGTERM`，`container-smoke-v4` 在
+- 最近完成改动（Issue #2）：`POST /analyze/online` 在 `/openapi.json` 的 `application/json` 请求体中发布
+  一条带 `topic` 填写说明的 PubMed 请求示例。离线测试验证示例值、说明和请求体必填属性，并通过 Fake
+  Analyzer 验证示例可按原有请求合同提交。`/docs` 返回 HTTP 200 并引用 `/openapi.json`，当前环境未能在
+  浏览器中复核 **Try it out** 的预填效果。接口校验和在线检索行为保持不变。
+- 上一运维任务：`POST-MVP-OPS-022`，Dockerfile 显式固定 `STOPSIGNAL SIGTERM`，`container-smoke-v4` 在
   原就绪、身份和内容检查后执行有界 `docker stop --time 10`，并要求 Uvicorn 容器以 exit code 0 正常退出；
   stop、inspect、超时强杀和非零退出使用稳定脱敏失败状态，原无条件清理保证保持不变。
 - 当前目标：提交后确认 GitHub Actions 在可用 Docker runner 上通过 `container-smoke-v4` 真实 locked build、
