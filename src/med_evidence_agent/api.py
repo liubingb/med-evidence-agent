@@ -5,7 +5,7 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from inspect import isawaitable
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from med_evidence_agent.agent_service import AgentAnalysisResult, AgentAnalyzer
@@ -175,7 +175,18 @@ async def analyze(
 
 
 async def analyze_online(
-    request: AnalyzeRequest,
+    request: Annotated[
+        AnalyzeRequest,
+        Body(
+            openapi_examples={
+                "pubmed_systematic_review": {
+                    "summary": "PubMed 公开医学证据检索示例",
+                    "description": "`topic` 用于填写希望检索的公开医学证据主题。",
+                    "value": {"topic": "2 型糖尿病运动干预的系统综述公开证据"},
+                },
+            },
+        ),
+    ],
     analyzer: Annotated[AgentAnalyzer, Depends(get_online_pubmed_analyzer)],
 ) -> AgentAnalysisResult:
     """固定执行一次在线 PubMed 检索，再生成带可信 PMID 引用的终态。"""

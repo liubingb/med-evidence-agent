@@ -7,6 +7,7 @@ from med_evidence_agent.agent_service import AgentAnalysisResult
 from med_evidence_agent.analyzer import DailyTokenBudget, EvidenceAnalyzer
 from med_evidence_agent.api import (
     app,
+    create_app,
     get_analyzer,
     get_online_pubmed_analyzer,
     get_structured_analyzer,
@@ -249,7 +250,24 @@ async def test_analyze_returns_structured_result() -> None:
 
 
 @pytest.mark.asyncio
+async def test_analyze_online_openapi_has_pubmed_request_example() -> None:
+    transport = httpx.ASGITransport(app=create_app())
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/openapi.json")
+
+    assert response.status_code == 200
+    paths = response.json()["paths"]
+    request_body = paths["/analyze/online"]["post"]["requestBody"]
+    assert request_body["required"] is True
+    media_type = request_body["content"]["application/json"]
+    example = media_type["examples"]["pubmed_systematic_review"]
+    assert example["value"] == {"topic": "2 型糖尿病运动干预的系统综述公开证据"}
+    assert example["description"] == "`topic` 用于填写希望检索的公开医学证据主题。"
+
+
+@pytest.mark.asyncio
 async def test_analyze_online_uses_dedicated_pubmed_analyzer() -> None:
+    topic = "2 型糖尿病运动干预的系统综述公开证据"
     app.dependency_overrides[get_online_pubmed_analyzer] = lambda: StubOnlineAnalyzer()
     try:
         transport = httpx.ASGITransport(app=app)
@@ -259,13 +277,14 @@ async def test_analyze_online_uses_dedicated_pubmed_analyzer() -> None:
         ) as client:
             response = await client.post(
                 "/analyze/online",
-                json={"topic": "公开糖尿病运动证据"},
+                json={"topic": topic},
             )
     finally:
         app.dependency_overrides.clear()
 
     assert response.status_code == 200
     assert response.json()["status"] == "answer"
+    assert response.json()["content"] == f"在线 PubMed 测试结果：{topic}"
     assert response.json()["source_ids"] == ["PMID-12345678"]
     assert response.json()["sources"] == [
         {
