@@ -29,7 +29,10 @@ async def test_healthz_without_completed_lifespan_returns_stable_503() -> None:
     assert response.json() == {"detail": {"status": "runtime_not_ready"}}
 
 
-async def test_healthz_transitions_from_ready_to_not_ready_and_back() -> None:
+@pytest.mark.parametrize("not_ready_count", [1, 2])
+async def test_healthz_transitions_from_ready_to_not_ready_and_back(
+    not_ready_count: int,
+) -> None:
     test_app = create_app()
     transport = httpx.ASGITransport(app=test_app)
 
@@ -40,9 +43,10 @@ async def test_healthz_transitions_from_ready_to_not_ready_and_back() -> None:
         assert ready.json() == {"schema_version": "health-v1", "status": "ready"}
 
         del test_app.dependency_overrides[get_runtime_resources]
-        not_ready = await client.get("/healthz")
-        assert not_ready.status_code == 503
-        assert not_ready.json() == {"detail": {"status": "runtime_not_ready"}}
+        for _ in range(not_ready_count):
+            not_ready = await client.get("/healthz")
+            assert not_ready.status_code == 503
+            assert not_ready.json() == {"detail": {"status": "runtime_not_ready"}}
 
         test_app.dependency_overrides[get_runtime_resources] = lambda: object()
         recovered = await client.get("/healthz")
